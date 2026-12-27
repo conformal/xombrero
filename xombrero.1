@@ -584,6 +584,8 @@ Open
 The
 .Cm plugin
 command is used to manipulate the plugin whitelist.
+WebKit has no plugins any more, so the plugin commands and settings only
+keep the list and have no other effect.
 Used by itself it expands to
 .Cm plugin show all .
 .It Cm plugin save, save fqdn
@@ -1031,11 +1033,13 @@ then the URL http://www.google.com/search?q=foo is loaded when navigating to
 If set, all content referenced by a page will be loaded.
 If unset, encrypted pages will refuse to load content that is linked
 from an insecure location.
+The default value is 0.
 .It Cm allow_insecure_scripts
 If set, all scripts referenced by a page will be loaded and run using
 the current javascript policy.
 If unset, encrypted pages will refuse to run scripts that are linked
 from an insecure location.
+The default value is 0.
 .It Cm allow_volatile_cookies
 If set cookies are stored in the session cache but will be discarded once
 .Nm
@@ -1277,6 +1281,9 @@ Enable external plugins such as Flash and Java.
 .It Cm enable_strict_transport
 Enable support for the Strict-Transport-Security HTTP-header.
 When enabled, sites that set this flag will only be visited via HTTPS.
+When disabled,
+.Nm
+deletes the stored flags at the start and after each page.
 Default value is 1
 .It Cm enable_scripts
 Enable Java Script.
@@ -1324,9 +1331,12 @@ See
 .Cm cookie_wl
 for semantics.
 .It Cm gnutls_priority_string
-If set, this string sets the G_TLS_GNUTLS_PRIORITY environmental
-variable to define the GnuTLS priority string that is used when
-initializing the GnuTLS session.
+If set, this string is the default GnuTLS priority string of all
+connections.
+.Nm
+writes it to the file gnutls.conf in the
+.Cm work_dir
+and uses that file in place of the GnuTLS configuration file of the system.
 This may be used to change the supported TLS/SSL versions and the
 ciphers that are used when making HTTPS connections.
 .Pp
@@ -1451,10 +1461,12 @@ for semantics and more details.
 The maximum number of connections that
 .Nm
 can open at once.
+WebKit sets this limit itself, so this setting has no effect.
 .It Cm max_host_connections
 The maximum number of connections that
 .Nm
 can open at once to a given host.
+WebKit sets this limit itself, so this setting has no effect.
 .It Cm mime_type
 Sets an action for a specific or default MIME type.
 For example, to download and view a pdf using kpdf set
@@ -1552,6 +1564,7 @@ and
 commands.
 .It Cm session_timeout
 This value is the time that is added in seconds to a session cookie.
+If it is 0, a session cookie ends with the browser.
 .It Cm show_tabs
 Enable or disable showing tabs.
 .It Cm show_url
@@ -1582,8 +1595,7 @@ trusted and yellow when untrusted.
 .Pp
 If
 .Cm ssl_ca_file
-is not set, the URL bar will be colored red if the certificate has not
-been saved, or blue if it has been saved.
+is not set, the trust store of the system is used.
 .Pp
 WebKit only supports a single PEM file.
 Many OS' or distributions have many PEM files.
@@ -1595,9 +1607,7 @@ and use the resulting cert.pem file as the input to
 It is advisable to periodically recreate the cert.pem file.
 .It Cm ssl_strict_certs
 If this value is set connections to untrusted sites will be aborted.
-This value is only used if
-.Cm ssl_ca_file
-is set.
+The default value is 1.
 .It Cm statusbar_elems
 Define the components of the status bar. The possible components are:
 .Bd -literal -offset indent

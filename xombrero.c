@@ -389,30 +389,6 @@ qmarktoindex(char m)
 	return (-1);
 }
 
-int
-is_g_object_setting(GObject *o, char *str)
-{
-	guint			n_props = 0, i;
-	GParamSpec		**proplist;
-	int			rv = 0;
-
-	if (!G_IS_OBJECT(o))
-		return (0);
-
-	proplist = g_object_class_list_properties(G_OBJECT_GET_CLASS(o),
-	    &n_props);
-
-	for (i = 0; i < n_props; i++) {
-		if (! strcmp(proplist[i]->name, str)) {
-			rv = 1;
-			break;
-		}
-	}
-
-	g_free(proplist);
-	return (rv);
-}
-
 struct tab *
 get_current_tab(void)
 {
@@ -3512,8 +3488,8 @@ show_ca_status(struct tab *t, const char *uri)
 	gchar			*text, *base;
 #endif
 	enum cert_trust		trust;
+	struct xt_uri		*su;
 	int			nocolor = 0;
-	int			i;
 
 	DNPRINTF(XT_D_URL, "show_ca_status: %d %s %s\n",
 	    ssl_strict_certs, ssl_ca_file, uri);
@@ -3532,17 +3508,19 @@ show_ca_status(struct tab *t, const char *uri)
 		goto done;
 	}
 
-	if (flags == 0)
+	/* ssl_ca_file replaces the trust store of the system */
+	if (strlen(ssl_ca_file) ? !wk2_ca_check(cert, uri) : flags == 0)
 		col_str = XT_COLOR_GREEN;
 	else
 		col_str = XT_COLOR_YELLOW;
 
-	strlcpy(domain, uri + strlen("https://"), sizeof domain);
-	for (i = 0; i < strlen(domain); i++)
-		if (domain[i] == '/') {
-			domain[i] = '\0';
-			break;
-		}
+	/* the saved certificates have the name of the host without a port */
+	if ((su = xt_uri_new(uri)) == NULL || su->host == NULL) {
+		xt_uri_free(su);
+		goto done;
+	}
+	strlcpy(domain, su->host, sizeof domain);
+	xt_uri_free(su);
 
 	snprintf(file, sizeof file, "%s" PS "%s", certs_dir, domain);
 	chain = g_strdup("");
@@ -3761,6 +3739,10 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 	const gchar		*uri = NULL;
 	struct history		*h, find;
 	struct karg		a;
+	GTlsCertificate		*cert = NULL;
+	GTlsCertificateFlags	flags = 0;
+	GError			*gerr;
+	char			*u;
 
 	DNPRINTF(XT_D_URL, "load_changed_cb: %d  %s\n", ev,
 	    get_uri(t) ? get_uri(t) : "NOTHING");
@@ -3809,6 +3791,20 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		uri = get_uri(t);
 		if (uri == NULL)
 			return;
+		wk2_clear_hsts();
+		if (ssl_strict_certs && g_str_has_prefix(uri, "https://") &&
+		    webkit_web_view_get_tls_info(wview, &cert, &flags) &&
+		    cert && wk2_ca_check(cert, uri)) {
+			webkit_web_view_stop_loading(wview);
+			gerr = g_error_new_literal(WEBKIT_NETWORK_ERROR,
+			    WEBKIT_NETWORK_ERROR_FAILED,
+			    "ssl_ca_file does not trust the certificate");
+			u = g_strdup(uri);
+			load_failed_cb(wview, ev, u, gerr, t);
+			g_free(u);
+			g_error_free(gerr);
+			break;
+		}
 		gtk_entry_set_text(GTK_ENTRY(t->uri_entry), uri);
 
 		if (t->status) {
@@ -5984,6 +5980,7 @@ setup_webkit(struct tab *t)
 	    "zoom-text-only", FALSE,
 	    "auto-load-images", auto_load_images,
 	    (char *)NULL);
+	wk2_set_insecure(t);
 }
 
 gboolean
@@ -6905,6 +6902,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	    "signal::close", G_CALLBACK(webview_closewv_cb), t,
 	    "signal::load-changed", G_CALLBACK(load_changed_cb), t,
 	    "signal::load-failed", G_CALLBACK(load_failed_cb), t,
+	    "signal::load-failed-with-tls-errors",
+	    G_CALLBACK(wk2_tls_failed_cb), t,
 	    "signal::web-process-terminated", G_CALLBACK(web_process_cb), t,
 	    "signal::notify::favicon", G_CALLBACK(notify_favicon_cb), t,
 	    "signal::button_press_event", G_CALLBACK(wv_button_cb), t,

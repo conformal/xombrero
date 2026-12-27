@@ -672,8 +672,8 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_OOPS_FONT_NAME	("monospace normal 9")
 #define XT_DS_STATUSBAR_FONT_NAME	("monospace normal 9")
 #define XT_DS_TABBAR_FONT_NAME	("monospace normal 9")
-#define XT_DS_ALLOW_INSECURE_CONTENT	(TRUE)
-#define XT_DS_ALLOW_INSECURE_SCRIPTS	(TRUE)
+#define XT_DS_ALLOW_INSECURE_CONTENT	(FALSE)
+#define XT_DS_ALLOW_INSECURE_SCRIPTS	(FALSE)
 #define XT_DS_WARN_CERT_CHANGES	(0)
 #define XT_DS_DO_NOT_TRACK	(0)
 #define XT_DS_PRELOAD_STRICT_TRANSPORT	(1)
@@ -840,7 +840,6 @@ struct tab	*get_current_tab(void);
 int		resizetab(struct tab *, struct karg *);
 int		cert_cmd(struct tab *, struct karg *);
 void		focus_webview(struct tab *);
-int		is_g_object_setting(GObject *, char *);
 int		set_scrollbar_visibility(struct tab *, int);
 int		save_runtime_setting(const char *, const char *);
 void		wl_add(const char *, struct wl_list *, int);

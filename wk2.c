@@ -267,6 +267,9 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 	if (related == NULL)
 		wk2_set_canvas(t, 1);
 
+	/* webkit can't do this before the first view exists */
+	wk2_clear_hsts();
+
 	/* these only mirror the scroll position that the page reports */
 	t->adjust_h = g_object_ref_sink(gtk_adjustment_new(0, 0, 0, 0, 0, 0));
 	t->adjust_v = g_object_ref_sink(gtk_adjustment_new(0, 0, 0, 0, 0, 0));
@@ -327,6 +330,141 @@ wk2_set_tls_policy(void)
 	webkit_website_data_manager_set_tls_errors_policy(wdm,
 	    ssl_strict_certs ? WEBKIT_TLS_ERRORS_POLICY_FAIL :
 	    WEBKIT_TLS_ERRORS_POLICY_IGNORE);
+}
+
+/* http content in a https page */
+void
+wk2_set_insecure(struct tab *t)
+{
+#if WEBKIT_CHECK_VERSION(2, 42, 0)
+	WebKitFeatureList	*l;
+	WebKitFeature		*f;
+	const char		*id;
+	gsize			i;
+
+	l = webkit_settings_get_all_features();
+	for (i = 0; i < webkit_feature_list_get_length(l); i++) {
+		f = webkit_feature_list_get(l, i);
+		id = webkit_feature_get_identifier(f);
+		if (!strcmp(id, "AllowDisplayOfInsecureContent"))
+			webkit_settings_set_feature_enabled(t->settings, f,
+			    allow_insecure_content);
+		else if (!strcmp(id, "AllowRunningOfInsecureContent"))
+			webkit_settings_set_feature_enabled(t->settings, f,
+			    allow_insecure_scripts);
+		else if (!strcmp(id, "UpgradeMixedContent"))
+			webkit_settings_set_feature_enabled(t->settings, f,
+			    !allow_insecure_content &&
+			    webkit_feature_get_default_value(f));
+	}
+	webkit_feature_list_unref(l);
+#endif
+}
+
+/* webkit always obeys HSTS, so forget the hosts if the user does not want it */
+void
+wk2_clear_hsts(void)
+{
+	if (wdm == NULL || enable_strict_transport)
+		return;
+	webkit_website_data_manager_clear(wdm, WEBKIT_WEBSITE_DATA_HSTS_CACHE,
+	    0, NULL, NULL, NULL);
+}
+
+/*
+ * Check a certificate against ssl_ca_file.  Returns 0 if it is good, and also
+ * if there is no ssl_ca_file, because webkit already did the check.
+ */
+int
+wk2_ca_check(GTlsCertificate *cert, const char *uri)
+{
+	static GTlsDatabase	*db;
+	static char		*db_file;
+	GSocketConnectable	*id;
+	GTlsCertificateFlags	flags;
+	GError			*gerr = NULL;
+	struct xt_uri		*u;
+
+	if (strlen(ssl_ca_file) == 0)
+		return (0);
+
+	if (db == NULL || g_strcmp0(db_file, ssl_ca_file)) {
+		g_clear_object(&db);
+		g_free(db_file);
+		db_file = g_strdup(ssl_ca_file);
+		if ((db = g_tls_file_database_new(ssl_ca_file, &gerr)) ==
+		    NULL) {
+			show_oops(NULL, "can't use ssl_ca_file: %s",
+			    gerr->message);
+			g_error_free(gerr);
+			return (1);
+		}
+	}
+
+	if ((u = xt_uri_new(uri)) == NULL || u->host == NULL) {
+		xt_uri_free(u);
+		return (1);
+	}
+	id = g_network_address_new(u->host, 443);
+	flags = g_tls_database_verify_chain(db, cert,
+	    G_TLS_DATABASE_PURPOSE_AUTHENTICATE_SERVER, id, NULL,
+	    G_TLS_DATABASE_VERIFY_NONE, NULL, NULL);
+	g_object_unref(id);
+	xt_uri_free(u);
+
+	return (flags != 0);
+}
+
+/* the system does not trust the certificate, but ssl_ca_file can */
+gboolean
+wk2_tls_failed_cb(WebKitWebView *wv, char *uri, GTlsCertificate *cert,
+    GTlsCertificateFlags flags, struct tab *t)
+{
+	struct xt_uri		*u;
+
+	if (strlen(ssl_ca_file) == 0 || wk2_ca_check(cert, uri))
+		return (FALSE);
+	if ((u = xt_uri_new(uri)) == NULL)
+		return (FALSE);
+	webkit_web_context_allow_tls_certificate_for_host(wctx, cert, u->host);
+	xt_uri_free(u);
+	webkit_web_view_load_uri(wv, uri);
+
+	return (TRUE);
+}
+
+/*
+ * The network process makes the TLS connections.  It gets the priority string
+ * from the configuration file of GnuTLS.
+ */
+static void
+set_tls_priority(void)
+{
+	char			file[PATH_MAX], *s;
+	const char		*bad = NULL;
+	gnutls_priority_t	p;
+	GError			*gerr = NULL;
+
+	if (gnutls_priority_string == NULL || *gnutls_priority_string == '\0')
+		return;
+	if (gnutls_priority_init(&p, gnutls_priority_string, &bad) !=
+	    GNUTLS_E_SUCCESS) {
+		startpage_add("invalid gnutls_priority_string near: %s",
+		    bad ? bad : gnutls_priority_string);
+		return;
+	}
+	gnutls_priority_deinit(p);
+	snprintf(file, sizeof file, "%s" PS "gnutls.conf", work_dir);
+	s = g_strdup_printf("[overrides]\ndefault-priority-string = %s\n",
+	    gnutls_priority_string);
+	if (g_file_set_contents(file, s, -1, &gerr))
+		g_setenv("GNUTLS_SYSTEM_PRIORITY_FILE", file, TRUE);
+	else {
+		startpage_add("can't set gnutls_priority_string: %s",
+		    gerr->message);
+		g_error_free(gerr);
+	}
+	g_free(s);
 }
 
 void
@@ -435,6 +573,8 @@ wk2_init(void)
 	char			data[PATH_MAX], cache[PATH_MAX];
 	char			icons_dir[PATH_MAX];
 
+	set_tls_priority();
+
 	snprintf(data, sizeof data, "%s" PS "webkit", work_dir);
 	snprintf(cache, sizeof cache, "%s" PS "cache" PS "webkit", work_dir);
 	snprintf(icons_dir, sizeof icons_dir, "%s" PS "cache" PS "icons",
@@ -453,8 +593,4 @@ wk2_init(void)
 	wk2_set_cache_model();
 	wk2_set_tls_policy();
 	wk2_set_spelling();
-
-	if (strlen(ssl_ca_file))
-		startpage_add("ssl_ca_file is not supported by WebKit2; add "
-		    "the certificate to the system trust store");
 }

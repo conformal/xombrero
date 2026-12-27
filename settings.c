@@ -1051,8 +1051,8 @@ set_browser_mode(struct settings *s, char *val)
 		enable_js_whitelist = 0;
 		enable_localstorage = 1;
 		referer_mode = XT_REFERER_ALWAYS;
-		allow_insecure_content = 1;
-		allow_insecure_scripts = 1;
+		allow_insecure_content = 0;
+		allow_insecure_scripts = 0;
 		do_not_track = 0;
 	} else if (!strcmp(val, "kiosk")) {
 		browser_mode = XT_BM_KIOSK;
@@ -1069,8 +1069,8 @@ set_browser_mode(struct settings *s, char *val)
 		enable_js_whitelist = 0;
 		enable_localstorage = 1;
 		referer_mode = XT_REFERER_ALWAYS;
-		allow_insecure_content = 1;
-		allow_insecure_scripts = 1;
+		allow_insecure_content = 0;
+		allow_insecure_scripts = 0;
 		do_not_track = 0;
 		show_tabs = 0;
 		tabless = 1;
@@ -1944,29 +1944,15 @@ set_allow_insecure_content(char *value)
 		allow_insecure_content = tmp;
 	}
 	TAILQ_FOREACH(t, &tabs, entry)
-		if (is_g_object_setting(G_OBJECT(t->settings),
-		    "enable-display-of-insecure-content")) {
-			g_object_set(G_OBJECT(t->settings),
-			    "enable-display-of-insecure-content",
-			    allow_insecure_content, (char *)NULL);
-		}
+		wk2_set_insecure(t);
 	return (0);
 }
 
 int
 check_allow_insecure_content(char **tt)
 {
-	*tt = g_strdup("Default (depends on browser_mode):\n"
-	    "\tnormal:\tEnabled\n"
-	    "\twhitelist:\tDisabled\n"
-	    "\tkiosk:\tEnabled");
-	if (browser_mode == XT_BM_NORMAL && allow_insecure_content != 1)
-		return (1);
-	if (browser_mode == XT_BM_WHITELIST && allow_insecure_content != 0)
-		return (1);
-	if (browser_mode == XT_BM_KIOSK && allow_insecure_content != 1)
-		return (1);
-	return (0);
+	*tt = g_strdup("Default: Disabled");
+	return (allow_insecure_content != XT_DS_ALLOW_INSECURE_CONTENT);
 }
 
 int
@@ -1985,29 +1971,15 @@ set_allow_insecure_scripts(char *value)
 		allow_insecure_scripts = tmp;
 	}
 	TAILQ_FOREACH(t, &tabs, entry)
-		if (is_g_object_setting(G_OBJECT(t->settings),
-		    "enable-running-of-insecure-content")) {
-			g_object_set(G_OBJECT(t->settings),
-			    "enable-running-of-insecure-content",
-			    allow_insecure_scripts, (char *)NULL);
-		}
+		wk2_set_insecure(t);
 	return (0);
 }
 
 int
 check_allow_insecure_scripts(char **tt)
 {
-	*tt = g_strdup("Default (depends on browser_mode):\n"
-	    "\tnormal:\tEnabled\n"
-	    "\twhitelist:\tDisabled\n"
-	    "\tkiosk:\tEnabled");
-	if (browser_mode == XT_BM_NORMAL && allow_insecure_scripts != 1)
-		return (1);
-	if (browser_mode == XT_BM_WHITELIST && allow_insecure_scripts != 0)
-		return (1);
-	if (browser_mode == XT_BM_KIOSK && allow_insecure_scripts != 1)
-		return (1);
-	return (0);
+	*tt = g_strdup("Default: Disabled");
+	return (allow_insecure_scripts != XT_DS_ALLOW_INSECURE_SCRIPTS);
 }
 
 int
@@ -2496,6 +2468,7 @@ set_enable_strict_transport(char *value)
 			return (-1);
 		enable_strict_transport = tmp;
 	}
+	wk2_clear_hsts();
 	return (0);
 }
 
