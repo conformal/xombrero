@@ -6011,6 +6011,10 @@ cmd_focusout_cb(GtkWidget *w, GdkEventFocus *e, struct tab *t)
 		return (XT_CB_PASSTHROUGH);
 	}
 
+	/* the window lost the focus, but the entry keeps it in the window */
+	if (gtk_widget_is_focus(w))
+		return (XT_CB_PASSTHROUGH);
+
 	hide_cmd(t);
 	hide_oops(t);
 	disable_hints(t);
