@@ -427,10 +427,28 @@ function Hints() {
     function _open(elem)
     {
         if (elem.target == "_blank") {
-            elem.removeAttribute("target");
+            if (_topAllowed(elem.ownerDocument.defaultView)) {
+                elem.target = "_top";
+            } else {
+                elem.removeAttribute("target");
+            }
         }
         _clickElement(elem);
         return "done;";
+    }
+
+    /* a frame with a sandbox can be unable to replace the page */
+    function _topAllowed(win)
+    {
+        var frame;
+
+        for (; win !== win.parent; win = win.parent) {
+            frame = win.frameElement;
+            if (!frame || (frame.hasAttribute("sandbox") && !/(^|\s)allow-top-navigation(-by-user-activation)?(\s|$)/i.test(frame.getAttribute("sandbox")))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /* opens given element into new window */

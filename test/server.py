@@ -241,6 +241,17 @@ def link_page(request):
                     f'{BUTTON}<a target="{target}" href="{to}">link</a>')
 
 
+@page("/framed")
+def framed_page(request):
+    """A frame with the name "box" that shows the page /link: sandbox=TOKENS."""
+    query = html.escape(urllib.parse.urlencode(request.query))
+    sandbox = html.escape(request.query.get("sandbox", ""))
+    sandbox = f'sandbox="{sandbox}"' if sandbox else ""
+    return document(request, "Framed", '<style>body{margin:0}</style>'
+                    f'<iframe name=box {sandbox} src="/link?{query}" '
+                    'style="border:0;width:100vw;height:90vh"></iframe>')
+
+
 @page("/write-popup")
 def write_popup_page(request):
     """A click opens a window and writes a page with a script into it."""

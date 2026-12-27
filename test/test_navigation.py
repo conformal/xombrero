@@ -58,6 +58,47 @@ def test_hint_in_new_tab(t):
     b.shows("Form middle", "the link of the middle button is in the next tab")
 
 
+def test_hint_target(t):
+    """The period hint opens a link with target=_blank in the current tab."""
+    b = t.browser("tab_style=compact\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    for path, title in (("/link", "Link"), ("/framed", "Framed")):
+        b.open(path, title, to="/single", target="_blank")
+        b.key("period")
+        b.shows("Single", f"target=_blank in {path} opens in the tab")
+        b.command("tabnext")
+        b.keeps("Single", "there is no other tab")
+
+        b.open(path, f"{title} new", to="/single", target="_blank", id="new")
+        b.key("comma")
+        b.keeps(f"{title} new", "the comma hint does not change the tab")
+        b.command("tabnext")
+        b.shows("Single", f"the comma hint in {path} opens a new tab")
+        b.command("tabonly")
+    for target in ("_self", "box"):
+        b.open("/framed", f"Framed {target}", id=target, target=target,
+               to=f"/single?id=in{target}")
+        b.key("period")
+        t.check(wait_for(lambda: t.server.requests(
+            "/single", id=f"in{target}")), "the hint loads the link")
+        b.keeps(f"Framed {target}",
+                f"a link with target={target} stays in its frame")
+
+    # only some frames with a sandbox can replace the page
+    same = "allow-same-origin"
+    for name, tokens, wanted in (
+            ("none", same, "Framed none"),
+            ("top", f"{same} allow-top-navigation", "Single top"),
+            ("user", f"{same} allow-top-navigation-by-user-activation",
+             "Single user")):
+        b.open("/framed", f"Framed {name}", id=name, sandbox=tokens,
+               to=f"/single?id={name}", target="_blank")
+        b.key("period")
+        t.check(wait_for(lambda: t.server.requests("/single", id=name)),
+                f"the hint loads the link with sandbox={tokens}")
+        b.shows(wanted, "the page opens in the correct place")
+
+
 def test_hint_text(t):
     """A hint can be selected with the text of the link, also with quotes."""
     def prepare(browser):
