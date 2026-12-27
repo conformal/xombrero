@@ -5776,7 +5776,7 @@ save_runtime_setting(const char *name, const char *val)
 			continue;
 		tmp = contents;
 		start = g_strdup_printf("%s=", name);
-		if (strstr(line, start) == NULL)
+		if (strncmp(line, start, strlen(start)))
 			contents = g_strdup_printf("%s%s\n", contents, line);
 		else {
 			found = 1;
