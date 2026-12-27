@@ -56,11 +56,13 @@ javascript.h: ${JSFILES} js-merge-helper.pl
 tooltip.h: ${MAN} ascii2txt.pl txt2tooltip.pl
 	mandoc -Tascii ${.CURDIR}/${MAN} | \
 		perl ${.CURDIR}/ascii2txt.pl | \
-		perl ${.CURDIR}/txt2tooltip.pl > tooltip.h
+		perl ${.CURDIR}/txt2tooltip.pl > tooltip.h || \
+		{ rm -f tooltip.h; exit 1; }
 
 help.h: ${MAN} man2help.pl
 	mandoc -Tascii ${.CURDIR}/${MAN} | \
-		perl ${.CURDIR}/man2help.pl > help.h
+		perl ${.CURDIR}/man2help.pl > help.h || \
+		{ rm -f help.h; exit 1; }
 
 all: ${EXT}
 

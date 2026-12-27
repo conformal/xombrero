@@ -114,4 +114,7 @@ clean:
 
 -include $(DEPS)
 
+# do not keep a header that is not complete
+.DELETE_ON_ERROR:
+
 .PHONY: all install clean
