@@ -164,34 +164,6 @@ remove_cookie(int index)
 }
 
 int
-remove_cookie_domain(int domain_id)
-{
-	GList			*l, *next;
-	char			*last = g_strdup("");
-	const char		*domain;
-	int			count = 0, rv = 1;
-
-	for (l = cookies; l; l = next) {
-		next = l->next;
-		domain = soup_cookie_get_domain(l->data);
-		if (strcmp(last, domain)) {
-			count++;
-			g_free(last);
-			last = g_strdup(domain);
-		}
-		if (count > domain_id)
-			break;
-		if (count == domain_id) {
-			cookie_delete(l);
-			rv = 0;
-		}
-	}
-	g_free(last);
-
-	return (rv);
-}
-
-int
 remove_cookie_all(void)
 {
 	if (cookies == NULL)

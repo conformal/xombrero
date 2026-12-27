@@ -397,7 +397,6 @@ void			webview_progress_changed_cb(WebKitWebView *, GParamSpec *, struct tab *);
 
 /* cookies */
 int	remove_cookie(int);
-int	remove_cookie_domain(int);
 int	remove_cookie_all(void);
 void	setup_cookies(void);
 void	cookies_refresh(void);
