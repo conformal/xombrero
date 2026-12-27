@@ -444,40 +444,6 @@ wk2_tls_failed_cb(WebKitWebView *wv, char *uri, GTlsCertificate *cert,
 	return (TRUE);
 }
 
-/*
- * The network process makes the TLS connections.  It gets the priority string
- * from the configuration file of GnuTLS.
- */
-static void
-set_tls_priority(void)
-{
-	char			file[PATH_MAX], *s;
-	const char		*bad = NULL;
-	gnutls_priority_t	p;
-	GError			*gerr = NULL;
-
-	if (gnutls_priority_string == NULL || *gnutls_priority_string == '\0')
-		return;
-	if (gnutls_priority_init(&p, gnutls_priority_string, &bad) !=
-	    GNUTLS_E_SUCCESS) {
-		startpage_add("invalid gnutls_priority_string near: %s",
-		    bad ? bad : gnutls_priority_string);
-		return;
-	}
-	gnutls_priority_deinit(p);
-	snprintf(file, sizeof file, "%s" PS "gnutls.conf", work_dir);
-	s = g_strdup_printf("[overrides]\ndefault-priority-string = %s\n",
-	    gnutls_priority_string);
-	if (g_file_set_contents(file, s, -1, &gerr))
-		g_setenv("GNUTLS_SYSTEM_PRIORITY_FILE", file, TRUE);
-	else {
-		startpage_add("can't set gnutls_priority_string: %s",
-		    gerr->message);
-		g_error_free(gerr);
-	}
-	g_free(s);
-}
-
 void
 wk2_set_spelling(void)
 {
@@ -615,7 +581,6 @@ wk2_init(void)
 	char			data[PATH_MAX], cache[PATH_MAX];
 	char			icons_dir[PATH_MAX];
 
-	set_tls_priority();
 	check_gpu_driver();
 
 	snprintf(data, sizeof data, "%s" PS "webkit", work_dir);
