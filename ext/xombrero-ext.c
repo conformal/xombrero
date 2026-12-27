@@ -1,0 +1,218 @@
+/*
+ * Copyright (c) 2010, 2011, 2026 Marco Peereboom <marco@peereboom.us>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+/*
+ * Web process extension.  WebKit loads this into each web process.  It changes
+ * the requests before they leave: https upgrade, referer, DNT, user agent and
+ * accept headers.
+ */
+
+#include <regex.h>
+#include <string.h>
+
+#include <webkit2/webkit-web-extension.h>
+#include <libsoup/soup.h>
+
+/* keep in sync with xombrero.h */
+#define XT_REFERER_ALWAYS	(0)
+#define XT_REFERER_NEVER	(1)
+#define XT_REFERER_SAME_DOMAIN	(2)
+#define XT_REFERER_CUSTOM	(3)
+#define XT_REFERER_SAME_FQDN	(4)
+
+static GPtrArray		*https_re;
+static char			**user_agents;
+static char			**http_accepts;
+static char			*referer_custom;
+static int			referer_mode;
+static gboolean			dnt;
+static guint32			seed;
+
+static void
+re_free(gpointer p)
+{
+	regfree(p);
+	g_free(p);
+}
+
+static void
+set_force_https(GVariant *v)
+{
+	GVariantIter		it;
+	const char		*s;
+	regex_t			*re;
+
+	g_ptr_array_set_size(https_re, 0);
+	g_variant_iter_init(&it, v);
+	while (g_variant_iter_next(&it, "&s", &s)) {
+		re = g_malloc(sizeof *re);
+		if (regcomp(re, s, REG_EXTENDED | REG_NOSUB))
+			g_free(re);
+		else
+			g_ptr_array_add(https_re, re);
+	}
+}
+
+static gboolean
+must_use_https(const char *host)
+{
+	guint			i;
+
+	for (i = 0; i < https_re->len; i++)
+		if (!regexec(g_ptr_array_index(https_re, i), host, 0, NULL, 0))
+			return (TRUE);
+	return (FALSE);
+}
+
+static char *
+uri_host(const char *uri)
+{
+	char			*host = NULL, *rv;
+
+	if (uri == NULL || !g_uri_split(uri, G_URI_FLAGS_PARSE_RELAXED |
+	    G_URI_FLAGS_ENCODED, NULL, NULL, &host, NULL, NULL, NULL, NULL,
+	    NULL) || host == NULL)
+		return (NULL);
+	rv = g_ascii_strdown(host, -1);
+	g_free(host);
+
+	return (rv);
+}
+
+static gboolean
+same_domain(const char *a, const char *b)
+{
+	const char		*da, *db;
+
+	/* this fails for an IP address or a bare host name */
+	da = soup_tld_get_base_domain(a, NULL);
+	db = soup_tld_get_base_domain(b, NULL);
+
+	return (!strcmp(da ? da : a, db ? db : b));
+}
+
+static void
+fix_referer(SoupMessageHeaders *h, const char *host)
+{
+	const char		*ref;
+	char			*rh;
+	gboolean		same;
+
+	if (referer_mode == XT_REFERER_ALWAYS ||
+	    (ref = soup_message_headers_get_one(h, "Referer")) == NULL)
+		return;
+
+	switch (referer_mode) {
+	case XT_REFERER_NEVER:
+		soup_message_headers_remove(h, "Referer");
+		break;
+	case XT_REFERER_CUSTOM:
+		soup_message_headers_replace(h, "Referer", referer_custom);
+		break;
+	case XT_REFERER_SAME_DOMAIN:
+	case XT_REFERER_SAME_FQDN:
+		rh = uri_host(ref);
+		if (rh == NULL)
+			same = FALSE;
+		else if (referer_mode == XT_REFERER_SAME_FQDN)
+			same = !strcmp(rh, host);
+		else
+			same = same_domain(rh, host);
+		if (!same)
+			soup_message_headers_remove(h, "Referer");
+		g_free(rh);
+		break;
+	}
+}
+
+static gboolean
+send_request_cb(WebKitWebPage *page, WebKitURIRequest *req,
+    WebKitURIResponse *redirect, gpointer data)
+{
+	SoupMessageHeaders	*h;
+	const char		*uri;
+	char			*host, *s;
+	guint			n, hash;
+
+	uri = webkit_uri_request_get_uri(req);
+	if (!g_str_has_prefix(uri, "http://") &&
+	    !g_str_has_prefix(uri, "https://"))
+		return (FALSE);
+	if ((host = uri_host(uri)) == NULL)
+		return (FALSE);
+
+	h = webkit_uri_request_get_http_headers(req);
+	if (h) {
+		fix_referer(h, host);
+		if (dnt)
+			soup_message_headers_replace(h, "DNT", "1");
+		hash = g_str_hash(host) ^ seed;
+		if (user_agents && (n = g_strv_length(user_agents)))
+			soup_message_headers_replace(h, "User-Agent",
+			    user_agents[hash % n]);
+		if (http_accepts && (n = g_strv_length(http_accepts)))
+			soup_message_headers_replace(h, "Accept",
+			    http_accepts[hash % n]);
+	}
+
+	if (g_str_has_prefix(uri, "http://") && must_use_https(host)) {
+		s = g_strdup_printf("https://%s", uri + strlen("http://"));
+		webkit_uri_request_set_uri(req, s);
+		g_free(s);
+	}
+	g_free(host);
+
+	return (FALSE);
+}
+
+static void
+page_created_cb(WebKitWebExtension *ext, WebKitWebPage *page, gpointer data)
+{
+	g_signal_connect(page, "send-request", G_CALLBACK(send_request_cb),
+	    NULL);
+}
+
+static void
+message_cb(WebKitWebExtension *ext, WebKitUserMessage *m, gpointer data)
+{
+	if (!strcmp(webkit_user_message_get_name(m), "force-https"))
+		set_force_https(webkit_user_message_get_parameters(m));
+}
+
+G_MODULE_EXPORT void
+webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
+    GVariant *v)
+{
+	GVariant		*l;
+
+	https_re = g_ptr_array_new_with_free_func(re_free);
+	if ((l = g_variant_lookup_value(v, "force-https",
+	    G_VARIANT_TYPE("as")))) {
+		set_force_https(l);
+		g_variant_unref(l);
+	}
+	g_variant_lookup(v, "user-agent", "^as", &user_agents);
+	g_variant_lookup(v, "http-accept", "^as", &http_accepts);
+	g_variant_lookup(v, "seed", "u", &seed);
+	g_variant_lookup(v, "dnt", "b", &dnt);
+	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
+	g_variant_lookup(v, "referer-custom", "s", &referer_custom);
+
+	g_signal_connect(ext, "page-created", G_CALLBACK(page_created_cb),
+	    NULL);
+	g_signal_connect(ext, "user-message-received", G_CALLBACK(message_cb),
+	    NULL);
+}

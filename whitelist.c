@@ -25,18 +25,18 @@
 gchar *
 find_domain(const gchar *s, int flags)
 {
-	SoupURI			*uri;
+	struct xt_uri			*uri;
 	gchar			*ret, *p;
 
 	if (s == NULL)
 		return (NULL);
 
-	uri = soup_uri_new(s);
+	uri = xt_uri_new(s);
 
 	if (uri == NULL)
 		return (NULL);
-	if (!SOUP_URI_VALID_FOR_HTTP(uri)) {
-		soup_uri_free(uri);
+	if (!xt_uri_valid_for_http(uri)) {
+		xt_uri_free(uri);
 		return (NULL);
 	}
 
@@ -51,7 +51,7 @@ find_domain(const gchar *s, int flags)
 	else	/* assume FQDN */
 		ret = g_strdup(p);
 
-	soup_uri_free(uri);
+	xt_uri_free(uri);
 
 	return (ret);
 }
@@ -84,8 +84,6 @@ wl_save(struct tab *t, struct karg *args, int list)
 	const gchar		*uri;
 	struct karg		a;
 	struct wl_entry		*w;
-	GSList			*cf;
-	SoupCookie		*ci, *c;
 
 	if (t == NULL || args == NULL)
 		return (1);
@@ -114,7 +112,7 @@ wl_save(struct tab *t, struct karg *args, int list)
 	uri = get_uri(t);
 	dom = find_domain(uri, args->i);
 	if (uri == NULL || dom == NULL ||
-	    webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED) {
+	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't add domain to %s white list", lst_str);
 		goto done;
 	}
@@ -176,17 +174,7 @@ wl_save(struct tab *t, struct karg *args, int list)
 		}
 		toggle_cwl(t, &a);
 
-		/* find and add to persistent jar */
-		cf = soup_cookie_jar_all_cookies(s_cookiejar);
-		for (;cf; cf = cf->next) {
-			ci = cf->data;
-			if (!strcmp(dom, ci->domain) ||
-			    !strcmp(&dom[1], ci->domain)) /* deal with leading . */ {
-				c = soup_cookie_copy(ci);
-				_soup_cookie_jar_add_cookie(p_cookiejar, c);
-			}
-		}
-		soup_cookies_free(cf);
+		/* webkit saves all cookies that we do not reject */
 		break;
 
 	case XT_WL_PLUGIN:
@@ -297,6 +285,7 @@ wl_add(const char *str, struct wl_list *wl, int flags)
 	w->re = g_malloc(sizeof *w->re);
 	if (flags & XT_WL_REGEX) {
 		w->pat = g_strdup_printf("re:%s", str);
+		w->rx = g_strdup(str);
 		regcomp(w->re, str, REG_EXTENDED | REG_NOSUB);
 		DNPRINTF(XT_D_COOKIE, "wl_add: %s\n", str);
 	} else {
@@ -328,7 +317,7 @@ wl_add(const char *str, struct wl_list *wl, int flags)
 		}
 		DNPRINTF(XT_D_COOKIE, "wl_add: %s\n", pat);
 		g_free(escstr);
-		g_free(pat);
+		w->rx = pat;
 	}
 
 	w->handy = (flags & XT_WL_PERSISTENT) ? 1 : 0;
@@ -386,7 +375,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 	dom = find_domain(uri, args->i);
 
 	if (uri == NULL || dom == NULL ||
-	    webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED) {
+	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't toggle domain in cookie white list");
 		goto done;
 	}
@@ -414,6 +403,8 @@ toggle_cwl(struct tab *t, struct karg *args)
 			TAILQ_REMOVE(&c_wl, w, entry);
 			g_free(w->re);
 			g_free(w->pat);
+			g_free(w->rx);
+			g_free(w);
 		}
 	}
 
@@ -437,7 +428,7 @@ toggle_js(struct tab *t, struct karg *args)
 		return (1);
 
 	g_object_get(G_OBJECT(t->settings),
-	    "enable-scripts", &es, (char *)NULL);
+	    "enable-javascript-markup", &es, (char *)NULL);
 	if (args->i & XT_WL_TOGGLE)
 		es = !es;
 	else if ((args->i & XT_WL_ENABLE) && es != 1)
@@ -451,7 +442,7 @@ toggle_js(struct tab *t, struct karg *args)
 	dom = find_domain(uri, args->i);
 
 	if (uri == NULL || dom == NULL ||
-	    webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED) {
+	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't toggle domain in JavaScript white list");
 		goto done;
 	}
@@ -466,14 +457,15 @@ toggle_js(struct tab *t, struct karg *args)
 			TAILQ_REMOVE(&js_wl, w, entry);
 			g_free(w->re);
 			g_free(w->pat);
+			g_free(w->rx);
+			g_free(w);
 		}
 		button_set_icon_name(t->js_toggle, "media-playback-pause");
 	}
 	g_object_set(G_OBJECT(t->settings),
-	    "enable-scripts", es, (char *)NULL);
+	    "enable-javascript-markup", es, (char *)NULL);
 	g_object_set(G_OBJECT(t->settings),
 	    "javascript-can-open-windows-automatically", js_auto_open_windows ? es : 0, (char *)NULL);
-	webkit_web_view_set_settings(t->wv, t->settings);
 
 	if (args->i & XT_WL_RELOAD)
 		webkit_web_view_reload(t->wv);
@@ -494,8 +486,8 @@ toggle_pl(struct tab *t, struct karg *args)
 	if (args == NULL)
 		return (1);
 
-	g_object_get(G_OBJECT(t->settings),
-	    "enable-plugins", &es, (char *)NULL);
+	/* webkit has no plugins now; this only keeps the list */
+	es = wl_find_uri(get_uri(t), &pl_wl) != NULL;
 	if (args->i & XT_WL_TOGGLE)
 		es = !es;
 	else if ((args->i & XT_WL_ENABLE) && es != 1)
@@ -509,7 +501,7 @@ toggle_pl(struct tab *t, struct karg *args)
 	dom = find_domain(uri, args->i);
 
 	if (uri == NULL || dom == NULL ||
-	    webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED) {
+	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't toggle domain in plugins white list");
 		goto done;
 	}
@@ -523,11 +515,10 @@ toggle_pl(struct tab *t, struct karg *args)
 			TAILQ_REMOVE(&pl_wl, w, entry);
 			g_free(w->re);
 			g_free(w->pat);
+			g_free(w->rx);
+			g_free(w);
 		}
 	}
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-plugins", es, (char *)NULL);
-	webkit_web_view_set_settings(t->wv, t->settings);
 
 	if (args->i & XT_WL_RELOAD)
 		webkit_web_view_reload(t->wv);
@@ -552,7 +543,7 @@ toggle_force_https(struct tab *t, struct karg *args)
 	dom = find_domain(uri, args->i);
 
 	if (uri == NULL || dom == NULL ||
-	    webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED) {
+	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't toggle domain in https force list");
 		goto done;
 	}
@@ -577,7 +568,11 @@ toggle_force_https(struct tab *t, struct karg *args)
 		TAILQ_REMOVE(&force_https, w, entry);
 		g_free(w->re);
 		g_free(w->pat);
+		g_free(w->rx);
+		g_free(w);
 	}
+
+	wk2_push_force_https();
 
 	if (args->i & XT_WL_RELOAD)
 		webkit_web_view_reload(t->wv);

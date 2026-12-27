@@ -25,12 +25,7 @@
 #include "tooltip.h"
 
 /* globals */
-#if SOUP_CHECK_VERSION(2, 42, 2)
-GProxyResolver	*proxy_uri = NULL;
 gchar		*proxy_exclude[] = { "fc00::/7", "::1", "127.0.0.1", NULL };
-#else
-SoupURI		*proxy_uri = NULL;
-#endif
 
 PangoFontDescription	*cmd_font;
 PangoFontDescription	*oops_font;
@@ -635,17 +630,11 @@ check_http_proxy_scheme(const char *uri)
 	if (!scheme)
 		return (0);
 
-#if SOUP_CHECK_VERSION(2, 42, 2)
 	if (strcmp(scheme, "socks5") == 0 || strcmp(scheme, "socks4a") == 0 ||
 	    strcmp(scheme, "socks4") == 0 || strcmp(scheme, "socks") == 0 ||
 	    strcmp(scheme, "http") == 0) {
 		rv = 1;
 	}
-#else
-	if (strcmp(scheme, "http") == 0) {
-		rv = 1;
-	}
-#endif
 	free(scheme);
 	return (rv);
 }
@@ -1032,7 +1021,7 @@ set_browser_mode(struct settings *s, char *val)
 	if (!strcmp(val, "whitelist")) {
 		browser_mode = XT_BM_WHITELIST;
 		allow_volatile_cookies	= 0;
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_NO_THIRD_PARTY;
+		cookie_policy = XT_COOKIE_NO_THIRD_PARTY;
 		cookies_enabled = 1;
 		enable_cookie_whitelist = 1;
 		enable_plugin_whitelist = 1;
@@ -1050,7 +1039,7 @@ set_browser_mode(struct settings *s, char *val)
 	} else if (!strcmp(val, "normal")) {
 		browser_mode = XT_BM_NORMAL;
 		allow_volatile_cookies = 0;
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_ALWAYS;
+		cookie_policy = XT_COOKIE_ALWAYS;
 		cookies_enabled = 1;
 		enable_cookie_whitelist = 0;
 		enable_plugin_whitelist = 0;
@@ -1068,7 +1057,7 @@ set_browser_mode(struct settings *s, char *val)
 	} else if (!strcmp(val, "kiosk")) {
 		browser_mode = XT_BM_KIOSK;
 		allow_volatile_cookies = 0;
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_ALWAYS;
+		cookie_policy = XT_COOKIE_ALWAYS;
 		cookies_enabled = 1;
 		enable_cookie_whitelist = 0;
 		enable_plugin_whitelist = 0;
@@ -1171,11 +1160,11 @@ int
 set_cookie_policy(struct settings *s, char *val)
 {
 	if (!strcmp(val, "no3rdparty"))
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_NO_THIRD_PARTY;
+		cookie_policy = XT_COOKIE_NO_THIRD_PARTY;
 	else if (!strcmp(val, "accept"))
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_ALWAYS;
+		cookie_policy = XT_COOKIE_ALWAYS;
 	else if (!strcmp(val, "reject"))
-		cookie_policy = SOUP_COOKIE_JAR_ACCEPT_NEVER;
+		cookie_policy = XT_COOKIE_NEVER;
 	else
 		return (1);
 
@@ -1189,8 +1178,7 @@ set_cookie_policy_rt(char *value)
 		cookie_policy = XT_DS_COOKIE_POLICY;
 	else if (set_cookie_policy(NULL, value))
 		return (-1);
-	g_object_set(G_OBJECT(s_cookiejar), SOUP_COOKIE_JAR_ACCEPT_POLICY,
-	    cookie_policy, (void *)NULL);
+	cookies_set_policy();
 	return (0);
 }
 
@@ -1202,13 +1190,13 @@ check_cookie_policy(char **tt)
 	    "\twhitelist:\tno3rdparty\n"
 	    "\tkiosk:\talways");
 	if (browser_mode == XT_BM_WHITELIST &&
-	    cookie_policy != SOUP_COOKIE_JAR_ACCEPT_NO_THIRD_PARTY)
+	    cookie_policy != XT_COOKIE_NO_THIRD_PARTY)
 		return (1);
 	if (browser_mode == XT_BM_NORMAL &&
-	    cookie_policy != SOUP_COOKIE_JAR_ACCEPT_ALWAYS)
+	    cookie_policy != XT_COOKIE_ALWAYS)
 		return (1);
 	if (browser_mode == XT_BM_KIOSK &&
-	    cookie_policy != SOUP_COOKIE_JAR_ACCEPT_ALWAYS)
+	    cookie_policy != XT_COOKIE_ALWAYS)
 		return (1);
 	return (0);
 }
@@ -1218,11 +1206,11 @@ get_cookie_policy(struct settings *s)
 {
 	char			*r = NULL;
 
-	if (cookie_policy == SOUP_COOKIE_JAR_ACCEPT_NO_THIRD_PARTY)
+	if (cookie_policy == XT_COOKIE_NO_THIRD_PARTY)
 		r = g_strdup("no3rdparty");
-	else if (cookie_policy == SOUP_COOKIE_JAR_ACCEPT_ALWAYS)
+	else if (cookie_policy == XT_COOKIE_ALWAYS)
 		r = g_strdup("accept");
-	else if (cookie_policy == SOUP_COOKIE_JAR_ACCEPT_NEVER)
+	else if (cookie_policy == XT_COOKIE_NEVER)
 		r = g_strdup("reject");
 	else
 		return (NULL);
@@ -1961,7 +1949,6 @@ set_allow_insecure_content(char *value)
 			g_object_set(G_OBJECT(t->settings),
 			    "enable-display-of-insecure-content",
 			    allow_insecure_content, (char *)NULL);
-			webkit_web_view_set_settings(t->wv, t->settings);
 		}
 	return (0);
 }
@@ -2003,7 +1990,6 @@ set_allow_insecure_scripts(char *value)
 			g_object_set(G_OBJECT(t->settings),
 			    "enable-running-of-insecure-content",
 			    allow_insecure_scripts, (char *)NULL);
-			webkit_web_view_set_settings(t->wv, t->settings);
 		}
 	return (0);
 }
@@ -2042,7 +2028,6 @@ set_auto_load_images(char *value)
 	TAILQ_FOREACH(t, &tabs, entry) {
 		g_object_set(G_OBJECT(t->settings),
 		    "auto-load-images", auto_load_images, (char *)NULL);
-		webkit_web_view_set_settings(t->wv, t->settings);
 	}
 	return (0);
 }
@@ -2169,10 +2154,7 @@ set_enable_cache(char *value)
 			return (-1);
 		enable_cache = tmp;
 	}
-        if (enable_cache)
-                webkit_set_cache_model(WEBKIT_CACHE_MODEL_WEB_BROWSER);
-        else
-                webkit_set_cache_model(WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
+	wk2_set_cache_model();
 
 	return (0);
 }
@@ -2367,7 +2349,6 @@ check_enable_localstorage(char **tt)
 int
 set_enable_plugins(char *value)
 {
-	struct tab		*t;
 	int			tmp;
 	const char		*errstr;
 
@@ -2379,9 +2360,6 @@ set_enable_plugins(char *value)
 			return (-1);
 		enable_plugins = tmp;
 	}
-	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings), "enable-plugins",
-		    enable_plugins, (char *)NULL);
 	return (0);
 }
 
@@ -2450,7 +2428,7 @@ set_enable_scripts(char *value)
 		enable_scripts = tmp;
 	}
 	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings), "enable-scripts",
+		g_object_set(G_OBJECT(t->settings), "enable-javascript-markup",
 		    enable_scripts, (char *)NULL);
 	return (0);
 }
@@ -2481,7 +2459,6 @@ check_enable_socket(char **tt)
 int
 set_enable_spell_checking(char *value)
 {
-	struct tab		*t;
 	int			tmp;
 	const char		*errstr;
 
@@ -2493,9 +2470,7 @@ set_enable_spell_checking(char *value)
 		return (-1);
 		enable_spell_checking = tmp;
 	}
-	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings), "enable_spell_checking",
-		    enable_spell_checking, (char *)NULL);
+	wk2_set_spelling();
 	return (0);
 }
 
@@ -2953,17 +2928,13 @@ check_single_instance(char **tt)
 int
 set_spell_check_languages(char *value)
 {
-	struct tab		*t;
-
 	if (spell_check_languages)
 		g_free(spell_check_languages);
 	if (value == NULL || strlen(value) == 0)
 		spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	else
 		spell_check_languages = g_strdup(value);
-	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings), "spell_checking_languages",
-		    spell_check_languages, (char *)NULL);
+	wk2_set_spelling();
 	return (0);
 }
 
@@ -2989,7 +2960,6 @@ set_ssl_ca_file_rt(char *value)
 {
 	if (value == NULL || strlen(value) == 0) {
 		strlcpy(ssl_ca_file, XT_DS_SSL_CA_FILE, sizeof ssl_ca_file);
-		g_object_set(session, SOUP_SESSION_SSL_CA_FILE, "", NULL);
 		return (0);
 	} else
 		return (set_ssl_ca_file(NULL, value));
@@ -3016,7 +2986,7 @@ set_ssl_strict_certs(char *value)
 			return (-1);
 		ssl_strict_certs = tmp;
 	}
-	g_object_set(session, SOUP_SESSION_SSL_STRICT, ssl_strict_certs, NULL);
+	wk2_set_tls_policy();
 	return (0);
 }
 
@@ -3104,58 +3074,28 @@ int
 setup_proxy(const char *uri)
 {
 	struct tab		*t;
-
-	if (proxy_uri) {
-#if SOUP_CHECK_VERSION(2, 42, 2)
-		g_object_set(session, "proxy-resolver", NULL, (char *)NULL);
-		g_object_unref(proxy_uri);
-#else
-		g_object_set(session, "proxy-uri", NULL, (char *)NULL);
-		soup_uri_free(proxy_uri);
-#endif
-		proxy_uri = NULL;
-		TAILQ_FOREACH(t, &tabs, entry)
-			if (t->sbe.proxy != NULL)
-				gtk_label_set_text(GTK_LABEL(t->sbe.proxy), "");
-	}
-
-	if (http_proxy) {
-		if (http_proxy != uri) {
-			g_free(http_proxy);
-			http_proxy = NULL;
-		}
-	}
+	char			*new_proxy = NULL;
 
 	if (uri && check_http_proxy_scheme(uri) != 1)
 		return (1);
 
-	if (uri) {
-		http_proxy = g_strdup(uri);
-		DNPRINTF(XT_D_CONFIG, "setup_proxy: %s\n", uri);
-#if SOUP_CHECK_VERSION(2, 42, 2)
-		proxy_uri = g_simple_proxy_resolver_new(http_proxy, proxy_exclude);
-		if (proxy_uri != NULL) {
-			g_object_set(session, "proxy-resolver", proxy_uri,
-			    (char *)NULL);
-#else
-		proxy_uri = soup_uri_new(http_proxy);
-		if (proxy_uri != NULL && SOUP_URI_VALID_FOR_HTTP(proxy_uri)) {
-			g_object_set(session, "proxy-uri", proxy_uri,
-			    (char *)NULL);
-#endif
-			TAILQ_FOREACH(t, &tabs, entry) {
-				if (t->sbe.proxy != NULL) {
-					gtk_label_set_text(
-					    GTK_LABEL(t->sbe.proxy), "proxy");
-				}
-				gtk_widget_show(t->proxy_toggle);
-				button_set_file(t->proxy_toggle,
-				    "torenabled.ico");
-			}
-		}
-	} else {
-		TAILQ_FOREACH(t, &tabs, entry)
-			button_set_file(t->proxy_toggle, "tordisabled.ico");
+	/* uri can point to http_proxy */
+	if (uri)
+		new_proxy = g_strdup(uri);
+	g_free(http_proxy);
+	http_proxy = new_proxy;
+	DNPRINTF(XT_D_CONFIG, "setup_proxy: %s\n", uri ? uri : "none");
+
+	wk2_set_proxy();
+
+	TAILQ_FOREACH(t, &tabs, entry) {
+		if (t->sbe.proxy != NULL)
+			gtk_label_set_text(GTK_LABEL(t->sbe.proxy),
+			    http_proxy ? "proxy" : "");
+		if (http_proxy)
+			gtk_widget_show(t->proxy_toggle);
+		button_set_file(t->proxy_toggle, http_proxy ?
+		    "torenabled.ico" : "tordisabled.ico");
 	}
 	return (0);
 }
@@ -3758,9 +3698,9 @@ print_setting(struct settings *s, char *val, void *cb_args)
 		return;
 
 	if (s->flags & XT_SF_RUNTIME)
-		color = "#22cc22";
+		color = "var(--xt-rt)";
 	else
-		color = "#cccccc";
+		color = "var(--xt-head)";
 
 	enc_val = html_escape(val);
 	tmp = *sa->body;

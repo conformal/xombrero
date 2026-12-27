@@ -1,0 +1,460 @@
+/*
+ * Copyright (c) 2010, 2011, 2026 Marco Peereboom <marco@peereboom.us>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+#include <xombrero.h>
+
+#ifndef XT_EXT_DIR
+#define XT_EXT_DIR		"/usr/local/lib/xombrero"
+#endif
+
+#define XT_SCROLL_STEP		(40.0)
+#define XT_SCROLL_SETTLE	(150 * 1000)	/* usec */
+
+WebKitWebContext		*wctx;
+WebKitWebsiteDataManager	*wdm;
+
+struct xt_uri *
+xt_uri_new(const char *s)
+{
+	struct xt_uri		*u;
+	char			*host = NULL;
+
+	if (s == NULL)
+		return (NULL);
+
+	u = g_malloc0(sizeof *u);
+	if (!g_uri_split(s, G_URI_FLAGS_PARSE_RELAXED | G_URI_FLAGS_ENCODED,
+	    &u->scheme, NULL, &host, &u->port, &u->path, &u->query, NULL,
+	    NULL) || u->scheme == NULL) {
+		g_free(host);
+		xt_uri_free(u);
+		return (NULL);
+	}
+	if (host)
+		u->host = g_ascii_strdown(host, -1);
+	g_free(host);
+
+	return (u);
+}
+
+void
+xt_uri_free(struct xt_uri *u)
+{
+	if (u == NULL)
+		return;
+	g_free(u->scheme);
+	g_free(u->host);
+	g_free(u->path);
+	g_free(u->query);
+	g_free(u);
+}
+
+int
+xt_uri_valid_for_http(struct xt_uri *u)
+{
+	return (u && u->host && u->host[0] != '\0' &&
+	    (!strcmp(u->scheme, "http") || !strcmp(u->scheme, "https")));
+}
+
+char *
+xt_uri_encode(const char *s)
+{
+	return (g_uri_escape_string(s, NULL, FALSE));
+}
+
+/* make a double quoted javascript string literal */
+char *
+js_quote(const char *s)
+{
+	GString			*o;
+	const unsigned char	*p;
+
+	o = g_string_new("\"");
+	for (p = (const unsigned char *)(s ? s : ""); *p; p++) {
+		if (*p == '"' || *p == '\\')
+			g_string_append_printf(o, "\\%c", *p);
+		else if (*p < 0x20 || *p == '<')
+			g_string_append_printf(o, "\\u%04x", *p);
+		else
+			g_string_append_c(o, *p);
+	}
+	g_string_append_c(o, '"');
+
+	return (g_string_free(o, FALSE));
+}
+
+struct tab *
+wk2_find_tab(WebKitWebView *wv)
+{
+	struct tab		*t;
+
+	TAILQ_FOREACH(t, &tabs, entry)
+		if (t->wv == wv)
+			return (t);
+	return (NULL);
+}
+
+static void
+script_done_cb(GObject *o, GAsyncResult *res, gpointer data)
+{
+	struct tab		*t;
+	JSCValue		*v;
+	GError			*gerr = NULL;
+	char			*s;
+
+	v = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), res,
+	    &gerr);
+	if (v == NULL) {
+		DNPRINTF(XT_D_JS, "%s: %s\n", __func__, gerr->message);
+		g_error_free(gerr);
+		return;
+	}
+
+	/* the tab can be gone by now */
+	t = wk2_find_tab(WEBKIT_WEB_VIEW(o));
+	if (t && jsc_value_is_string(v)) {
+		s = jsc_value_to_string(v);
+		DNPRINTF(XT_D_JS, "%s: val %s\n", __func__, s);
+		script_result(t, s);
+		g_free(s);
+	}
+	g_object_unref(v);
+}
+
+/* run a script that belongs to the browser; the page can't see it */
+int
+run_script(struct tab *t, char *s)
+{
+	webkit_web_view_evaluate_javascript(t->wv, s, -1, XT_WORLD, NULL, NULL,
+	    script_done_cb, NULL);
+	return (0);
+}
+
+/* run a user script in the world of the page */
+int
+run_page_js(struct tab *t, const char *s)
+{
+	webkit_web_view_evaluate_javascript(t->wv, s, -1, NULL, NULL, NULL,
+	    NULL, NULL);
+	return (0);
+}
+
+static void
+script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
+    struct tab *t)
+{
+	char			*s, id[32];
+	int			on;
+	double			x, y, w, h, vw, vh;
+
+	s = jsc_value_to_string(webkit_javascript_result_get_js_value(r));
+	if (s == NULL)
+		return;
+
+	if (sscanf(s, "f %31s %d", id, &on) == 2) {
+		if (on) {
+			strlcpy(t->focus_frame, id, sizeof t->focus_frame);
+			t->dom_input = 1;
+		} else if (!strcmp(t->focus_frame, id))
+			t->dom_input = 0;
+	} else if (sscanf(s, "s %lf %lf %lf %lf %lf %lf", &x, &y, &w, &h, &vw,
+	    &vh) == 6) {
+		/* do not fight with a scroll that is still in progress */
+		if (g_get_monotonic_time() - t->scroll_time <
+		    XT_SCROLL_SETTLE) {
+			x = gtk_adjustment_get_value(t->adjust_h);
+			y = gtk_adjustment_get_value(t->adjust_v);
+		}
+		t->adjust_sync = 1;
+		gtk_adjustment_configure(t->adjust_h, x, 0, MAX(w, vw),
+		    XT_SCROLL_STEP, vw * 0.9, vw);
+		gtk_adjustment_configure(t->adjust_v, y, 0, MAX(h, vh),
+		    XT_SCROLL_STEP, vh * 0.9, vh);
+		t->adjust_sync = 0;
+		update_statusbar_position(NULL, NULL);
+	}
+	g_free(s);
+}
+
+static void
+adjust_changed_cb(GtkAdjustment *a, struct tab *t)
+{
+	char			s[128], x[G_ASCII_DTOSTR_BUF_SIZE];
+	char			y[G_ASCII_DTOSTR_BUF_SIZE];
+
+	if (t->adjust_sync)
+		return;
+
+	t->scroll_time = g_get_monotonic_time();
+	g_ascii_dtostr(x, sizeof x, gtk_adjustment_get_value(t->adjust_h));
+	g_ascii_dtostr(y, sizeof y, gtk_adjustment_get_value(t->adjust_v));
+	snprintf(s, sizeof s, "xt.to(%s,%s);", x, y);
+	run_script(t, s);
+	update_statusbar_position(NULL, NULL);
+}
+
+static void
+add_script(WebKitUserContentManager *ucm, const char *js,
+    WebKitUserContentInjectedFrames frames)
+{
+	WebKitUserScript	*us;
+
+	us = webkit_user_script_new_for_world(js, frames,
+	    WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, XT_WORLD, NULL, NULL);
+	webkit_user_content_manager_add_script(ucm, us);
+	webkit_user_script_unref(us);
+}
+
+/* colour of the area behind the page */
+void
+wk2_set_canvas(struct tab *t, int use_theme)
+{
+	GdkRGBA			c = { 1, 1, 1, 1 };
+
+	if (use_theme)
+		gtk_style_context_lookup_color(
+		    gtk_widget_get_style_context(GTK_WIDGET(t->wv)),
+		    "theme_base_color", &c);
+	webkit_web_view_set_background_color(t->wv, &c);
+}
+
+void
+wk2_webview_new(struct tab *t, WebKitWebView *related)
+{
+	WebKitUserContentManager	*ucm;
+
+	ucm = webkit_user_content_manager_new();
+	g_signal_connect(ucm, "script-message-received::xt",
+	    G_CALLBACK(script_message_cb), t);
+	webkit_user_content_manager_register_script_message_handler_in_world(
+	    ucm, "xt", XT_WORLD);
+	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
+	add_script(ucm, JS_HINTING, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
+	if (enable_autoscroll)
+		add_script(ucm, JS_AUTOSCROLL,
+		    WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
+
+	t->settings = webkit_settings_new();
+	if (related)
+		t->wv = g_object_new(WEBKIT_TYPE_WEB_VIEW,
+		    "related-view", related,
+		    "user-content-manager", ucm,
+		    "settings", t->settings, NULL);
+	else
+		t->wv = g_object_new(WEBKIT_TYPE_WEB_VIEW,
+		    "web-context", wctx,
+		    "user-content-manager", ucm,
+		    "settings", t->settings, NULL);
+	t->ucm = ucm;
+
+	/*
+	 * No white flash before the first page with a dark theme.  A popup can
+	 * get its content without a load, so it keeps the white canvas.
+	 */
+	if (related == NULL)
+		wk2_set_canvas(t, 1);
+
+	/* these only mirror the scroll position that the page reports */
+	t->adjust_h = g_object_ref_sink(gtk_adjustment_new(0, 0, 0, 0, 0, 0));
+	t->adjust_v = g_object_ref_sink(gtk_adjustment_new(0, 0, 0, 0, 0, 0));
+	g_signal_connect(t->adjust_h, "value-changed",
+	    G_CALLBACK(adjust_changed_cb), t);
+	g_signal_connect(t->adjust_v, "value-changed",
+	    G_CALLBACK(adjust_changed_cb), t);
+}
+
+void
+wk2_update_styles(struct tab *t)
+{
+	WebKitUserStyleSheet	*us;
+	char			*file, *css = NULL;
+
+	webkit_user_content_manager_remove_all_style_sheets(t->ucm);
+
+	if (t->hide_scrollbars) {
+		us = webkit_user_style_sheet_new(
+		    "*::-webkit-scrollbar { display: none !important; }",
+		    WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+		    WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+		webkit_user_content_manager_add_style_sheet(t->ucm, us);
+		webkit_user_style_sheet_unref(us);
+	}
+
+	if (!t->styled || t->stylesheet == NULL)
+		return;
+	if ((file = g_filename_from_uri(t->stylesheet, NULL, NULL)) == NULL)
+		return;
+	if (g_file_get_contents(file, &css, NULL, NULL)) {
+		us = webkit_user_style_sheet_new(css,
+		    WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+		    WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+		webkit_user_content_manager_add_style_sheet(t->ucm, us);
+		webkit_user_style_sheet_unref(us);
+		g_free(css);
+	} else
+		show_oops(t, "can't read stylesheet %s", file);
+	g_free(file);
+}
+
+void
+wk2_set_cache_model(void)
+{
+	if (wctx == NULL)
+		return;
+	webkit_web_context_set_cache_model(wctx, enable_cache ?
+	    WEBKIT_CACHE_MODEL_WEB_BROWSER :
+	    WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
+}
+
+void
+wk2_set_tls_policy(void)
+{
+	if (wdm == NULL)
+		return;
+	webkit_website_data_manager_set_tls_errors_policy(wdm,
+	    ssl_strict_certs ? WEBKIT_TLS_ERRORS_POLICY_FAIL :
+	    WEBKIT_TLS_ERRORS_POLICY_IGNORE);
+}
+
+void
+wk2_set_spelling(void)
+{
+	char			**sv;
+
+	if (wctx == NULL)
+		return;
+	sv = g_strsplit(spell_check_languages ? spell_check_languages : "",
+	    ",", -1);
+	webkit_web_context_set_spell_checking_languages(wctx,
+	    (const gchar * const *)sv);
+	webkit_web_context_set_spell_checking_enabled(wctx,
+	    enable_spell_checking);
+	g_strfreev(sv);
+}
+
+void
+wk2_set_proxy(void)
+{
+	WebKitNetworkProxySettings	*ps;
+
+	if (wdm == NULL)
+		return;
+	if (http_proxy == NULL) {
+		webkit_website_data_manager_set_network_proxy_settings(wdm,
+		    WEBKIT_NETWORK_PROXY_MODE_NO_PROXY, NULL);
+		return;
+	}
+	ps = webkit_network_proxy_settings_new(http_proxy,
+	    (const gchar * const *)proxy_exclude);
+	webkit_website_data_manager_set_network_proxy_settings(wdm,
+	    WEBKIT_NETWORK_PROXY_MODE_CUSTOM, ps);
+	webkit_network_proxy_settings_free(ps);
+}
+
+static GVariant *
+force_https_variant(void)
+{
+	GVariantBuilder		b;
+	struct wl_entry		*w;
+
+	g_variant_builder_init(&b, G_VARIANT_TYPE("as"));
+	TAILQ_FOREACH(w, &force_https, entry)
+		if (g_utf8_validate(w->rx, -1, NULL))
+			g_variant_builder_add(&b, "s", w->rx);
+	return (g_variant_builder_end(&b));
+}
+
+/* tell the running web processes about a changed list */
+void
+wk2_push_force_https(void)
+{
+	webkit_web_context_send_message_to_all_extensions(wctx,
+	    webkit_user_message_new("force-https", force_https_variant()));
+}
+
+static void
+init_ext_cb(WebKitWebContext *c, gpointer data)
+{
+	static guint32		seed;
+	GVariantBuilder		b, ua, ha;
+	struct user_agent	*u;
+	struct http_accept	*h;
+	const char		*dir;
+
+	/* one seed for all processes, so a domain always gets one identity */
+	if (seed == 0)
+		seed = g_random_int();
+
+	g_variant_builder_init(&ua, G_VARIANT_TYPE("as"));
+	g_variant_builder_init(&ha, G_VARIANT_TYPE("as"));
+	RB_FOREACH(u, user_agent_list, &ua_list)
+		if (g_utf8_validate(u->value, -1, NULL))
+			g_variant_builder_add(&ua, "s", u->value);
+	RB_FOREACH(h, http_accept_list, &ha_list)
+		if (g_utf8_validate(h->value, -1, NULL))
+			g_variant_builder_add(&ha, "s", h->value);
+
+	g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
+	g_variant_builder_add(&b, "{sv}", "force-https", force_https_variant());
+	g_variant_builder_add(&b, "{sv}", "user-agent",
+	    g_variant_builder_end(&ua));
+	g_variant_builder_add(&b, "{sv}", "http-accept",
+	    g_variant_builder_end(&ha));
+	g_variant_builder_add(&b, "{sv}", "seed", g_variant_new_uint32(seed));
+	g_variant_builder_add(&b, "{sv}", "dnt",
+	    g_variant_new_boolean(do_not_track));
+	g_variant_builder_add(&b, "{sv}", "referer-mode",
+	    g_variant_new_int32(referer_mode));
+	g_variant_builder_add(&b, "{sv}", "referer-custom",
+	    g_variant_new_string(referer_custom ? referer_custom : ""));
+
+	if ((dir = g_getenv("XOMBRERO_EXT_DIR")) == NULL)
+		dir = XT_EXT_DIR;
+	webkit_web_context_set_web_extensions_directory(c, dir);
+	webkit_web_context_set_web_extensions_initialization_user_data(c,
+	    g_variant_builder_end(&b));
+}
+
+/* the settings must be known before this runs */
+void
+wk2_init(void)
+{
+	char			data[PATH_MAX], cache[PATH_MAX];
+	char			icons_dir[PATH_MAX];
+
+	snprintf(data, sizeof data, "%s" PS "webkit", work_dir);
+	snprintf(cache, sizeof cache, "%s" PS "cache" PS "webkit", work_dir);
+	snprintf(icons_dir, sizeof icons_dir, "%s" PS "cache" PS "icons",
+	    work_dir);
+
+	wdm = webkit_website_data_manager_new("base-data-directory", data,
+	    "base-cache-directory", cache, NULL);
+	wctx = webkit_web_context_new_with_website_data_manager(wdm);
+	webkit_web_context_set_favicon_database_directory(wctx, icons_dir);
+
+	g_signal_connect(wctx, "initialize-web-extensions",
+	    G_CALLBACK(init_ext_cb), NULL);
+	g_signal_connect(wctx, "download-started",
+	    G_CALLBACK(webview_download_cb), NULL);
+
+	wk2_set_cache_model();
+	wk2_set_tls_policy();
+	wk2_set_spelling();
+
+	if (strlen(ssl_ca_file))
+		startpage_add("ssl_ca_file is not supported by WebKit2; add "
+		    "the certificate to the system trust store");
+}

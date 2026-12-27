@@ -182,6 +182,19 @@ save_global_history_to_disk(struct tab *t)
 	return (0);
 }
 
+/* make a Javascript hash table with one URI */
+char *
+color_visited_one(const char *uri)
+{
+	char			*q, *s;
+
+	q = js_quote(uri);
+	s = g_strdup_printf("{%s:1}", q);
+	g_free(q);
+
+	return (s);
+}
+
 /*
  * Marshall the internal record of visited URIs into a Javascript hash table in
  * string form.
@@ -189,28 +202,19 @@ save_global_history_to_disk(struct tab *t)
 char *
 color_visited_helper(void)
 {
-	char			*d, *s = NULL, *t;
+	GString			*s;
+	char			*q;
 	struct history		*h;
 
+	s = g_string_new("{");
 	RB_FOREACH_REVERSE(h, history_list, &hl) {
-		if (s == NULL)
-			s = g_strdup_printf("'%s':'dummy'", h->uri);
-		else {
-			d = g_strdup_printf("'%s':'dummy'", h->uri);
-			t = g_strjoin(",", s, d, NULL);
-			g_free(d);
-			g_free(s);
-			s = t;
-		}
+		q = js_quote(h->uri);
+		g_string_append_printf(s, "%s:1,", q);
+		g_free(q);
 	}
+	g_string_append_c(s, '}');
 
-	t = g_strdup_printf("{%s}", s);
-	g_free(s);
-	s = t;
-
-	DNPRINTF(XT_D_VISITED, "%s: s = %s\n", __func__, s);
-
-	return (s);
+	return (g_string_free(s, FALSE));
 }
 
 int
@@ -232,9 +236,17 @@ color_visited(struct tab *t, char *visited)
 	v = g_strdup_printf("(%s);", visited),
 	s = g_strconcat(
 	    "(function(visitedUris) {",
-	    "    for (var i = 0; i < document.links.length; i++)",
-	    "        if (visitedUris[document.links[i].href])",
-	    "            document.links[i].style.color = 'purple';",
+	    "    var a = [], i, l, c;",
+	    "    for (i = 0; i < document.links.length; i++) {",
+	    "        l = document.links[i];",
+	    "        if (!visitedUris[l.href]) continue;",
+	    /* light text around the link means a dark page */
+	    "        c = getComputedStyle(l.parentNode).color.match(/[0-9.]+/g);",
+	    "        a.push([l, c && c.length >= 3 && +c[0] * 0.3 + c[1] * 0.59",
+	    "            + c[2] * 0.11 > 128 ? '#c9a0ff' : 'purple']);",
+	    "    }",
+	    "    for (i = 0; i < a.length; i++)",
+	    "        a[i][0].style.color = a[i][1];",
 	    "})",
 	    v, NULL);
 

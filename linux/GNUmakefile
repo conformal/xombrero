@@ -1,31 +1,16 @@
-GTK_VERSION?= gtk3
-ifeq ("${GTK_VERSION}", "gtk2")
-JS_CF=$(shell pkg-config --silence-errors --cflags javascriptcoregtk-1.0)
-JS_LD=$(shell pkg-config --silence-errors --libs javascriptcoregtk-1.0)
-else
-JS_CF=$(shell pkg-config --silence-errors --cflags javascriptcoregtk-3.0)
-JS_LD=$(shell pkg-config --silence-errors --libs javascriptcoregtk-3.0)
-endif
+LIBS= gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gnutls libbsd x11
+EXT_LIBS= webkit2gtk-web-extension-4.1 libsoup-3.0
 
-LIBS= glib-2.0
-ifeq ("${GTK_VERSION}", "gtk2")
-LIBS+= gtk+-2.0 webkit-1.0
-CFLAGS+=-I/usr/include/gtk-2.0
-else
-LIBS+= gtk+-3.0 webkitgtk-3.0
-CFLAGS+=-I/usr/include/gtk-3.0
-endif
-LIBS+= libsoup-2.4 gnutls libbsd
-
-CFLAGS+= -O2 -Wall -ggdb3 -D_GNU_SOURCE -I. -I.. $(shell pkg-config --cflags $(LIBS)) $(JS_CF)
-LDADD+= $(shell pkg-config --libs $(LIBS)) $(JS_LD) -ldl -lX11
+CFLAGS+= -O2 -Wall -ggdb3 -D_GNU_SOURCE -I. -I.. $(shell pkg-config --cflags $(LIBS))
+LDADD+= $(shell pkg-config --libs $(LIBS)) -ldl
 
 PREFIX?= /usr/local
 BINDIR?= $(PREFIX)/bin
 APPDIR?= $(PREFIX)/share/applications
 MANDIR?= $(PREFIX)/share/man
 RESDIR?= $(PREFIX)/share/xombrero
-CFLAGS+= -DXT_DS_RESOURCE_DIR=\"$(RESDIR)\"
+EXTDIR?= $(PREFIX)/lib/xombrero
+CFLAGS+= -DXT_DS_RESOURCE_DIR=\"$(RESDIR)\" -DXT_EXT_DIR=\"$(EXTDIR)\"
 
 SRCS= $(shell ls ../*.c)
 SRCS+= linux.c
@@ -33,20 +18,30 @@ OBJS= $(SRCS:.c=.o)
 DEPS= $(addsuffix .depend, $(OBJS))
 
 CC?= gcc
+MANFMT?= $(shell command -v nroff > /dev/null && \
+	echo nroff -c -Tascii -mandoc || echo mandoc -Tascii)
 
 BUILDVERSION= $(shell sh $(CURDIR)/../buildver.sh)
 ifneq ("${BUILDVERSION}", "")
 CFLAGS+= -DXOMBRERO_BUILDSTR=\"$(BUILDVERSION)\"
 endif
 
-all: javascript.h tooltip.h xombrero
+all: xombrero ext/xombrero-ext.so
 
-javascript.h: ../js-merge-helper.pl ../hinting.js ../autoscroll.js
+# the generated headers must exist before the first compile
+$(OBJS): javascript.h tooltip.h
+
+ext/xombrero-ext.so: ../ext/xombrero-ext.c
+	mkdir -p ext
+	$(CC) -O2 -Wall -ggdb3 -fPIC -shared -o $@ $< \
+	$(shell pkg-config --cflags --libs $(EXT_LIBS))
+
+javascript.h: ../js-merge-helper.pl ../hinting.js ../autoscroll.js ../xt.js
 	perl ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-	../autoscroll.js > javascript.h
+	../autoscroll.js ../xt.js > javascript.h
 
 tooltip.h: ../ascii2txt.pl ../txt2tooltip.pl ../xombrero.1
-	nroff -c -Tascii -mandoc ../xombrero.1 | \
+	$(MANFMT) ../xombrero.1 | \
 	perl ../ascii2txt.pl | \
 	perl ../txt2tooltip.pl > tooltip.h
 
@@ -64,7 +59,9 @@ install: all
 	install -m 755 -d $(DESTDIR)$(MANDIR)/man1
 	install -m 755 -d $(DESTDIR)$(RESDIR)
 	install -m 755 -d $(DESTDIR)$(APPDIR)
+	install -m 755 -d $(DESTDIR)$(EXTDIR)
 	install -m 755 xombrero $(DESTDIR)$(BINDIR)
+	install -m 755 ext/xombrero-ext.so $(DESTDIR)$(EXTDIR)
 	install -m 644 ../xombrero.1 $(DESTDIR)$(MANDIR)/man1/xombrero.1
 	install -m 644 ../xombrero.css $(DESTDIR)$(RESDIR)
 	install -m 644 ../xombrero.desktop $(DESTDIR)$(APPDIR)
@@ -84,6 +81,7 @@ install: all
 	install -m 644 ../tordisabled.ico $(DESTDIR)$(RESDIR)
 
 uninstall:
+	rm -f $(DESTDIR)$(EXTDIR)/xombrero-ext.so
 	rm -f $(DESTDIR)$(BINDIR)/xombrero
 	rm -f $(DESTDIR)$(MANDIR)/man1/xombrero.1
 	rm -f $(DESTDIR)$(APPDIR)/xombrero.desktop
@@ -104,7 +102,7 @@ uninstall:
 	rm -f ${DESTDIR}$(RESDIR)/http-accept-headers
 	if [ -d $(DESTDIR)$(RESDIR) ]; then rmdir $(DESTDIR)$(RESDIR); fi
 clean:
-	rm -f xombrero $(OBJS) $(DEPS)
+	rm -f xombrero ext/xombrero-ext.so $(OBJS) $(DEPS)
 	rm -f javascript.h
 	rm -f tooltip.h
 

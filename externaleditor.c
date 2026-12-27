@@ -17,12 +17,10 @@
 
 #include <xombrero.h>
 
-#if WEBKIT_CHECK_VERSION(1, 5, 0)
-	/* we got the DOM API we need */
-
-struct edit_src_cb_args {
-		WebKitWebFrame		*frame;
-		WebKitWebDataSource	*data_src;
+/* the page can be gone when the editor returns, so find the tab again */
+struct edit_cb_args {
+	WebKitWebView		*wv;	/* only to compare */
+	char			*uri;
 };
 
 struct external_editor_args {
@@ -41,7 +39,7 @@ update_contents(struct external_editor_args *args)
 	int			fd = -1;
 	int			rv, nb;
 	GString			*contents = NULL;
-	char			buf[XT_EE_BUFSZ];
+	char			buf[XT_EE_BUFSZ + 1];
 
 	rv = stat(args->path, &st);
 	if (rv == -1 && errno == ENOENT)
@@ -239,139 +237,124 @@ open_external_editor(struct tab *t, const char *contents,
 	return (0);
 }
 
+static struct tab *
+edit_find_tab(struct edit_cb_args *args)
+{
+	struct tab		*t;
+
+	if ((t = wk2_find_tab(args->wv)) == NULL)
+		return (NULL);
+	if (g_strcmp0(webkit_web_view_get_uri(t->wv), args->uri)) {
+		show_oops(t, "the page changed, can't use the edited text");
+		return (NULL);
+	}
+	return (t);
+}
+
+static struct edit_cb_args *
+edit_args_new(struct tab *t)
+{
+	struct edit_cb_args	*args;
+
+	args = g_malloc(sizeof *args);
+	args->wv = t->wv;
+	args->uri = g_strdup(webkit_web_view_get_uri(t->wv));
+	return (args);
+}
+
 int
 edit_src_cb(const char *contents, gpointer data)
 {
-	struct edit_src_cb_args *args;
+	struct edit_cb_args	*args = data;
+	struct tab		*t;
 
-	args = (struct edit_src_cb_args *)data;
-
-	webkit_web_frame_load_string(args->frame, contents, NULL,
-	    webkit_web_data_source_get_encoding(args->data_src),
-	    webkit_web_frame_get_uri(args->frame));
+	if ((t = edit_find_tab(args)) != NULL)
+		webkit_web_view_load_alternate_html(t->wv, contents, args->uri,
+		    args->uri);
 	return (0);
+}
+
+static void
+edit_src_data_cb(GObject *o, GAsyncResult *res, gpointer data)
+{
+	struct edit_cb_args	*args = data;
+	struct tab		*t;
+	guchar			*buf;
+	gsize			len;
+	char			*s;
+
+	buf = webkit_web_resource_get_data_finish(WEBKIT_WEB_RESOURCE(o), res,
+	    &len, NULL);
+	if ((t = edit_find_tab(args)) == NULL) {
+		g_free(buf);
+		g_free(args->uri);
+		g_free(args);
+		return;
+	}
+	if (buf == NULL)
+		show_oops(t, "No contents - opening empty file");
+	s = buf ? g_strndup((char *)buf, len) : g_strdup("");
+	open_external_editor(t, s, &edit_src_cb, args);
+	g_free(s);
+	g_free(buf);
 }
 
 int
 edit_src(struct tab *t, struct karg *args)
 {
-	WebKitWebFrame		*frame;
-	WebKitWebDataSource	*ds;
-	GString			*contents;
-	struct edit_src_cb_args	*ext_args;
+	WebKitWebResource	*r;
 
 	if (external_editor == NULL){
-		show_oops(t,"Setting external_editor not set");
+		show_oops(t, "Setting external_editor not set");
 		return (1);
 	}
-
-	frame = webkit_web_view_get_focused_frame(t->wv);
-	ds = webkit_web_frame_get_data_source(frame);
-	if (webkit_web_data_source_is_loading(ds)) {
-		show_oops(t,"Webpage is still loading.");
+	if (webkit_web_view_is_loading(t->wv)) {
+		show_oops(t, "Webpage is still loading.");
 		return (1);
 	}
+	if ((r = webkit_web_view_get_main_resource(t->wv)) == NULL) {
+		show_oops(t, "no page source");
+		return (1);
+	}
+	webkit_web_resource_get_data(r, NULL, edit_src_data_cb,
+	    edit_args_new(t));
 
-	contents = webkit_web_data_source_get_data(ds);
-	if (!contents)
-		show_oops(t,"No contents - opening empty file");
-
-	ext_args = g_malloc(sizeof(struct edit_src_cb_args));
-	ext_args->frame = frame;
-	ext_args->data_src = ds;
-
-	/* Check every 100 ms if file has changed */
-	open_external_editor(t, contents ? contents->str : "", &edit_src_cb,
-	    ext_args);
 	return (0);
 }
-
-struct edit_element_cb_args {
-	WebKitDOMElement	*active;
-	struct tab		*tab;
-};
 
 int
 edit_element_cb(const char *contents, gpointer data)
 {
-	struct				edit_element_cb_args *args;
-	WebKitDOMHTMLTextAreaElement	*ta;
-	WebKitDOMHTMLInputElement	*el;
+	struct tab		*t;
+	char			*q, *js;
 
-	args = (struct edit_element_cb_args*)data;
-
-	if (!args || !args->active)
+	if ((t = edit_find_tab(data)) == NULL)
 		return (0);
 
-	el = (WebKitDOMHTMLInputElement*)args->active;
-	ta = (WebKitDOMHTMLTextAreaElement*)args->active;
-
-	if (WEBKIT_DOM_IS_HTML_INPUT_ELEMENT(el))
-		webkit_dom_html_input_element_set_value(el, contents);
-	else if (WEBKIT_DOM_IS_HTML_TEXT_AREA_ELEMENT(ta))
-		webkit_dom_html_text_area_element_set_value(ta, contents);
+	q = js_quote(contents);
+	js = g_strdup_printf("xt.editSet(%s);", q);
+	run_script(t, js);
+	g_free(js);
+	g_free(q);
 
 	return (0);
+}
+
+/* script_result() calls this with the text of the focused entry */
+void
+edit_element_start(struct tab *t, const char *text)
+{
+	open_external_editor(t, text, &edit_element_cb, edit_args_new(t));
 }
 
 int
 edit_element(struct tab *t, struct karg *a)
 {
-	WebKitDOMHTMLDocument		*doc;
-	WebKitDOMElement		*active_element;
-	WebKitDOMHTMLTextAreaElement	*ta;
-	WebKitDOMHTMLInputElement	*el;
-	char				*contents;
-	struct edit_element_cb_args	*args;
-
 	if (external_editor == NULL){
-		show_oops(t,"Setting external_editor not set");
+		show_oops(t, "Setting external_editor not set");
 		return (0);
 	}
-
-	doc = (WebKitDOMHTMLDocument*)webkit_web_view_get_dom_document(t->wv);
-	active_element = webkit_dom_html_document_get_active_element(doc);
-	el = (WebKitDOMHTMLInputElement*)active_element;
-	ta = (WebKitDOMHTMLTextAreaElement*)active_element;
-
-	if (doc == NULL || active_element == NULL ||
-	    (WEBKIT_DOM_IS_HTML_INPUT_ELEMENT(el) == 0 &&
-	    WEBKIT_DOM_IS_HTML_TEXT_AREA_ELEMENT(ta) == 0)) {
-		show_oops(t, "No active text element!");
-		return (1);
-	}
-
-	contents = "";
-	if (WEBKIT_DOM_IS_HTML_INPUT_ELEMENT(el))
-		contents = webkit_dom_html_input_element_get_value(el);
-	else if (WEBKIT_DOM_IS_HTML_TEXT_AREA_ELEMENT(ta))
-		contents = webkit_dom_html_text_area_element_get_value(ta);
-
-	if ((args = g_malloc(sizeof(struct edit_element_cb_args))) == NULL)
-		return (1);
-
-	args->tab = t;
-	args->active = active_element;
-
-	open_external_editor(t, contents, &edit_element_cb,  args);
+	run_script(t, "xt.editGet();");
 
 	return (0);
 }
-
-#else /* Just to make things compile. */
-
-int
-edit_element(struct tab *t, struct karg *a)
-{
-	show_oops(t, "external editor feature requires webkit >= 1.5.0");
-	return (1);
-}
-
-int
-edit_src(struct tab *t, struct karg *args)
-{
-	show_oops(t, "external editor feature requires webkit >= 1.5.0");
-	return (1);
-}
-
-#endif
