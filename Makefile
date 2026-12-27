@@ -71,28 +71,28 @@ ${EXT}: ext/xombrero-ext.c
 		${.CURDIR}/ext/xombrero-ext.c ${EXT_LDFLAGS}
 
 beforeinstall: ${EXT}
-	install -m 755 -d ${EXTDIR}
-	install -m 755 ${EXT} ${EXTDIR}
-	install -m 755 -d ${PREFIX}/bin
-	install -m 755 -d ${PREFIX}/man/man1/
-	install -m 755 -d ${PREFIX}/share/xombrero
-	install -m 755 -d ${PREFIX}/share/applications
-	install -m 644 ${.CURDIR}/xombrero.css ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombrero.desktop ${PREFIX}/share/applications
-	install -m 644 ${.CURDIR}/xombreroicon16.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombreroicon32.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombreroicon48.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombreroicon64.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombreroicon128.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/xombreroicon256.png ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/favicon.ico ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/tld-rules ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/style.css ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/hsts-preload ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/user-agent-headers ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/http-accept-headers ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/torenabled.ico ${PREFIX}/share/xombrero
-	install -m 644 ${.CURDIR}/tordisabled.ico ${PREFIX}/share/xombrero
+	install -m 755 -d ${DESTDIR}${EXTDIR}
+	install -m 755 ${EXT} ${DESTDIR}${EXTDIR}
+	install -m 755 -d ${DESTDIR}${PREFIX}/bin
+	install -m 755 -d ${DESTDIR}${PREFIX}/man/man1/
+	install -m 755 -d ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 755 -d ${DESTDIR}${PREFIX}/share/applications
+	install -m 644 ${.CURDIR}/xombrero.css ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombrero.desktop ${DESTDIR}${PREFIX}/share/applications
+	install -m 644 ${.CURDIR}/xombreroicon16.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombreroicon32.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombreroicon48.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombreroicon64.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombreroicon128.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/xombreroicon256.png ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/favicon.ico ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/tld-rules ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/style.css ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/hsts-preload ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/user-agent-headers ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/http-accept-headers ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/torenabled.ico ${DESTDIR}${PREFIX}/share/xombrero
+	install -m 644 ${.CURDIR}/tordisabled.ico ${DESTDIR}${PREFIX}/share/xombrero
 
 ${PROG} ${OBJS} beforedepend: javascript.h tooltip.h help.h
 
