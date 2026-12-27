@@ -67,7 +67,7 @@ help.h: ${MAN} man2help.pl
 all: ${EXT}
 
 ${EXT}: ext/xombrero-ext.c
-	${CC} -O2 -Wall ${DEBUG} -fPIC -shared ${EXT_CFLAGS} -o $@ \
+	${CC} ${EXT_CFLAGS} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -fPIC -shared -o $@ \
 		${.CURDIR}/ext/xombrero-ext.c ${EXT_LDFLAGS}
 
 beforeinstall: ${EXT}
