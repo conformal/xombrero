@@ -254,6 +254,8 @@ struct tab {
 	int			(*mode_cb)(struct tab *, GdkEventKey *, gpointer);
 	gpointer		mode_cb_data;
 	int			focus_wv;
+	char			*uri_shown; /* set in uri_entry by us */
+	int			uri_late; /* uri_entry must show it later */
 	guint			hit_context; /* under the pointer */
 	enum xt_load_status	load_status;
 	int			load_skip; /* next finish is not real */
@@ -849,6 +851,7 @@ struct tab	*get_current_tab(void);
 int		resizetab(struct tab *, struct karg *);
 int		cert_cmd(struct tab *, struct karg *);
 void		focus_webview(struct tab *);
+void		reload_page(struct tab *);
 int		set_scrollbar_visibility(struct tab *, int);
 int		save_runtime_setting(const char *, const char *);
 int		wl_add(const char *, struct wl_list *, int);
@@ -961,6 +964,7 @@ extern char		rc_fname[PATH_MAX];
 extern char		work_dir[PATH_MAX];
 extern char		temp_dir[PATH_MAX];
 extern struct passwd	*pwd;
+extern GtkWidget	*main_window;
 extern GtkNotebook	*notebook;
 extern GtkListStore	*completion_model;
 extern uint64_t		blocked_cookies;

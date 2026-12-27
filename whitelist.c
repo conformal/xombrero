@@ -431,7 +431,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 	cookies_wl_changed();
 
 	if (args->i & XT_WL_RELOAD)
-		webkit_web_view_reload(t->wv);
+		reload_page(t);
 
 done:
 	g_free(dom);
@@ -483,7 +483,7 @@ toggle_js(struct tab *t, struct karg *args)
 	    "javascript-can-open-windows-automatically", js_auto_open_windows ? es : 0, (char *)NULL);
 
 	if (args->i & XT_WL_RELOAD)
-		webkit_web_view_reload(t->wv);
+		reload_page(t);
 done:
 	if (dom)
 		g_free(dom);
@@ -528,7 +528,7 @@ toggle_pl(struct tab *t, struct karg *args)
 	}
 
 	if (args->i & XT_WL_RELOAD)
-		webkit_web_view_reload(t->wv);
+		reload_page(t);
 done:
 	if (dom)
 		g_free(dom);
@@ -571,7 +571,7 @@ toggle_force_https(struct tab *t, struct karg *args)
 	wk2_push_ext_state();
 
 	if (args->i & XT_WL_RELOAD)
-		webkit_web_view_reload(t->wv);
+		reload_page(t);
 done:
 	if (dom)
 		g_free(dom);
