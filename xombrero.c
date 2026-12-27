@@ -1377,8 +1377,14 @@ expand_tilde(char *path, size_t len, const char *s)
 	}
 
 	++s;
-	for (i = 0; s[i] != PSC && s[i] != '\0'; ++i)
+	for (i = 0; s[i] != PSC && s[i] != '\0'; ++i) {
+		/* too long for a user name */
+		if (i == sizeof user - 1) {
+			strlcpy(path, sc, len);
+			return;
+		}
 		user[i] = s[i];
+	}
 	user[i] = '\0';
 	s = &s[i];
 

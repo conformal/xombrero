@@ -138,7 +138,8 @@ wl_save(struct tab *t, struct karg *args, int list)
 
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, runtime_settings);
 	if ((f = fopen(file, "r+")) == NULL) {
-		show_oops(t, "can't open file %s");
+		show_oops(t, "can't open file %s: %s", file,
+		    strerror(errno));
 		goto done;
 	}
 

@@ -776,7 +776,7 @@ set_oops_font(char *value)
 	if (oops_font)
 		pango_font_description_free(oops_font);
 	if (value == NULL || strlen(value) == 0)
-		cmd_font_name = g_strdup(XT_DS_OOPS_FONT_NAME);
+		oops_font_name = g_strdup(XT_DS_OOPS_FONT_NAME);
 	else
 		oops_font_name = g_strdup(value);
 	oops_font = pango_font_description_from_string(oops_font_name);
