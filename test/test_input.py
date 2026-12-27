@@ -215,6 +215,20 @@ def test_new_tab_focus(t):
     b.shows("Single", "the next key after tabnew is a command")
 
 
+def test_window_focus(t):
+    """The command bar stays when the window loses the focus."""
+    b = t.browser(url=t.url("/plain"))
+    b.shows("Plain", "a page loads")
+    b.type(f":open {t.url('/sin')}")
+    b.xdotool("windowfocus", "0")
+    t.check(wait_for(lambda: b.xdotool("getwindowfocus", "-f").strip()
+                     != b.window), "the window loses the focus")
+    b.xdotool("windowfocus", "--sync", b.window)
+    b.type("gle")
+    b.key("Return")
+    b.shows("Single", "the text in the command bar is complete")
+
+
 def test_editor(t):
     """An external editor changes the text of an entry."""
     def prepare(browser):
