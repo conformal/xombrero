@@ -1153,7 +1153,7 @@ get_setting_name(int i)
 char *
 get_as_string(struct settings *s)
 {
-	char			*r = NULL;
+	char			*r = NULL, buf[G_ASCII_DTOSTR_BUF_SIZE];
 
 	if (s == NULL)
 		return (NULL);
@@ -1165,7 +1165,8 @@ get_as_string(struct settings *s)
 	else if (s->type == XT_S_STR)
 		r = g_strdup(*s->sval);
 	else if (s->type == XT_S_DOUBLE)
-		r = g_strdup_printf("%lf", *s->dval);
+		/* the same format as in the configuration file */
+		r = g_strdup(g_ascii_formatd(buf, sizeof buf, "%f", *s->dval));
 	else if (s->type == XT_S_BOOL)
 		r = g_strdup_printf("%d", *s->ival);
 	else

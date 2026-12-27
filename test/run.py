@@ -118,6 +118,22 @@ class Test:
             raise Skip(f"{name} is not installed")
         return name
 
+    def comma_locale(self):
+        """Return the variables for a locale with a decimal comma.
+
+        Make the locale, because most systems do not install one.
+        """
+        path = os.path.join(self.directory, "de_DE.UTF-8")
+        subprocess.run([self.need_tool("localedef"), "-i", "de_DE",
+                        "-f", "UTF-8", path], capture_output=True)
+        variables = {"LOCPATH": self.directory, "LC_ALL": "de_DE.UTF-8"}
+        result = subprocess.run(
+            ["locale", "decimal_point"], capture_output=True, text=True,
+            env=dict(os.environ, **variables))
+        if result.stdout.strip() != ",":
+            raise Skip("there is no locale with a decimal comma")
+        return variables
+
     def finish(self):
         if self.browsers and self.browsers[-1]:
             self.browsers[-1].stop()
