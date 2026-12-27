@@ -402,6 +402,9 @@ int	remove_cookie_all(void);
 void	setup_cookies(void);
 void	cookies_refresh(void);
 void	cookies_set_policy(void);
+void	cookies_set_enabled(void);
+void	cookies_wl_changed(void);
+void	cookies_quit(void);
 extern GList	*cookies;	/* SoupCookie, sorted by domain */
 
 #define XT_COOKIE_ALWAYS		(0)

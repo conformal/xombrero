@@ -199,6 +199,8 @@ wl_save(struct tab *t, struct karg *args, int list)
 	}
 	if (w != NULL)
 		w->handy = 1;
+	if (list == XT_WL_COOKIE)
+		cookies_wl_changed();
 
 done:
 	if (line)
@@ -426,6 +428,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 		/* disable cookies for domain */
 		wl_remove_host(uri, &c_wl);
 	}
+	cookies_wl_changed();
 
 	if (args->i & XT_WL_RELOAD)
 		webkit_web_view_reload(t->wv);

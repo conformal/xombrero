@@ -707,6 +707,12 @@ Note, not all options can be set at runtime.
 .It Cm stats
 Show blocked cookie statistics.
 These statistics vary based on settings and are not persistent.
+They do not include cookies that WebKit rejects.
+WebKit rejects cookies because of
+.Cm cookies_enabled ,
+because of
+.Cm cookie_policy ,
+or because the cookie whitelist is empty.
 .It Cm statustoggle , statust
 Toggle status bar.
 .It Cm stop
@@ -1064,10 +1070,21 @@ from an insecure location.
 WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
 The default value is 0.
 .It Cm allow_volatile_cookies
-If set cookies are stored in the session cache but will be discarded once
+This setting has an effect only when
+.Cm enable_cookie_whitelist
+is 1.
+If set, a site that is not in the cookie whitelist can use cookies until
 .Nm
 exits.
 Unfortunately enabling this does allow for some limited tracking on the web.
+.Pp
+WebKit writes these cookies to the cookie file during the session.
+.Nm
+removes them from the file when it exits.
+If
+.Nm
+does not exit correctly, the next start removes them.
+The same is true for the cookies of session entries in the whitelist.
 .It Cm anonymize_headers
 If set, HTTP headers taken from the
 .Lk https://www.bitrig.org/ "Bitrig website"
@@ -1197,6 +1214,12 @@ If an expression is not valid,
 ignores it and shows an error on the start page.
 .It Cm cookies_enabled
 Enable cookies.
+When this is 0,
+.Nm
+does not accept cookies and does not send the saved cookies.
+The saved cookies stay in the cookie file.
+A change at runtime applies to all tabs.
+It also ends the cookies that are not in the cookie file.
 .It Cm ctrl_click_focus
 Give focus in newly created tab instead of opening it in the background.
 .It Cm custom_uri
@@ -1253,8 +1276,28 @@ When enabled clicking MB3 will spawn the autoscroll ball, scrolling can
 then proceed by dragging the mouse away from the ball.
 .It Cm enable_cookie_whitelist
 When enabled all cookies must be in the whitelist or they are rejected.
-Additionally whitelisted cookies also enable HTML5 local storage for the
-domain.
+Additionally whitelisted cookies also enable HTML5 local storage, the
+cache storage, service workers and the private file system for the domain.
+The data in this storage stays on disk, also for a session entry.
+.Pp
+When this mode starts,
+.Nm
+removes all saved cookies that are not permitted by a
+.Cm cookie_wl
+entry.
+When you remove a domain from the whitelist,
+.Nm
+also removes the cookies of that domain.
+.Pp
+WebKit cannot reject one cookie before it stores the cookie.
+.Nm
+removes a rejected cookie immediately after WebKit stores it.
+Thus the page can read the cookie, and WebKit can send it, for a short time.
+This does not occur when the whitelist is empty, because then WebKit accepts
+no cookies.
+But it does occur with an empty whitelist if
+.Cm save_rejected_cookies
+is 1.
 .It Cm enable_cache
 When enabled (disabled by default), web content will be cached into
 memory.
@@ -1562,7 +1605,7 @@ authors, as well as domains included in Chromium's preloaded HSTS
 list.
 Default is 1.
 .It Cm read_only_cookies
-Mark cookies file read-only and discard all cookies once the session is
+Do not write the cookie file and discard all new cookies once the session is
 terminated.
 .It Cm refresh_interval
 Refresh interval while in the download manager.
@@ -1602,6 +1645,9 @@ Global history is not saved to disk by default.
 Saves rejected cookies in cookie format in {work_dir}/rejected.txt.
 All cookies are saved and unlike a cookie jar they are never replaced.
 Make sure there is enough disk space to enable this feature.
+See
+.Cm enable_cookie_whitelist
+for the effect of this setting with an empty whitelist.
 .It Cm search_string
 Default search engine string.
 See the
@@ -1617,6 +1663,11 @@ commands.
 .It Cm session_timeout
 This value is the time that is added in seconds to a session cookie.
 If it is 0, a session cookie ends with the browser.
+.Pp
+.Nm
+adds the time after WebKit stores the cookie.
+If a site changes the same cookie at that moment, the change can be lost.
+Set this to 0 if a site has a problem with its login.
 .It Cm show_tabs
 Enable or disable showing tabs.
 .It Cm show_url

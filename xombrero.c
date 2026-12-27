@@ -1177,7 +1177,7 @@ quit(struct tab *t, struct karg *args)
 	if (save_global_history)
 		save_global_history_to_disk(t);
 
-	gtk_main_quit();
+	cookies_quit();
 
 	return (1);
 }
@@ -7141,6 +7141,14 @@ button_set_icon_name(GtkWidget *button, char *icon_name)
 	gtk_button_set_image(GTK_BUTTON(button), image);
 }
 
+static gboolean
+main_window_delete_cb(GtkWidget *w, GdkEvent *e, gpointer data)
+{
+	/* cookies_quit() ends the main loop */
+	cookies_quit();
+	return (TRUE);
+}
+
 void
 create_canvas(void)
 {
@@ -7209,7 +7217,7 @@ create_canvas(void)
 	main_window = create_window("xombrero");
 	gtk_container_add(GTK_CONTAINER(main_window), vbox);
 	g_signal_connect(G_OBJECT(main_window), "delete_event",
-	    G_CALLBACK(gtk_main_quit), NULL);
+	    G_CALLBACK(main_window_delete_cb), NULL);
 #if GTK_CHECK_VERSION(3, 0, 0)
 	gtk_window_set_has_resize_grip(GTK_WINDOW(main_window), FALSE);
 #endif
@@ -7750,9 +7758,8 @@ main(int argc, char **argv)
 		history_read(&chl, command_file, &cmd_history_count);
 	}
 
-	/* web engine and cookies */
+	/* web engine */
 	wk2_init();
-	setup_cookies();
 
 	/* guess_search regex */
 	if (url_regex == NULL)
@@ -7807,6 +7814,9 @@ main(int argc, char **argv)
 #else
 	optn = optn; /* shut mingw up */
 #endif
+	/* only the instance that shows pages can use the cookies */
+	setup_cookies();
+
 	/* tld list */
 	tld_tree_init();
 
