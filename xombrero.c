@@ -252,7 +252,8 @@ void			find_text(struct tab *, const char *, gboolean);
 void			found_text_cb(WebKitFindController *, guint,
 			    struct tab *);
 void			find_failed_cb(WebKitFindController *, struct tab *);
-int			run_mimehandler(struct tab *, char *, const char *);
+int			run_mimehandler(struct tab *, char *, const char *,
+			    int);
 void			hide_cmd(struct tab *);
 
 void
@@ -3333,6 +3334,26 @@ tab_close_cb(GtkWidget *btn, struct tab *t)
 	delete_tab(t);
 }
 
+/* an action of the user can start one external program */
+gboolean
+user_event_cb(GtkWidget *w, GdkEvent *e, struct tab *t)
+{
+	if (e->type == GDK_BUTTON_PRESS || e->type == GDK_KEY_PRESS ||
+	    e->type == GDK_TOUCH_BEGIN)
+		t->user_act = 1;
+
+	return (FALSE);
+}
+
+static int
+user_act_take(struct tab *t)
+{
+	int			act = t->user_act;
+
+	t->user_act = 0;
+	return (act);
+}
+
 int
 parse_custom_uri(struct tab *t, const char *uri)
 {
@@ -3344,6 +3365,8 @@ parse_custom_uri(struct tab *t, const char *uri)
 		if (strncmp(uri, u->uri, strlen(u->uri)))
 			continue;
 
+		if (!handled && !user_act_take(t))
+			return (0);
 		handled = 1;
 		sv[0] = u->cmd;
 		sv[1] = (char *)uri;
@@ -3375,6 +3398,7 @@ activate_uri_entry_cb(GtkWidget* entry, struct tab *t)
 
 	uri += strspn(uri, "\t ");
 
+	t->user_act = 1;
 	if (parse_custom_uri(t, uri))
 		return;
 
@@ -4111,9 +4135,14 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	if (!redirect && (t->load_next == XT_LO_PAGE ||
 	    t->load_next == XT_LO_CLICK))
 		t->load_next = gesture ? XT_LO_CLICK : XT_LO_PAGE;
+	if (t->load_next == XT_LO_USER ||
+	    (redirect && t->load_by == XT_LO_USER))
+		gesture = 1;
 
 	/* If this is an xtp url, we don't load anything else. */
-	if (parse_xtp_url(t, uri) || parse_custom_uri(t, uri)) {
+	if (parse_xtp_url(t, uri) || (gesture && parse_custom_uri(t, uri))) {
+		if (t->load_next != XT_LO_ABOUT)
+			t->load_next = XT_LO_PAGE;
 		webkit_policy_decision_ignore(d);
 		return (TRUE);
 	}
@@ -4149,7 +4178,7 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	WebKitURIResponse		*r;
 	SoupMessageHeaders		*h;
 	const char			*mime, *uri, *cd = NULL;
-	int				main_frame, status;
+	int				main_frame, status, user;
 
 	r = webkit_response_policy_decision_get_response(rd);
 	uri = webkit_uri_response_get_uri(r);
@@ -4168,7 +4197,9 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 		return (TRUE);
 	}
 
-	if (mime && run_mimehandler(t, (char *)mime, uri) == 0) {
+	user = main_frame &&
+	    (t->load_by == XT_LO_USER || t->load_by == XT_LO_CLICK);
+	if (mime && run_mimehandler(t, (char *)mime, uri, user) == 0) {
 		webkit_policy_decision_ignore(d);
 		focus_webview(t);
 		return (TRUE);
@@ -4219,12 +4250,18 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	DNPRINTF(XT_D_NAV, "webview_cwv_cb: %s\n",
 	    webkit_web_view_get_uri(wv));
 
+	uri = webkit_uri_request_get_uri(
+	    webkit_navigation_action_get_request(na));
+
 	if (tabless) {
 		/* open in current tab */
-		uri = webkit_uri_request_get_uri(
-		    webkit_navigation_action_get_request(na));
-		if (uri && strlen(uri))
+		if (uri && strlen(uri)) {
 			load_uri(t, uri);
+			if (!webkit_navigation_action_is_user_gesture(na)) {
+				t->load_next = XT_LO_PAGE;
+				t->user_act = 0;
+			}
+		}
 		return (NULL);
 	}
 
@@ -4238,8 +4275,15 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	related_wv = wv;
 	tt = create_new_tab(NULL, NULL, 1, -1);
 	related_wv = NULL;
+	if (tt == NULL)
+		return (NULL);
+	if (webkit_navigation_action_is_user_gesture(na)) {
+		/* webkit does not tell the new view about the click */
+		tt->load_next = XT_LO_USER;
+		tt->user_act = 1;
+	}
 
-	return (tt ? GTK_WIDGET(tt->wv) : NULL);
+	return (GTK_WIDGET(tt->wv));
 }
 
 static gboolean
@@ -4275,7 +4319,7 @@ web_process_cb(WebKitWebView *wv, WebKitWebProcessTerminationReason why,
 }
 
 int
-run_mimehandler(struct tab *t, char *mime_type, const char *uri)
+run_mimehandler(struct tab *t, char *mime_type, const char *uri, int user)
 {
 	struct mime_type	*m;
 	char			*sv[3];
@@ -4294,6 +4338,12 @@ run_mimehandler(struct tab *t, char *mime_type, const char *uri)
 	/* ignore donothing from example config */
 	if (m->mt_action && !strcmp(m->mt_action, "donothing"))
 		return (0);
+
+	if (!user || !user_act_take(t)) {
+		show_oops(t, "the page can't start %s without a user action",
+		    m->mt_action);
+		return (0);
+	}
 
 	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
 	    NULL, &gerr)) {
@@ -6942,6 +6992,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	    "button_press_event", G_CALLBACK(tab_clicked_cb), t);
 
 	g_object_connect(G_OBJECT(t->cmd),
+	    "signal::event", G_CALLBACK(user_event_cb), t,
 	    "signal::button-release-event", G_CALLBACK(cmd_keyrelease_cb), t,
 	    "signal::key-press-event", G_CALLBACK(cmd_keypress_cb), t,
 	    "signal::key-release-event", G_CALLBACK(cmd_keyrelease_cb), t,
@@ -6962,6 +7013,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	    "signal::key-press-event", G_CALLBACK(wv_keypress_cb), t, (char *)NULL);
 
 	g_object_connect(G_OBJECT(t->wv),
+	    "signal::event", G_CALLBACK(user_event_cb), t,
 	    "signal::key-press-event", G_CALLBACK(wv_keypress_cb), t,
 	    "signal::mouse-target-changed", G_CALLBACK(mouse_target_cb), t,
 	    "signal::decide-policy", G_CALLBACK(decide_policy_cb), t,
