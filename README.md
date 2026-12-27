@@ -14,6 +14,39 @@ from those sites.
 
 For more information, please visit https://github.com/conformal/xombrero/wiki
 
+## Build
+
+The build needs a C compiler, `make`, `pkg-config`, Perl, `nroff` or `mandoc`,
+and the development files of GTK 3, WebKitGTK (API 4.1), libsoup 3, GnuTLS and
+X11. On Linux it also needs libbsd. WebKitGTK must be version 2.42 or later.
+These packages have them:
+
+- Debian and Ubuntu: `build-essential pkg-config perl groff-base libgtk-3-dev
+  libwebkit2gtk-4.1-dev libsoup-3.0-dev libgnutls28-dev libbsd-dev libx11-dev`
+- Fedora: `gcc make pkgconf-pkg-config perl groff-base gtk3-devel
+  webkit2gtk4.1-devel libsoup3-devel gnutls-devel libbsd-devel libX11-devel`
+- Arch: `base-devel perl gtk3 webkit2gtk-4.1 libsoup3 gnutls libbsd libx11`
+- Void: `base-devel perl gtk+3-devel libwebkit2gtk41-devel libsoup3-devel
+  gnutls-devel libbsd-devel libX11-devel`
+- OpenBSD: `gtk+3 webkitgtk41 libsoup3 gnutls`. The base system, with the
+  compiler and X11 sets, has the other parts.
+
+Then build:
+
+    cd linux && make             # Linux
+    make                         # OpenBSD
+
+Use `make install` for a complete installation. The browser needs its web
+process extension (`xombrero-ext.so`) and its data files.
+
+FreeBSD, NetBSD, DragonFly BSD and macOS do not build now. Their makefiles still
+use the old WebKit1.
+
+The pages look best with the free font Inter. It is optional, and a similar font
+takes its place. The packages are `fonts-inter` (Debian and Ubuntu),
+`rsms-inter-fonts` (Fedora), `inter-font` (Arch) and `font-inter` (Void). On
+other systems, copy the font files to `~/.local/share/fonts`.
+
 ## Tests
 
 The directory `test` holds browser tests. They start the browser that you built
