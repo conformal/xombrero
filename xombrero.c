@@ -3688,6 +3688,11 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 
 	DNPRINTF(XT_D_URL, "%s: %s: %s\n", __func__, uri, err->message);
 
+	/* the page is a media file and the player continues the load */
+	if (g_error_matches(err, WEBKIT_PLUGIN_ERROR,
+	    WEBKIT_PLUGIN_ERROR_WILL_HANDLE_LOAD))
+		return (TRUE);
+
 	/* the old page stays */
 	t->load_used = 0;
 	apply_page_state(t, t->page_uri);
