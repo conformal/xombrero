@@ -17,7 +17,7 @@
 /*
  * Web process extension.  WebKit loads this into each web process.  It changes
  * the requests before they leave: https upgrade, referer, DNT, user agent and
- * accept headers.
+ * accept headers.  It also tells hosts.js which hosts can supply scripts.
  */
 
 #include <regex.h>
@@ -32,6 +32,7 @@
 #define XT_REFERER_SAME_DOMAIN	(2)
 #define XT_REFERER_CUSTOM	(3)
 #define XT_REFERER_SAME_FQDN	(4)
+#define XT_WORLD		("xombrero")	/* wk2.h */
 
 static GPtrArray		*https_re;
 static char			**user_agents;
@@ -40,6 +41,7 @@ static char			*referer_custom;
 static int			referer_mode;
 static gboolean			dnt;
 static guint32			seed;
+static char			**js_hosts;	/* NULL: all hosts */
 
 static void
 re_free(gpointer p)
@@ -178,6 +180,45 @@ send_request_cb(WebKitWebPage *page, WebKitURIRequest *req,
 	return (FALSE);
 }
 
+/* the hosts for a page, or nothing if all hosts can supply scripts */
+static char **
+js_hosts_cb(const char *host, gpointer data)
+{
+	GPtrArray		*a;
+	const char		*dom = NULL;
+	guint			i;
+
+	a = g_ptr_array_new();
+	if (js_hosts) {
+		/* this fails for an address, a bare name and a public suffix */
+		if (!g_str_has_suffix(host, "."))
+			dom = soup_tld_get_base_domain(host, NULL);
+		g_ptr_array_add(a, dom ? g_strdup_printf(".%s", dom) :
+		    g_strdup(host));
+		for (i = 0; js_hosts[i]; i++)
+			g_ptr_array_add(a, g_strdup(js_hosts[i]));
+	}
+	g_ptr_array_add(a, NULL);
+
+	return ((char **)g_ptr_array_free(a, FALSE));
+}
+
+/* this runs for each new document, before all scripts */
+static void
+window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
+    gpointer data)
+{
+	JSCContext		*c;
+	JSCValue		*v;
+
+	c = webkit_frame_get_js_context_for_script_world(f, w);
+	v = jsc_value_new_function(c, "xt_hosts", G_CALLBACK(js_hosts_cb),
+	    NULL, NULL, G_TYPE_STRV, 1, G_TYPE_STRING);
+	jsc_context_set_value(c, "xt_hosts", v);
+	g_object_unref(v);
+	g_object_unref(c);
+}
+
 static void
 page_created_cb(WebKitWebExtension *ext, WebKitWebPage *page, gpointer data)
 {
@@ -204,6 +245,9 @@ set_state(GVariant *v)
 	g_free(referer_custom);
 	referer_custom = NULL;
 	g_variant_lookup(v, "referer-custom", "s", &referer_custom);
+	g_strfreev(js_hosts);
+	js_hosts = NULL;
+	g_variant_lookup(v, "js-hosts", "^as", &js_hosts);
 	g_variant_lookup(v, "seed", "u", &seed);
 	g_variant_lookup(v, "dnt", "b", &dnt);
 	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
@@ -222,6 +266,10 @@ webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
 {
 	https_re = g_ptr_array_new_with_free_func(re_free);
 	set_state(v);
+
+	/* webkit uses this world for the scripts of the browser */
+	g_signal_connect(webkit_script_world_new_with_name(XT_WORLD),
+	    "window-object-cleared", G_CALLBACK(window_cleared_cb), NULL);
 
 	g_signal_connect(ext, "page-created", G_CALLBACK(page_created_cb),
 	    NULL);

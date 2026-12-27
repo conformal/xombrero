@@ -1346,6 +1346,42 @@ to your
 a pop-up displaying "Hello, world" will be shown on every page reload.
 While not useful, any javascript can be run through this mechanism,
 making it useful for global or site-specific modifications.
+.It Cm enable_js_host_whitelist
+When enabled, a page can only run scripts from its own domain and from the
+hosts in
+.Cm js_host_wl .
+This also applies to the scripts in the frames of the page.
+Without this setting, a page that can run JavaScript runs the scripts of all
+hosts.
+A change applies to the pages that you load after it.
+This setting needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
+The default is 0.
+.Pp
+For example, these settings let a page of github.com use its own scripts and
+the scripts of github.githubassets.com, but no other scripts:
+.Bd -literal -offset indent
+enable_js_host_whitelist = 1
+js_host_wl = github.githubassets.com
+.Ed
+.Pp
+The setting does not permit JavaScript on a page if
+.Cm enable_scripts
+or
+.Cm enable_js_whitelist
+prevents it.
+.Pp
+This setting has these limits:
+.Bl -bullet -compact
+.It
+The public suffix list of the system gives the domain of a page.
+If the list does not have the top level domain, for example in www.corp.lan,
+only the same host is permitted.
+.It
+A script that can run can get data from each host, and can run this data.
+.It
+A worker of a permitted host can import scripts from each host.
+.El
 .It Cm enable_js_whitelist
 When enabled all domains must be in the js whitelist in order to run Java
 Script.
@@ -1541,7 +1577,7 @@ after the include or at runtime using the
 .Cm :set
 command.
 However, database settings (for example,
-.Cm cookie_wl , js_wl , pl_wl ,
+.Cm cookie_wl , js_host_wl , js_wl , pl_wl ,
 and
 .Cm keybinding )
 are only ever added to the database, and so the order of an included
@@ -1554,6 +1590,14 @@ If enabled, javascripts will be allowed to automatically open windows
 based on the current
 .Cm browser_mode .
 If disabled, it will never be allowed.  The default setting is 1 (enabled).
+.It Cm js_host_wl
+This is the name of a host that can supply scripts to the pages of all sites.
+See
+.Cm enable_js_host_whitelist .
+An entry with a dot in front, for example .example.com, also permits all hosts
+in the domain.
+Use small letters.
+A regular expression, a port and an IPv6 address are not possible.
 .It Cm js_wl
 This is a JavaScript whitelist item.
 See

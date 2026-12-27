@@ -277,6 +277,7 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 	webkit_user_content_manager_register_script_message_handler_in_world(
 	    ucm, "xt", XT_WORLD);
 	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
+	add_script(ucm, JS_HOSTS, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HINTING, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
 	if (enable_autoscroll)
 		add_script(ucm, JS_AUTOSCROLL,
@@ -568,6 +569,19 @@ force_https_variant(void)
 	return (g_variant_builder_end(&b));
 }
 
+static GVariant *
+js_hosts_variant(void)
+{
+	GVariantBuilder		b;
+	struct wl_entry		*w;
+
+	g_variant_builder_init(&b, G_VARIANT_TYPE("as"));
+	/* treat *.moo.com the same as .moo.com */
+	TAILQ_FOREACH(w, &js_host_wl, entry)
+		g_variant_builder_add(&b, "s", &w->pat[w->pat[0] == '*']);
+	return (g_variant_builder_end(&b));
+}
+
 static const char *
 ext_dir(void)
 {
@@ -602,6 +616,9 @@ ext_state(void)
 
 	g_variant_builder_init(&b, G_VARIANT_TYPE("a{sv}"));
 	g_variant_builder_add(&b, "{sv}", "force-https", force_https_variant());
+	if (enable_js_host_whitelist)
+		g_variant_builder_add(&b, "{sv}", "js-hosts",
+		    js_hosts_variant());
 	g_variant_builder_add(&b, "{sv}", "user-agent",
 	    g_variant_builder_end(&ua));
 	g_variant_builder_add(&b, "{sv}", "http-accept",
@@ -686,7 +703,8 @@ wk2_init(void)
 	ext = g_strdup_printf("%s" PS XT_EXT_FILE, ext_dir());
 	if (!g_file_test(ext, G_FILE_TEST_IS_REGULAR))
 		startpage_add("can't find %s: force_https, referer, "
-		    "do_not_track, user_agent and http_accept have no effect",
+		    "do_not_track, user_agent, http_accept and "
+		    "enable_js_host_whitelist have no effect",
 		    ext);
 	g_free(ext);
 

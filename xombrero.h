@@ -595,6 +595,7 @@ TAILQ_HEAD(mime_type_list, mime_type);
 struct wl_entry * wl_find(const gchar *, struct wl_list *);
 struct wl_entry * wl_find_uri(const gchar *, struct wl_list *);
 int		wl_save(struct tab *, struct karg *, int);
+#define XT_HOST_CHARS	"abcdefghijklmnopqrstuvwxyz0123456789.-_"
 int		toggle_cwl(struct tab *, struct karg *);
 int		toggle_js(struct tab *, struct karg *);
 int		toggle_pl(struct tab *, struct karg *);
@@ -653,6 +654,7 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_REFRESH_INTERVAL	(10)
 #define XT_DS_ENABLE_PLUGIN_WHITELIST	(0)
 #define XT_DS_ENABLE_COOKIE_WHITELIST	(0)
+#define XT_DS_ENABLE_JS_HOST_WHITELIST	(0)
 #define XT_DS_ENABLE_JS_WHITELIST	(0)
 #define XT_DS_ENABLE_LOCALSTORAGE	(1)
 #define XT_DS_SESSION_TIMEOUT	(3600)
@@ -900,6 +902,7 @@ extern int	icon_size;
 extern int	refresh_interval;
 extern int	enable_plugin_whitelist;
 extern int	enable_cookie_whitelist;
+extern int	enable_js_host_whitelist;
 extern int	enable_js_whitelist;
 extern int	session_timeout;
 extern int	cookie_policy;
@@ -978,6 +981,7 @@ extern struct tab_list		tabs;
 extern struct about_type	about_list[];
 extern struct wl_list		c_wl;
 extern struct wl_list		js_wl;
+extern struct wl_list		js_host_wl;
 extern struct wl_list		pl_wl;
 extern struct wl_list		force_https;
 extern struct wl_list		svil;
