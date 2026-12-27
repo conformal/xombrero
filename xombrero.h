@@ -841,7 +841,8 @@ int		cert_cmd(struct tab *, struct karg *);
 void		focus_webview(struct tab *);
 int		set_scrollbar_visibility(struct tab *, int);
 int		save_runtime_setting(const char *, const char *);
-void		wl_add(const char *, struct wl_list *, int);
+int		wl_add(const char *, struct wl_list *, int);
+void		wl_remove(struct wl_entry *, struct wl_list *);
 
 #if GTK_CHECK_VERSION(3,0,0)
 #define modify_font gtk_widget_override_font

@@ -1175,6 +1175,7 @@ A fully qualified host is also valid and is for example www.moo.com or
 moo.com.
 Fully qualified hosts do not modify whitelist settings for any
 subdomains.
+A port number at the end of such an entry is ignored.
 .Pp
 Unix extended regular expressions may also be used to match any set of
 FQDNs.
@@ -1189,6 +1190,11 @@ you will almost always want to add the ^ and $ characters to the
 beginning and end of the regex so that, for example,
 .Pa moo\.com
 would not match not-moo.com.
+.Nm
+does not remove a port number from a regular expression.
+If an expression is not valid,
+.Nm
+ignores it and shows an error on the start page.
 .It Cm cookies_enabled
 Enable cookies.
 .It Cm ctrl_click_focus
