@@ -109,6 +109,47 @@ def test_scroll(t):
     b.shows("S0", "gg goes to the start")
 
 
+def open_tab(t, browser, path, title, **query):
+    """Let a page open another page in a new tab."""
+    browser.open("/link", f"Link {title}", id=title, target="_blank",
+                 to=t.url(path, **query))
+    browser.click()
+    browser.shows(title, f"the link opens the page {title!r} in a new tab")
+
+
+def test_opened_tab(t):
+    """The keys belong to the tab on the screen, not to its opener."""
+    b = t.browser(url=t.url("/form"))
+    open_tab(t, b, "/position", "Position")
+    first_move(t, b, "j scrolls in the new tab")
+    b.command("tabclose")
+    b.shows("Link Position", "the tab closes")
+
+    open_tab(t, b, "/entry", "Entry")
+    b.click(y=250)
+    b.shows("Focus", "a click in the entry gives it the focus")
+    b.key("ctrl+Left")
+    b.shows("Link Entry", "the first tab is shown")
+    b.type(f":open {t.url('/position', id='first')}")
+    b.key("Return")
+    b.shows("Position first",
+            "the entry in the other tab does not get the keys of this tab")
+    b.key("ctrl+Right")
+    b.shows("Focus", "the new tab is shown")
+    b.type("q1:x")
+    b.key("Return")
+    t.check(wait_for(lambda: t.server.requests("/headers", q="q1:x")),
+            "its entry still gets the keys", t.server.log[-1].address)
+    b.command("tabclose")
+
+    open_tab(t, b, "/position", "Position last", id="last")
+    b.key("ctrl+Left")
+    b.shows("Link Position last", "the first tab is shown")
+    b.command("tabclose")
+    b.shows("Position last", "the opener closes")
+    first_move(t, b, "j scrolls after the opener closed")
+
+
 def test_marks_and_search(t):
     """The title of the page is the scroll position."""
     b = t.browser(url=t.url("/position"))
