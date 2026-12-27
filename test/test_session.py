@@ -85,6 +85,46 @@ def test_history_file(t):
     t.check(t.url("/recorded") in text, "the new page is in the file", text)
 
 
+def test_history_title(t):
+    """A page that loads fast is in the history with its title."""
+    urls = [t.url("/slow-body", seconds=0, id=i) for i in (1, 2)]
+    b = t.browser("save_global_history=1\n", urls[0])
+    b.shows("Slow body", "a small page loads in a new tab")
+    b.open("/form", "Form")
+    b.open(urls[1], "Slow body", "a small page loads after another page")
+    b.open("about:history", "History")
+    b.is_value("[...document.querySelectorAll('td+td')].filter("
+               "e=>e.textContent=='Slow body').length", "2",
+               "the history page shows both pages with the title")
+    b.quit()
+    text = b.read(".xombrero/history")
+    t.check(all(f"{url}\nSlow body\n" in text for url in urls),
+            "the file has both pages with the title", text)
+
+
+def test_history_other_title(t):
+    """A late title of a page does not go to the page that comes next."""
+    urls = [t.url("/ran", id=i) for i in range(3)]
+    b = t.browser("save_global_history=1\n", t.url("/form"),
+                  prepare=lambda browser: browser.write(
+                      ".xombrero/history",
+                      "".join(f"{url}\n{url}\n{time.ctime()}\n"
+                              for url in urls)))
+    for url in urls:
+        b.shows("Form", "a page loads")
+        # change the title as often as possible
+        b.run_script("const c=new MessageChannel;c.port1.onmessage=()=>{"
+                     "document.title='Late'+Math.random();"
+                     "c.port2.postMessage(0)};c.port2.postMessage(0)")
+        b.shows(re.compile("Late"), "the page changes its title all the time")
+        b.open(url, "xombrero", "a page without a title loads")
+        b.command(f"open {t.url('/form')}")
+    b.quit()
+    text = b.read(".xombrero/history")
+    t.check(all(f"{url}\n{url}\n" in text for url in urls),
+            "no page has the title of the page before it", text)
+
+
 class ClientMessage(ctypes.Structure):
     """XClientMessageEvent of Xlib, with the padding of XEvent."""
 
