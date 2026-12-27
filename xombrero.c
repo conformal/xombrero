@@ -964,8 +964,9 @@ get_title(struct tab *t, bool window)
 	    t->xtp_meaning == XT_XTP_TAB_MEANING_BL)
 		goto notitle;
 
+	/* webkit gives an empty title until it knows the title */
 	title = webkit_web_view_get_title(t->wv);
-	if ((set = title ? title : get_uri(t)))
+	if ((set = title && *title ? title : get_uri(t)))
 		return set;
 
 notitle:
@@ -4071,6 +4072,11 @@ notify_title_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 		gtk_label_set_text(GTK_LABEL(t->label), title);
 		gtk_label_set_text(GTK_LABEL(t->tab_elems.label), title);
 	}
+
+	/* a new load changes the address first, the title is still the old one */
+	if (t->load_status == XT_LOAD_FINISHED && get_uri(t) &&
+	    !webkit_web_view_is_loading(wview) && t->load_by != XT_LO_SOURCE)
+		set_history_title(get_uri(t), title);
 
 	if (win_title && t->tab_id == gtk_notebook_get_current_page(notebook))
 		gtk_window_set_title(GTK_WINDOW(main_window), win_title);
