@@ -235,6 +235,25 @@ def test_blocked_signal(t):
             "one more SIGTERM ends the browser", b.process.poll())
 
 
+def test_history_changes(t):
+    """The history file follows the changes while the browser runs."""
+    old, new = "http://history.test/old", t.url("/form")
+    b = t.browser("save_global_history=1\n", new,
+                  prepare=lambda browser: browser.write(
+                      ".xombrero/history", f"{old}\nOld\n{time.ctime()}\n"))
+    b.shows("Form", "a page loads")
+    b.open("about:history", "History")
+    b.run_script("[...document.querySelectorAll('tr')].find("
+                 "e=>e.textContent.includes('Old'))"
+                 ".querySelector('td:last-child a').click()")
+
+    def saved():
+        text = b.read(".xombrero/history")
+        return new in text and old not in text
+    t.check(wait_for(saved, 2 * LIMIT), "the browser saves the new page and "
+            "the removal of the old one", b.read(".xombrero/history"))
+
+
 def send(browser, *parts):
     """Send the parts of a message to the socket.
 

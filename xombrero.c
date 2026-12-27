@@ -4117,6 +4117,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 				    get_title(t, FALSE), time(NULL));
 			else
 				h->time = time(NULL);
+			history_changed();
 		}
 
 		if (statusbar_style == XT_STATUSBAR_URL)
