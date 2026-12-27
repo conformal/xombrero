@@ -39,6 +39,10 @@
 
 #define XT_HTML_TAG		"<html xmlns='http://www.w3.org/1999/xhtml'>\n"
 #define XT_DOCTYPE		"<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Transitional//EN' 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd'>\n"
+/* internal pages need no scripts and no other content than their own style */
+#define XT_CSP			"<meta http-equiv='Content-Security-Policy' " \
+				"content=\"default-src 'none'; "	\
+				"style-src 'unsafe-inline'\" />\n"
 /* all internal pages follow the light or dark theme of GTK */
 #define XT_BASE_STYLE		XT_SCHEME_STYLE				\
 				"<style type='text/css'>\n"		\
@@ -179,6 +183,7 @@ get_html_page(gchar *title, gchar *body, gchar *head, bool addstyles)
 
 	r = g_strdup_printf(XT_DOCTYPE XT_HTML_TAG
 	    "<head>\n"
+	    XT_CSP
 	    "<title>%s</title>\n"
 	    XT_BASE_STYLE
 	    "%s"
