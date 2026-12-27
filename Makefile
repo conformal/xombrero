@@ -1,6 +1,8 @@
 PREFIX?=/usr/local
 BINDIR=${PREFIX}/bin
+EXTDIR=${PREFIX}/lib/xombrero
 CFLAGS+= -DXT_DS_RESOURCE_DIR=\"$(PREFIX)/share/xombrero/\"
+CFLAGS+= -DXT_EXT_DIR=\"${EXTDIR}\"
 
 PROG=xombrero
 MAN=xombrero.1
@@ -9,26 +11,24 @@ DEBUG= -g
 
 SRCS= cookie.c inspector.c marco.c about.c whitelist.c settings.c inputfocus.c
 SRCS+= history.c completion.c tldlist.c externaleditor.c unix.c xombrero.c
+SRCS+= wk2.c
 CFLAGS+= -O2 -Wall -Wno-format-extra-args -Wunused -Wextra -Wno-unused-parameter
 CFLAGS+= -Wno-missing-field-initializers -Wno-sign-compare
 CFLAGS+= -Wno-deprecated-declarations -Wfloat-equal ${DEBUG}
-CFLAGS+= -DGTK_DISABLE_SINGLE_INCLUDES -DGDK_DISABLE_DEPRECATED -DGTK_DISABLE_DEPRECATED -DGSEAL_ENABLE
 CFLAGS+= -I. -I${.CURDIR}
 LDADD= -lutil
-GTK_VERSION ?= gtk3
-.if ${GTK_VERSION} == "gtk2"
-LIBS+= gtk+-2.0
-LIBS+= webkit-1.0
-.else
 LIBS+= gtk+-3.0
-LIBS+= webkitgtk-3.0
-.endif
-LIBS+= libsoup-2.4
+LIBS+= webkit2gtk-4.1
+LIBS+= libsoup-3.0
 LIBS+= gnutls
+LIBS+= x11
+EXT_LIBS= webkit2gtk-web-extension-4.1 libsoup-3.0
 GTK_CFLAGS!= pkg-config --cflags $(LIBS)
 GTK_LDFLAGS!= pkg-config --libs $(LIBS)
 CFLAGS+= $(GTK_CFLAGS)
-LDFLAGS+= $(GTK_LDFLAGS)
+LDADD+= $(GTK_LDFLAGS)
+EXT_CFLAGS!= pkg-config --cflags $(EXT_LIBS)
+EXT_LDFLAGS!= pkg-config --libs $(EXT_LIBS)
 BUILDVERSION != sh "${.CURDIR}/buildver.sh"
 .if !${BUILDVERSION} == ""
 CPPFLAGS+= -DXOMBRERO_BUILDSTR=\"$(BUILDVERSION)\"
@@ -36,11 +36,14 @@ CPPFLAGS+= -DXOMBRERO_BUILDSTR=\"$(BUILDVERSION)\"
 
 MANDIR= ${PREFIX}/man/man
 
-CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h xombrero.cat1 xombrero.core
+EXT= xombrero-ext.so
+
+CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h xombrero.cat1 xombrero.core ${EXT}
 
 JSFILES += hinting.js
 JSFILES += input-focus.js
 JSFILES += autoscroll.js
+JSFILES += xt.js
 
 .for _js in ${JSFILES}
 JSCURDIR += ${.CURDIR}/${_js}
@@ -55,7 +58,15 @@ tooltip.h: ${MAN} ascii2txt.pl txt2tooltip.pl
 		perl ${.CURDIR}/ascii2txt.pl | \
 		perl ${.CURDIR}/txt2tooltip.pl > tooltip.h
 
-beforeinstall:
+all: ${EXT}
+
+${EXT}: ext/xombrero-ext.c
+	${CC} -O2 -Wall ${DEBUG} -fPIC -shared ${EXT_CFLAGS} -o $@ \
+		${.CURDIR}/ext/xombrero-ext.c ${EXT_LDFLAGS}
+
+beforeinstall: ${EXT}
+	install -m 755 -d ${EXTDIR}
+	install -m 755 ${EXT} ${EXTDIR}
 	install -m 755 -d ${PREFIX}/bin
 	install -m 755 -d ${PREFIX}/man/man1/
 	install -m 755 -d ${PREFIX}/share/xombrero
