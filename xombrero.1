@@ -978,6 +978,9 @@ instance.
 Items in the persistent whitelists are stored on disk and are restored
 upon restarting.
 .Pp
+In a local file, the commands that change the cookie, JavaScript and plugin
+whitelists apply to all local files.
+.Pp
 Setting up the whitelists is a little tricky due to intricacies of WebKit.
 In fact the semantics are different for cookies and JavaScript.
 .Pp
@@ -1246,6 +1249,14 @@ does not remove a port number from a regular expression.
 If an expression is not valid,
 .Nm
 ignores it and shows an error on the start page.
+.Pp
+The entry file/ is for all local files.
+No other entry matches a local file.
+A local file has no cookies, so in the cookie whitelist this entry only
+enables the storage of the page.
+The setting
+.Cm force_https
+does not use this entry.
 .It Cm cookies_enabled
 Enable cookies.
 When this is 0,

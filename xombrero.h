@@ -564,6 +564,8 @@ void			startpage_add(const char *, ...);
 #define XT_CACHE		(1<<12)
 #define XT_WL_REGEX		(1<<13)
 
+#define XT_WL_LOCAL		"file/"	/* all local files; not a host name */
+
 #define XT_WL_INVALID		(0)
 #define XT_WL_JAVASCRIPT	(1)
 #define XT_WL_COOKIE		(2)
