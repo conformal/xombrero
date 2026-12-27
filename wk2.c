@@ -22,6 +22,8 @@
 
 #define XT_EXT_FILE		"xombrero-ext.so"
 
+#define XT_STYLE_TAB		"xt-style-tab"	/* gives the user styles */
+
 #define XT_SCROLL_STEP		(40.0)
 #define XT_SCROLL_SETTLE	(150 * 1000)	/* usec */
 
@@ -293,15 +295,13 @@ storage_changed_cb(WebKitSettings *s, GParamSpec *pspec, gpointer data)
 #endif
 }
 
-static void	resource_started_cb(WebKitWebView *, WebKitWebResource *,
-		    WebKitURIRequest *, gpointer);
-
-void
-wk2_webview_new(struct tab *t, WebKitWebView *related)
+static WebKitUserContentManager *
+content_manager_new(struct tab *t)
 {
 	WebKitUserContentManager	*ucm;
 
 	ucm = webkit_user_content_manager_new();
+	g_object_set_data(G_OBJECT(ucm), XT_STYLE_TAB, t);
 	g_signal_connect(ucm, "script-message-received::xt",
 	    G_CALLBACK(script_message_cb), t);
 	webkit_user_content_manager_register_script_message_handler_in_world(
@@ -312,6 +312,24 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 	if (enable_autoscroll)
 		add_script(ucm, JS_AUTOSCROLL,
 		    WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
+
+	return (ucm);
+}
+
+static void	resource_started_cb(WebKitWebView *, WebKitWebResource *,
+		    WebKitURIRequest *, gpointer);
+
+void
+wk2_webview_new(struct tab *t, WebKitWebView *related)
+{
+	WebKitUserContentManager	*ucm;
+	struct tab			*opener;
+
+	/* webkit gives a view that a page opens the manager of its opener */
+	if (related && (opener = wk2_find_tab(related)) != NULL)
+		ucm = g_object_ref(opener->ucm);
+	else
+		ucm = content_manager_new(t);
 
 	t->settings = webkit_settings_new();
 	g_signal_connect(t->settings, "notify::enable-html5-local-storage",
@@ -358,6 +376,9 @@ wk2_update_styles(struct tab *t)
 	WebKitUserStyleSheet	*us;
 	char			*file, *css = NULL;
 
+	if (g_object_get_data(G_OBJECT(t->ucm), XT_STYLE_TAB) != t)
+		return;		/* wk2_show_styles() does it later */
+
 	webkit_user_content_manager_remove_all_style_sheets(t->ucm);
 
 	if (t->hide_scrollbars) {
@@ -383,6 +404,24 @@ wk2_update_styles(struct tab *t)
 	} else
 		show_oops(t, "can't read stylesheet %s", file);
 	g_free(file);
+}
+
+/* tabs that share a content manager: the tab on the screen sets the styles */
+void
+wk2_show_styles(struct tab *t)
+{
+	if (g_object_get_data(G_OBJECT(t->ucm), XT_STYLE_TAB) == t)
+		return;
+	g_object_set_data(G_OBJECT(t->ucm), XT_STYLE_TAB, t);
+	wk2_update_styles(t);
+}
+
+/* a new tab can get the address of the closed tab */
+void
+wk2_forget_styles(struct tab *t)
+{
+	if (g_object_get_data(G_OBJECT(t->ucm), XT_STYLE_TAB) == t)
+		g_object_set_data(G_OBJECT(t->ucm), XT_STYLE_TAB, NULL);
 }
 
 void
