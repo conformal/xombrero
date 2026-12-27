@@ -1866,6 +1866,7 @@ cert_cmd(struct tab *t, struct karg *args)
 		certs = get_local_cert_chain(uri, &cert_count, &error_str,
 		    certs_cache_dir);
 		if (error_str == NULL) {
+			g_free(t->about_cert_host);
 			t->about_cert_host = g_strdup(su->host);
 			show_certs(t, certs, cert_count, "Certificate Chain");
 			free_connection_certs(certs, cert_count);
@@ -1883,6 +1884,7 @@ cert_cmd(struct tab *t, struct karg *args)
 		goto done;
 
 	if (args->i & XT_SHOW) {
+		g_free(t->about_cert_host);
 		t->about_cert_host = g_strdup(su->host);
 		show_certs(t, certs, cert_count, "Certificate Chain");
 	} else if (args->i & XT_SAVE) {
@@ -4517,7 +4519,7 @@ download_start(struct tab *t, struct download *d, int flag)
 	}
 
 	/* the server picks the name, so do not trust it */
-	name = g_path_get_basename(d->name);
+	name = g_path_get_basename(d->name ? d->name : "download");
 	if (!strcmp(name, ".") || !strcmp(name, "..") || !strcmp(name, PS)) {
 		g_free(name);
 		name = g_strdup("download");
@@ -6256,7 +6258,7 @@ create_kiosk_toolbar(struct tab *t)
 	g_object_ref_sink(G_OBJECT(t->stop));
 	t->js_toggle = create_button("JS-Toggle", enable_scripts ?
 	    "media-playback-start" : "media-playback-pause", 0);
-	g_object_ref_sink(G_OBJECT(t->stop));
+	g_object_ref_sink(G_OBJECT(t->js_toggle));
 
 #if !GTK_CHECK_VERSION(3, 0, 0)
 	t->default_style = gtk_rc_get_style(t->uri_entry);
@@ -6558,7 +6560,8 @@ delete_tab(struct tab *t)
 	gtk_widget_destroy(t->uri_entry);
 	g_object_unref(G_OBJECT(t->uri_entry));
 
-	g_object_unref(G_OBJECT(t->completion));
+	if (t->completion)
+		g_object_unref(G_OBJECT(t->completion));
 	if (t->item)
 		g_object_unref(t->item);
 
@@ -6582,6 +6585,9 @@ delete_tab(struct tab *t)
 	g_free(t->stylesheet);
 	g_free(t->tmp_uri);
 	g_free(t->status);
+	g_free(t->page_uri);
+	g_free(t->search_text);
+	g_free(t->about_cert_host);
 	g_free(t);
 	t = NULL;
 
@@ -6813,6 +6819,10 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	DNPRINTF(XT_D_TAB, "create_new_tab: title %s focus %d\n", title, focus);
 
 	if (tabless && !TAILQ_EMPTY(&tabs)) {
+		if (u && u->state) {
+			webkit_web_view_session_state_unref(u->state);
+			u->state = NULL;
+		}
 		if (single_instance) {
 			DNPRINTF(XT_D_TAB,
 			    "create_new_tab: new tab rejected\n");
