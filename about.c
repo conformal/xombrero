@@ -942,14 +942,14 @@ xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 	case XT_XTP_SV_SHOW_NEW_CERT:
 		args.i = XT_SHOW;
 		if (cert_cmd(t, &args)) {
-			xtp_page_sv(t, &args);
+			xtp_page_sv(t, NULL);
 			return;
 		}
 		break;
 	case XT_XTP_SV_SHOW_CACHED_CERT:
 		args.i = XT_CACHE | XT_SHOW;
 		if (cert_cmd(t, &args)) {
-			xtp_page_sv(t, &args);
+			xtp_page_sv(t, NULL);
 			return;
 		}
 		break;
@@ -962,7 +962,7 @@ xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 	case XT_XTP_SV_CACHE:
 		args.i = XT_CACHE;
 		if (cert_cmd(t, &args)) {
-			xtp_page_sv(t, &args);
+			xtp_page_sv(t, NULL);
 			return;
 		}
 		load_uri(t, sv->uri);
@@ -973,10 +973,11 @@ xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 		break;
 	};
 
-	g_free(sv->uri);
 	if (soupuri)
 		xt_uri_free(soupuri);
 	RB_REMOVE(secviolation_list, &svl, sv);
+	g_free(sv->uri);
+	g_free(sv);
 }
 
 void
