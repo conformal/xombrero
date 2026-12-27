@@ -648,7 +648,7 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_SSL_CA_FILE	("")
 #define XT_DS_ENABLE_STRICT_TRANSPORT	TRUE
 #define XT_DS_APPEND_NEXT	(1)
-#define XT_DS_HOME		("https://www.cyphertite.com/")
+#define XT_DS_HOME		("about:favorites")
 #define XT_DS_SEARCH_STRING	("about:search")
 #define XT_DS_COLOR_VISITED_URIS	(1)
 #define XT_DS_SESSION_AUTOSAVE	(0)
