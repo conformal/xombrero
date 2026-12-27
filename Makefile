@@ -44,6 +44,7 @@ JSFILES += hinting.js
 JSFILES += input-focus.js
 JSFILES += autoscroll.js
 JSFILES += xt.js
+JSFILES += hosts.js
 
 .for _js in ${JSFILES}
 JSCURDIR += ${.CURDIR}/${_js}

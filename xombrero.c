@@ -211,6 +211,7 @@ int			hl_purge_count = 0;
 struct session_list	sessions;
 struct wl_list		c_wl;
 struct wl_list		js_wl;
+struct wl_list		js_host_wl;
 struct wl_list		pl_wl;
 struct wl_list		force_https;
 struct wl_list		svil;
@@ -7791,6 +7792,7 @@ main(int argc, char **argv)
 	TAILQ_INIT(&srl);
 	TAILQ_INIT(&c_wl);
 	TAILQ_INIT(&js_wl);
+	TAILQ_INIT(&js_host_wl);
 	TAILQ_INIT(&pl_wl);
 	TAILQ_INIT(&force_https);
 	TAILQ_INIT(&svil);

@@ -397,6 +397,93 @@ def ran(request):
     return Reply("x", "text/plain")
 
 
+# Scripts of other hosts
+
+def beacon(request, name):
+    """Return a script that sends the request /ran with a name."""
+    query = urllib.parse.urlencode({"id": request.id, "name": name})
+    return f"new Image().src={quote('/ran?' + query)};"
+
+
+def ran_js(request, name, host):
+    """Return the address of a script that sends the request /ran."""
+    query = urllib.parse.urlencode({"id": request.id, "name": name})
+    scheme = "https" if request.tls else "http"
+    return f"{scheme}://{host}:{request.port}/ran.js?{query}"
+
+
+@page("/ran.js")
+def ran_js_file(request):
+    return Reply(beacon(request, request.query["name"]), "text/javascript",
+                 headers=(("Access-Control-Allow-Origin", "*"),))
+
+
+@page("/script-names")
+def script_names_page(request):
+    """The page uses one script of each host in of=HOST,HOST."""
+    return document(request, "Names", "".join(
+        f'<script src="{html.escape(ran_js(request, host, host))}"></script>'
+        for host in request.query["of"].split(",")))
+
+
+@page("/script-ways")
+def script_ways_page(request):
+    """The page runs scripts of the host of=HOST in all ways."""
+    def source(name, kind="text/javascript"):
+        address = html.escape(ran_js(request, name, request.query["of"]))
+        return f'<script type={kind} src="{address}"></script>'
+
+    query = urllib.parse.urlencode({"id": request.id,
+                                    "of": request.query["of"]})
+    frame = ran_js(request, "", request.query["of"]).partition("/ran.js")[0]
+    to = urllib.parse.quote(ran_js(request, "redirect", request.query["of"]))
+    return document(
+        request, "Ways",
+        source("source") + source("module", "module")
+        + f'<script src="/redirect?to={to}"></script>'
+        f'<iframe srcdoc="{html.escape(source("srcdoc"))}"></iframe>'
+        f'<iframe src="{frame}/script-frame?{html.escape(query)}"></iframe>'
+        "<iframe id=w></iframe>",
+        f"w.contentDocument.write({quote(source('written'))});"
+        "w.contentDocument.close();addEventListener('load',()=>"
+        f"import({quote(ran_js(request, 'import', request.query['of']))})"
+        ".catch(()=>0).then(()=>show(T)))")
+
+
+@page("/script-frame")
+def script_frame(request):
+    address = html.escape(ran_js(request, "frame-source", request.query["of"]))
+    return Reply(f'<script>{beacon(request, "frame-inline")}</script>'
+                 f'<script src="{address}"></script>')
+
+
+@page("/open-window")
+def open_window_page(request):
+    """A click opens to=ADDRESS in a new window: how=open, link, ..."""
+    to = request.query["to"]
+    how = request.query["how"]
+    if how == "link":
+        return document(request, "Opener", f'{BUTTON}<a target=_blank '
+                        f'href="{html.escape(to)}">link</a>')
+    action = {"open": f"open({quote(to)})",
+              "noopener": f"open({quote(to)},'_blank','noopener')",
+              "later": "const w=open('');setTimeout(()=>w.location="
+                       f"{quote(to)},300)"}[how]
+    return document(request, "Opener", f"{BUTTON}<button id=b>click</button>",
+                    f"b.onclick=()=>{{{action}}}")
+
+
+@page("/script-popup")
+def script_popup_page(request):
+    """A click writes a page with a script of of=HOST into a window."""
+    address = html.escape(ran_js(request, "source", request.query["of"]))
+    text = (f'<title>Popup</title><script src="{address}"></script><script>'
+            f'{beacon(request, "inline")}document.title="Written"</script>')
+    return document(request, "Opener", f"{BUTTON}<button id=b>click</button>",
+                    "b.onclick=()=>{const w=open('');"
+                    f"w.document.write({quote(text)});w.document.close()}}")
+
+
 # Cookies, storage and transport security
 
 @page("/cookie")
@@ -594,7 +681,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_CONNECT(self):
         self.server.log.append(Request(
             path="CONNECT", query={}, address=self.path, headers=self.headers,
-            port=self.server.server_address[1], tls=self.connection.version(),
+            port=self.server.server_address[1],
+            tls=getattr(self.connection, "version", lambda: None)(),
             proxied=True, time=time.time()))
         port = int(self.path.rpartition(":")[2])
         with socket.create_connection((ADDRESS, port)) as peer:
