@@ -1014,6 +1014,9 @@ These entries in the configuration file are the actual domains names in the
 JavaScript whitelist.
 .El
 .Pp
+When a permitted page replaces a page without permission, a frame of the old
+page that loads at that moment can rarely run a script.
+.Pp
 Plugin whitelist requires the following configuration to be set:
 .Pp
 .Bl -tag -width "enable_plugin_whitelistXXX" -offset indent -compact
