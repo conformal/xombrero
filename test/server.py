@@ -209,6 +209,19 @@ def latefocus_page(request):
                     '()=>{x.focus();show("Focused")},150)')
 
 
+@page("/keys")
+def keys_page(request):
+    """The title lists the keys.
+
+    The page needs busy=MS for each key, then it sends the request /ran.
+    """
+    return document(request, "Keys", "<p>keys",
+                    'let k="Keys";onkeydown=e=>{'
+                    f'const end=Date.now()+{int(request.query.get("busy", 0))};'
+                    'while(Date.now()<end);k+=" "+e.key;show(k);'
+                    'fetch("/ran?id=key")}')
+
+
 @page("/follow")
 def follow_page(request):
     """The page goes to=ADDRESS at the request /go."""

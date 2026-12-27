@@ -229,6 +229,50 @@ def test_window_focus(t):
     b.shows("Single", "the text in the command bar is complete")
 
 
+def test_passthrough(t):
+    """In the passthrough mode all keys go to the page, until Escape."""
+    b = t.browser(url=t.url("/keys"))
+    b.shows("Keys", "a page that lists its keys loads")
+    b.key("ctrl+z", "a")
+    b.shows("Keys a", "ctrl and z starts the mode")
+    b.click()
+    b.key("b", "j", "j")
+    b.shows("Keys a b j j", "a click does not end the mode")
+    b.key("Escape")
+    b.shows("Keys a b j j Escape", "the page gets Escape")
+    b.command("passthrough")
+    b.key("c")
+    b.shows("Keys a b j j Escape c", "the mode starts again without a "
+            "lost key")
+
+    b.open("/keys", "Keys slow", id="slow", busy=400)
+    b.key("ctrl+z")
+    b.type("jj\x1b:open " + t.url("/single"))
+    b.shows("Keys j j Escape", "a slow page gets the keys")
+    b.key("Return")
+    b.shows("Single", "the keys that come back do not change the command")
+
+
+def test_key_of_other_tab(t):
+    """A key that a slow page returns does not go to a different tab."""
+    b = t.browser("enable_socket=1\n", t.url("/keys", busy=1500))
+    b.shows("Keys", "a slow page loads")
+    b.command(f"tabnew {t.url('/keys', id='two')}")
+    b.shows("Keys two", "a second tab opens")
+    b.key("ctrl+Left")
+    b.shows("Keys", "the first tab is back")
+    b.key("ctrl+z", "j")
+    b.run_again("-e", "tabnext")
+    b.shows("Keys two", "the second tab is there before the key comes back")
+    t.check(wait_for(lambda: t.server.requests("/ran", id="key")),
+            "the slow page is done with the key")
+    b.keeps("Keys two", "the second tab does not get the key")
+    b.run_again("-e", "tabprevious")
+    b.shows("Keys j", "the first tab got the key")
+    b.key("k")
+    b.shows("Keys j k", "the first tab gets the next key")
+
+
 def test_editor(t):
     """An external editor changes the text of an entry."""
     def prepare(browser):

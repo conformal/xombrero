@@ -254,6 +254,7 @@ struct tab {
 	int			(*mode_cb)(struct tab *, GdkEventKey *, gpointer);
 	gpointer		mode_cb_data;
 	int			focus_wv;
+	gint8			key_mark; /* in the keys for the page */
 	char			*uri_shown; /* set in uri_entry by us */
 	int			uri_late; /* uri_entry must show it later */
 	guint			hit_context; /* under the pointer */

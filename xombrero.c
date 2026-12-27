@@ -3340,7 +3340,9 @@ wv_button_cb(GtkWidget *btn, GdkEventButton *e, struct tab *t)
 	hide_buffers(t);
 
 	/* mouse_target_cb() keeps track of what is under the pointer */
-	if (t->hit_context & WEBKIT_HIT_TEST_RESULT_CONTEXT_EDITABLE)
+	if (t->mode == XT_MODE_PASSTHROUGH)
+		;	/* only Escape ends this mode */
+	else if (t->hit_context & WEBKIT_HIT_TEST_RESULT_CONTEXT_EDITABLE)
 		t->mode = XT_MODE_INSERT;
 	else
 		t->mode = XT_MODE_COMMAND;
@@ -5208,9 +5210,37 @@ runcmd:
 		return (cmd_execute(t, k->cmd));
 }
 
+/*
+ * WebKit sends a key again, as a copy, if the page does not use it.  A mark in
+ * send_event tells the copy from a new key, and names the tab.  GDK uses only 0
+ * and 1.
+ */
+#define XT_KEY_MARK		(2)	/* the first mark */
+
+/* the focus can be in an entry or a tab when a slow page returns the key */
+gboolean
+main_window_key_cb(GtkWidget *w, GdkEventKey *e, gpointer data)
+{
+	struct tab		*t;
+
+	if (e->send_event < XT_KEY_MARK)
+		return (XT_CB_PASSTHROUGH);
+
+	TAILQ_FOREACH(t, &tabs, entry)
+		if (t->key_mark == e->send_event)
+			break;
+	if (t && gtk_window_get_focus(GTK_WINDOW(w)) == GTK_WIDGET(t->wv))
+		return (XT_CB_PASSTHROUGH);
+	if (t)
+		gtk_widget_event(GTK_WIDGET(t->wv), (GdkEvent *)e);
+
+	return (XT_CB_HANDLED);
+}
+
 int
 wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 {
+	struct karg		a = {0};
 	char			s[2];
 
 	/* don't use w directly; use t->whatever instead */
@@ -5219,6 +5249,17 @@ wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 		show_oops(NULL, "wv_keypress_cb");
 		return (XT_CB_PASSTHROUGH);
 	}
+
+	if (e->send_event >= XT_KEY_MARK) {
+		/* this Escape ended the passthrough mode */
+		if (CLEAN(e->state) == 0 && e->keyval == GDK_Escape) {
+			a.i = XT_MODE_COMMAND;
+			command_mode(t, &a);
+		}
+		/* webkit must get it, or it ignores the next key */
+		return (XT_CB_PASSTHROUGH);
+	}
+	e->send_event = t->key_mark;
 
 	hide_oops(t);
 
@@ -6863,6 +6904,7 @@ statusbar_create(struct tab *t)
 struct tab *
 create_new_tab(const char *title, struct undo *u, int focus, int position)
 {
+	static unsigned int		mark;
 	struct tab			*t;
 	int				load = 1, id;
 	GtkWidget			*b, *bb;
@@ -6895,6 +6937,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	}
 
 	t = g_malloc0(sizeof *t);
+	t->key_mark = XT_KEY_MARK + mark++ % (G_MAXINT8 - XT_KEY_MARK + 1);
 
 	if (title == NULL) {
 		title = "(untitled)";
@@ -7438,6 +7481,8 @@ create_canvas(void)
 	gtk_container_add(GTK_CONTAINER(main_window), vbox);
 	g_signal_connect(G_OBJECT(main_window), "delete_event",
 	    G_CALLBACK(main_window_delete_cb), NULL);
+	g_signal_connect(G_OBJECT(main_window), "key-press-event",
+	    G_CALLBACK(main_window_key_cb), NULL);
 #if GTK_CHECK_VERSION(3, 0, 0)
 	gtk_window_set_has_resize_grip(GTK_WINDOW(main_window), FALSE);
 #endif
