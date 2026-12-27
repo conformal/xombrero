@@ -597,16 +597,7 @@ struct settings		rs[] = {
 int
 set_http_proxy(char *proxy)
 {
-	char *tmpproxy = proxy;
-
-	/* see if we need to clear it */
-	if (proxy == NULL || strlen(proxy) == 0)
-		tmpproxy = NULL;
-
-	if (check_http_proxy_scheme(proxy) == 0)
-		tmpproxy = NULL;
-
-	return (setup_proxy(tmpproxy));
+	return (setup_proxy(proxy));
 }
 
 int
@@ -616,25 +607,28 @@ check_http_proxy(char **tt)
 	return (g_strcmp0(http_proxy, NULL));
 }
 
+/*
+ * Without a host the connection is direct, so only accept a full URI.  GLib
+ * knows the schemes only in lower case, but xt_uri_new() converts the scheme.
+ */
 int
 check_http_proxy_scheme(const char *uri)
 {
-	int rv = 0;
-	char *scheme;
+	const char		*ok[] = { "http", "https", "socks", "socks4",
+				    "socks4a", "socks5" };
+	struct xt_uri		*u;
+	int			i, rv = 0;
 
-	if (!uri)
+	if ((u = xt_uri_new(uri)) == NULL)
 		return (0);
 
-	scheme = g_uri_parse_scheme(uri);
-	if (!scheme)
-		return (0);
+	if (u->host && u->host[0] != '\0')
+		for (i = 0; i < LENGTH(ok); i++)
+			if (g_str_has_prefix(uri, u->scheme) &&
+			    !strcmp(u->scheme, ok[i]))
+				rv = 1;
+	xt_uri_free(u);
 
-	if (strcmp(scheme, "socks5") == 0 || strcmp(scheme, "socks4a") == 0 ||
-	    strcmp(scheme, "socks4") == 0 || strcmp(scheme, "socks") == 0 ||
-	    strcmp(scheme, "http") == 0) {
-		rv = 1;
-	}
-	free(scheme);
 	return (rv);
 }
 
@@ -3049,12 +3043,15 @@ check_fancy_bar(char **tt)
 	return (0);
 }
 
+/* an invalid proxy changes nothing; never fall back to no proxy */
 int
 setup_proxy(const char *uri)
 {
 	struct tab		*t;
 	char			*new_proxy = NULL;
 
+	if (uri && uri[0] == '\0')
+		uri = NULL;
 	if (uri && check_http_proxy_scheme(uri) != 1)
 		return (1);
 
@@ -3063,7 +3060,8 @@ setup_proxy(const char *uri)
 		new_proxy = g_strdup(uri);
 	g_free(http_proxy);
 	http_proxy = new_proxy;
-	DNPRINTF(XT_D_CONFIG, "setup_proxy: %s\n", uri ? uri : "none");
+	DNPRINTF(XT_D_CONFIG, "setup_proxy: %s\n",
+	    http_proxy ? http_proxy : "none");
 
 	wk2_set_proxy();
 

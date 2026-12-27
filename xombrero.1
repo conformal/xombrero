@@ -1410,16 +1410,36 @@ The default is
 .Pa about:favorites .
 .It Cm http_proxy
 Proxy server in URL format.
-.Nm
-overrides
-.Cm http_proxy
-if it is specified as an environment variable.
+The http_proxy or HTTP_PROXY environment variable, if it is not empty,
+replaces this setting.
 .Pp
-A SOCKS proxy is also possible.
-For example:
+The value must have a scheme and a host.
+The permitted schemes are:
+.Bd -literal -offset indent
+http    - HTTP proxy
+https   - HTTP proxy with a TLS connection to the proxy
+socks5  - SOCKS 5; the proxy finds the address of the host
+socks4a - SOCKS 4a; the proxy finds the address of the host
+socks4  - SOCKS 4; the local system finds the address of the
+          host, thus the DNS request does not use the proxy
+socks   - try socks5, then socks4a, then socks4
+.Ed
+.Pp
+The certificate of an https proxy must be valid for the IP address of the
+proxy.
+.Pp
+For example, for Tor:
 .Bd -literal -offset indent
 http_proxy = socks5://127.0.0.1:9050
 .Ed
+.Pp
+The scheme socks5h is not permitted; use socks5, which does the same.
+If the value is not valid at startup,
+.Nm
+writes an error message to the standard error and exits.
+If the value is not valid at runtime,
+.Nm
+shows an error and continues to use the current proxy.
 .It Cm http_accept
 If set, the HTTP Accept header will be modified for each text/html request.
 If this setting is set multiple times, the Accept header will be changed

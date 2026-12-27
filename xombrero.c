@@ -7761,17 +7761,15 @@ main(int argc, char **argv)
 		if (regcomp(&url_re, url_regex, REG_EXTENDED | REG_NOSUB))
 			startpage_add("invalid url regex %s", url_regex);
 
-	/* proxy */
+	/* proxy; the environment is first, but an empty variable is not set */
 	env_proxy = getenv("http_proxy");
-	if (env_proxy)
-		setup_proxy(env_proxy);
-	else {
+	if (env_proxy == NULL || *env_proxy == '\0')
 		env_proxy = getenv("HTTP_PROXY");
-		if (env_proxy)
-			setup_proxy(env_proxy);
-		else
-			setup_proxy(http_proxy);
-	}
+	if (env_proxy == NULL || *env_proxy == '\0')
+		env_proxy = http_proxy;
+	if (setup_proxy(env_proxy))
+		errx(1, "invalid http_proxy: %s (use http, https, socks, "
+		    "socks4, socks4a or socks5://host:port)", env_proxy);
 
 	/* the user can optionally have the proxy disabled at startup */
 	if ((http_proxy_starts_enabled == 0) && (http_proxy != NULL)) {
