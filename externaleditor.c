@@ -305,7 +305,7 @@ edit_src(struct tab *t, struct karg *args)
 {
 	WebKitWebResource	*r;
 
-	if (external_editor == NULL){
+	if (external_editor == NULL || *external_editor == '\0') {
 		show_oops(t, "Setting external_editor not set");
 		return (1);
 	}
@@ -351,7 +351,7 @@ edit_element_start(struct tab *t, const char *text)
 int
 edit_element(struct tab *t, struct karg *a)
 {
-	if (external_editor == NULL){
+	if (external_editor == NULL || *external_editor == '\0') {
 		show_oops(t, "Setting external_editor not set");
 		return (0);
 	}

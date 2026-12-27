@@ -15,8 +15,10 @@
 
 """Settings that change the window, and errors in the settings."""
 
+import os
 import re
 
+from isolation import SOURCE
 from test_pages import KEY
 from timing import wait_for
 
@@ -66,6 +68,46 @@ def test_hash(t):
     start_again(t, b)
     value = runtime(b, "external_editor")
     t.check(value == "a\\\\#b", "two backslashes before # stay", value)
+
+
+def test_empty(t):
+    """An empty value means that a setting has its default."""
+    def submit(script):
+        b.open("about:runtime", "Runtime Settings")
+        b.value("1")    # another title shows when the page is new
+        b.run_script(f"{script};document.forms[0].submit()")
+        b.shows("Runtime Settings", "the button of about:runtime works")
+
+    cleared = {
+        "cmd_font": "monospace normal 9",
+        "external_editor": "",
+        "home": "about:favorites",
+        "session_timeout": "3600",
+        "ssl_ca_file": "",
+        "userstyle": os.path.join(SOURCE, "style.css"),
+    }
+    b = t.browser("cmd_font=monospace 12\nexternal_editor=false\n"
+                  "home=about:blank\n"
+                  "session_timeout=5\nssl_ca_file={home}/ca\n"
+                  "userstyle={home}/my.css\n",
+                  t.url("/form"), prepare=lambda b: b.write("ca", ""))
+    b.shows("Form", "a page loads")
+    submit("")
+    lines = b.read(".xombrero/runtime").splitlines()[1:]
+    t.check(not lines, "a page without a change writes no setting", lines)
+    submit(f"for(const x of {list(cleared)})"
+           "document.getElementsByName(x)[0].value=''")
+    lines = b.read(".xombrero/runtime").splitlines()
+    t.check("userstyle=" in lines,
+            "the default style has no fixed folder in the file", lines)
+    start_again(t, b)
+    b.command("editsrc")
+    for name, wanted in cleared.items():
+        value = runtime(b, name)
+        t.check(value == wanted, f"{name} stays at its default", value)
+    output = b.read("output")
+    t.check("CRITICAL" not in output,
+            "editsrc without an editor causes no error in GLib", output)
 
 
 def test_fonts(t):
