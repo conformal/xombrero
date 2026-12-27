@@ -534,6 +534,16 @@ wk2_push_force_https(void)
 	    webkit_user_message_new("force-https", force_https_variant()));
 }
 
+static const char *
+ext_dir(void)
+{
+	const char		*dir;
+
+	if ((dir = g_getenv("XOMBRERO_EXT_DIR")) == NULL)
+		dir = XT_EXT_DIR;
+	return (dir);
+}
+
 static void
 init_ext_cb(WebKitWebContext *c, gpointer data)
 {
@@ -541,7 +551,6 @@ init_ext_cb(WebKitWebContext *c, gpointer data)
 	GVariantBuilder		b, ua, ha;
 	struct user_agent	*u;
 	struct http_accept	*h;
-	const char		*dir;
 
 	/* one seed for all processes, so a domain always gets one identity */
 	if (seed == 0)
@@ -570,9 +579,7 @@ init_ext_cb(WebKitWebContext *c, gpointer data)
 	g_variant_builder_add(&b, "{sv}", "referer-custom",
 	    g_variant_new_string(referer_custom ? referer_custom : ""));
 
-	if ((dir = g_getenv("XOMBRERO_EXT_DIR")) == NULL)
-		dir = XT_EXT_DIR;
-	webkit_web_context_set_web_extensions_directory(c, dir);
+	webkit_web_context_set_web_extensions_directory(c, ext_dir());
 	webkit_web_context_set_web_extensions_initialization_user_data(c,
 	    g_variant_builder_end(&b));
 }
@@ -620,6 +627,11 @@ wk2_init(void)
 	    "base-cache-directory", cache, NULL);
 	wctx = webkit_web_context_new_with_website_data_manager(wdm);
 	webkit_web_context_set_favicon_database_directory(wctx, icons_dir);
+
+	/* only Linux has this; it must be on before the first page process */
+	webkit_web_context_set_sandbox_enabled(wctx, TRUE);
+	if (g_file_test(ext_dir(), G_FILE_TEST_IS_DIR))
+		webkit_web_context_add_path_to_sandbox(wctx, ext_dir(), TRUE);
 
 	g_signal_connect(wctx, "initialize-web-extensions",
 	    G_CALLBACK(init_ext_cb), NULL);
