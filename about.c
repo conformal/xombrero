@@ -71,13 +71,13 @@
 				"tr:hover{background: var(--xt-hover)}\n"	\
 				"th{background-color: var(--xt-head);"		\
 				" border: 1px solid var(--xt-line)}\n"		\
-				"table{width: 100%%;"			\
+				"table{width: 100%;"			\
 				" border: 1px solid var(--xt-line);"		\
 				" border-collapse:collapse}\n"		\
 				".progress-outer{"			\
 				"border: 1px solid var(--xt-line);"		\
 				" height: 8px;"				\
-				" width: 90%%}\n"			\
+				" width: 90%}\n"			\
 				".progress-inner{float: left;"		\
 				" height: 8px;"				\
 				" background: green}\n"			\
