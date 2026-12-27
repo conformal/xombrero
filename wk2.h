@@ -89,6 +89,8 @@ gboolean	wk2_tls_failed_cb(WebKitWebView *, char *, GTlsCertificate *,
 void		wk2_push_ext_state(void);
 void		wk2_webview_new(struct tab *, WebKitWebView *);
 void		wk2_update_styles(struct tab *);
+void		wk2_show_styles(struct tab *);
+void		wk2_forget_styles(struct tab *);
 void		wk2_set_canvas(struct tab *, int);
 struct tab	*wk2_find_tab(WebKitWebView *);
 int		run_page_js(struct tab *, const char *);

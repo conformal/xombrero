@@ -6685,6 +6685,7 @@ delete_tab(struct tab *t)
 
 	g_object_unref(t->adjust_h);
 	g_object_unref(t->adjust_v);
+	wk2_forget_styles(t);
 	g_object_unref(t->ucm);
 	g_object_unref(t->settings);
 
@@ -7253,6 +7254,7 @@ notebook_switchpage_cb(GtkNotebook *nb, GtkWidget *nbp, guint pn,
 
 			uri = get_title(t, TRUE);
 			gtk_window_set_title(GTK_WINDOW(main_window), uri);
+			wk2_show_styles(t);
 
 			hide_cmd(t);
 			hide_oops(t);

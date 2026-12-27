@@ -372,6 +372,47 @@ def test_certificate_pages(t):
     is_escaped(b, "the page of the new certificate")
 
 
+def test_opened_tab_style(t):
+    """The user style belongs to one tab, also if a page opened the tab."""
+    b = t.browser(url=t.url("/link", target="_blank", to="/plain"))
+    dark = 'getComputedStyle(document.body).backgroundColor=="rgb(17, 17, 17)"'
+
+    def styled(on, message):
+        t.check(wait_for(lambda: b.value(dark) == ("true" if on else "false")),
+                message, b.title())
+
+    b.shows("Link", "the page loads")
+    b.key("s")
+    styled(True, "s gives the first tab the user style")
+    b.click()
+    b.shows("Plain", "a link opens a new tab")
+    styled(False, "the new tab does not have the style of its opener")
+    b.key("ctrl+Left")
+    styled(True, "the first tab still has the style")
+    b.key("s")
+    styled(False, "s removes the style from the first tab")
+    b.key("ctrl+Right")
+    b.key("s")
+    styled(True, "s gives the new tab the style")
+    b.key("ctrl+Left")
+    styled(False, "the first tab does not get the style of the new tab")
+    b.key("ctrl+Right")
+    styled(True, "the new tab still has the style")
+    b.key("S")
+    b.key("ctrl+Left")
+    styled(True, "S gives all tabs the style")
+    b.key("S")
+    styled(False, "S removes the style from the first tab")
+    b.key("ctrl+Right")
+    styled(False, "S also removes it from the new tab")
+    b.key("s")
+    styled(True, "s gives the new tab the style again")
+    b.command("tabclose")
+    styled(False, "the first tab has no style after the new tab closed")
+    b.key("s")
+    styled(True, "s still works in the first tab")
+
+
 def test_popup_address(t):
     """An internal page in a popup window keeps its own address."""
     b = t.browser(url=t.url("/move-popup"))
