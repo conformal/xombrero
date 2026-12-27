@@ -16,7 +16,8 @@ if (!window.xt) {
 
         function post(m) {
             try {
-                window.webkit.messageHandlers.xt.postMessage(m);
+                /* related tabs share the handler, so name the page */
+                window.webkit.messageHandlers.xt.postMessage((window.xt_page || 0) + ' ' + m);
             } catch (e) {
                 return;
             }

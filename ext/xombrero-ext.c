@@ -236,6 +236,9 @@ window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
 	    id, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
 	jsc_context_set_value(c, "xt_report", v);
 	g_object_unref(v);
+	v = jsc_value_new_number(c, webkit_web_page_get_id(page));
+	jsc_context_set_value(c, "xt_page", v);
+	g_object_unref(v);
 	g_object_unref(c);
 }
 
