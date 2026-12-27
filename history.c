@@ -27,6 +27,9 @@
 					* history and delete all items older
 					* than MAX_HISTORY_AGE. */
 #define XT_MAX_HISTORY_AGE	(60.0 * 60.0 * 24 * 14) /* 14 days */
+#define XT_HISTORY_SAVE_DELAY	(10)	/* seconds */
+
+static guint		history_save_id;
 
 int
 purge_history(void)
@@ -64,6 +67,24 @@ purge_history(void)
 	return (0);
 }
 
+static gboolean
+history_save_cb(gpointer data)
+{
+	history_save_id = 0;
+	save_global_history_to_disk(NULL);
+
+	return (FALSE);
+}
+
+/* a crash must not lose the history: save all changes of some seconds once */
+void
+history_changed(void)
+{
+	if (save_global_history && history_save_id == 0)
+		history_save_id = g_timeout_add_seconds(XT_HISTORY_SAVE_DELAY,
+		    history_save_cb, NULL);
+}
+
 /* the title can come after the load, until then the address is the title */
 void
 set_history_title(const gchar *uri, const gchar *title)
@@ -77,6 +98,7 @@ set_history_title(const gchar *uri, const gchar *title)
 
 	g_free(h->title);
 	h->title = g_strdup(title);
+	history_changed();
 	update_history_tabs(NULL);
 }
 
