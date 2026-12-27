@@ -233,6 +233,34 @@ wk2_set_canvas(struct tab *t, int use_theme)
 	webkit_web_view_set_background_color(t->wv, &c);
 }
 
+/*
+ * The other storage of a site can hold an identifier too, so it follows the
+ * local storage.
+ */
+static void
+storage_changed_cb(WebKitSettings *s, GParamSpec *pspec, gpointer data)
+{
+#if WEBKIT_CHECK_VERSION(2, 42, 0)
+	WebKitFeatureList	*l;
+	WebKitFeature		*f;
+	const char		*id;
+	gsize			i;
+	int			on;
+
+	on = webkit_settings_get_enable_html5_local_storage(s);
+	l = webkit_settings_get_all_features();
+	for (i = 0; i < webkit_feature_list_get_length(l); i++) {
+		f = webkit_feature_list_get(l, i);
+		id = webkit_feature_get_identifier(f);
+		if (!strcmp(id, "CacheAPI") || !strcmp(id, "ServiceWorkers") ||
+		    !strcmp(id, "FileSystem"))
+			webkit_settings_set_feature_enabled(s, f,
+			    on && webkit_feature_get_default_value(f));
+	}
+	webkit_feature_list_unref(l);
+#endif
+}
+
 void
 wk2_webview_new(struct tab *t, WebKitWebView *related)
 {
@@ -250,6 +278,8 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 		    WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
 
 	t->settings = webkit_settings_new();
+	g_signal_connect(t->settings, "notify::enable-html5-local-storage",
+	    G_CALLBACK(storage_changed_cb), NULL);
 	if (related)
 		t->wv = g_object_new(WEBKIT_TYPE_WEB_VIEW,
 		    "related-view", related,
