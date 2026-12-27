@@ -76,6 +76,7 @@ cookies_cb(GObject *o, GAsyncResult *res, gpointer data)
 	GList			*l, *all, *keep = NULL;
 	GError			*gerr = NULL;
 	SoupCookie		*c;
+	GDateTime		*when, *exp;
 
 	refreshing = 0;
 	all = webkit_cookie_manager_get_all_cookies_finish(cm, res, &gerr);
@@ -99,8 +100,21 @@ cookies_cb(GObject *o, GAsyncResult *res, gpointer data)
 			webkit_cookie_manager_delete_cookie(cm, c, NULL, NULL,
 			    NULL);
 			soup_cookie_free(c);
-		} else
+		} else {
+			/* the changed signal comes again, but with a date */
+			if (session_timeout && !read_only_cookies &&
+			    soup_cookie_get_expires(c) == NULL) {
+				when = g_date_time_new_now_utc();
+				exp = g_date_time_add_seconds(when,
+				    session_timeout);
+				soup_cookie_set_expires(c, exp);
+				g_date_time_unref(exp);
+				g_date_time_unref(when);
+				webkit_cookie_manager_add_cookie(cm, c, NULL,
+				    NULL, NULL);
+			}
 			keep = g_list_prepend(keep, c);
+		}
 	}
 	g_list_free(all);
 	first = 0;
