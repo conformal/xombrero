@@ -56,9 +56,9 @@ if (!window.xt) {
             return n == 'select' || (n == 'textarea' && !e.disabled) || e.isContentEditable === true;
         }
 
-        function report() {
+        function report(always) {
             var on = editable(active(false));
-            if (on !== last) {
+            if (on !== last || always === true) {
                 last = on;
                 post('f ' + id + ' ' + (on ? 1 : 0));
             }
@@ -148,7 +148,11 @@ if (!window.xt) {
             setTimeout(report, 0);
         }, true);
         window.addEventListener('keydown', touched, true);
-        window.addEventListener('mousedown', touched, true);
+        window.addEventListener('mousedown', function (e) {
+            touched(e);
+            /* the browser guessed what the click does to the focus */
+            setTimeout(report, 0, true);
+        }, true);
         window.addEventListener('pagehide', function () {
             if (last) {
                 last = false;

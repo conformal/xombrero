@@ -1012,6 +1012,10 @@ script_result(struct tab *t, const char *s)
 		focus_webview(t);
 		t->mode = XT_MODE_INSERT;
 		t->dom_input = 1;
+	} else if (g_str_has_prefix(s, "none;")) {
+		/* the page has no text entry */
+		if (t->mode == XT_MODE_INSERT)
+			t->mode = XT_MODE_COMMAND;
 	} else if (g_str_has_prefix(s, "done;")) {
 		if (gtk_widget_get_visible(t->cmd))
 			hide_cmd(t);

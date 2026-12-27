@@ -172,6 +172,8 @@ script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
 			t->dom_input = 1;
 		} else if (!strcmp(t->focus_frame, id))
 			t->dom_input = 0;
+		if (!t->dom_input && t->mode == XT_MODE_INSERT)
+			t->mode = XT_MODE_COMMAND;
 	} else if (sscanf(s, "s %lf %lf %lf %lf %lf %lf", &x, &y, &w, &h, &vw,
 	    &vh) == 6) {
 		/* do not fight with a scroll that is still in progress */
