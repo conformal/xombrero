@@ -1013,23 +1013,27 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 	xtp_page_rt(t, NULL);
 }
 
-/* link an XTP class to it's session key and handler function */
+/*
+ * Link an XTP class to its handler function and to the page that has its
+ * links.  The session key of a tab is only valid for the class of its page.
+ */
 struct xtp_despatch {
 	uint8_t			xtp_class;
+	int			xtp_meaning;
 	void			(*handle_func)(struct tab *, uint8_t, int,
 				    const char *query);
 };
 
 struct xtp_despatch		xtp_despatches[] = {
-	{ XT_XTP_DL, xtp_handle_dl },
-	{ XT_XTP_HL, xtp_handle_hl },
-	{ XT_XTP_FL, xtp_handle_fl },
-	{ XT_XTP_CL, xtp_handle_cl },
-	{ XT_XTP_SL, xtp_handle_sl },
-	{ XT_XTP_AB, xtp_handle_ab },
-	{ XT_XTP_SV, xtp_handle_sv },
-	{ XT_XTP_RT, xtp_handle_rt },
-	{ XT_XTP_INVALID, NULL }
+	{ XT_XTP_DL, XT_XTP_TAB_MEANING_DL, xtp_handle_dl },
+	{ XT_XTP_HL, XT_XTP_TAB_MEANING_HL, xtp_handle_hl },
+	{ XT_XTP_FL, XT_XTP_TAB_MEANING_FL, xtp_handle_fl },
+	{ XT_XTP_CL, XT_XTP_TAB_MEANING_CL, xtp_handle_cl },
+	{ XT_XTP_SL, XT_XTP_TAB_MEANING_SL, xtp_handle_sl },
+	{ XT_XTP_AB, XT_XTP_TAB_MEANING_AB, xtp_handle_ab },
+	{ XT_XTP_SV, XT_XTP_TAB_MEANING_SV, xtp_handle_sv },
+	{ XT_XTP_RT, XT_XTP_TAB_MEANING_RT, xtp_handle_rt },
+	{ XT_XTP_INVALID, XT_XTP_TAB_MEANING_NORMAL, NULL }
 };
 
 /*
@@ -1059,16 +1063,16 @@ generate_xtp_session_key(char **key)
 }
 
 /*
- * validate a xtp session key.
+ * validate a xtp session key for the page that has the links of the class.
  * return (1) if OK
  */
 int
-validate_xtp_session_key(struct tab *t, char *key)
+validate_xtp_session_key(struct tab *t, char *key, int xtp_meaning)
 {
 	if (t == NULL || t->session_key == NULL || key == NULL)
 		return (0);
 
-	if (strcmp(t->session_key, key) != 0) {
+	if (t->xtp_meaning != xtp_meaning || strcmp(t->session_key, key) != 0) {
 		show_oops(t, "%s: xtp session key mismatch possible spoof",
 		    __func__);
 		return (0);
@@ -1128,7 +1132,7 @@ parse_xtp_url(struct tab *t, const char *uri_str)
 	}
 
 	/* check session key and call despatch function */
-	if (validate_xtp_session_key(t, sv[0])) {
+	if (validate_xtp_session_key(t, sv[0], dsp_match->xtp_meaning)) {
 		ret = TRUE; /* all is well, this was a valid xtp request */
 		if (sv[2])
 			dsp_match->handle_func(t, atoi(sv[1]), atoi(sv[2]),
