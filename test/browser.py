@@ -283,6 +283,12 @@ class Browser:
         """Click in the window.  The default is the middle of the page."""
         self.xdotool("mousemove", str(x), str(y), "click", str(button))
 
+    def ctrl_click(self):
+        """Click in the middle of the page while the key ctrl is down."""
+        self.xdotool("keydown", "ctrl")
+        self.click()
+        self.xdotool("keyup", "ctrl")
+
     def run_script(self, script):
         """Run a script in the page, as the command script does."""
         self.write("test.js", script)

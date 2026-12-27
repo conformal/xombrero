@@ -234,6 +234,12 @@ script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
 		    XT_SCROLL_STEP, vh * 0.9, vh);
 		t->adjust_sync = 0;
 		update_statusbar_position(NULL, NULL);
+	} else if (t->page_uri && g_str_has_prefix(t->page_uri, XT_XTP_STR)) {
+		/* webkit refuses this link; only our own pages can do this */
+		if (g_str_has_prefix(m, " open;file:"))
+			load_uri(t, m + strlen(" open;"));
+		else if (g_str_has_prefix(m, " newtab;file:"))
+			script_result(t, m + 1);
 	}
 	g_free(s);
 }
