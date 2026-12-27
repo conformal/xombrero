@@ -1885,7 +1885,8 @@ done:
 enum cert_trust
 check_local_certs(const char *file, GTlsCertificate *cert, char **chain)
 {
-	char			r_cert_buf[64 * 1024];
+	char			*r_cert_buf;
+	size_t			len;
 	FILE			*f;
 	GTlsCertificate		*tmpcert = NULL;
 	GTlsCertificate		*issuer = NULL;
@@ -1921,10 +1922,12 @@ check_local_certs(const char *file, GTlsCertificate *cert, char **chain)
 			g_object_unref(G_OBJECT(tmpcert));
 		tmpcert = issuer;
 		if (f) {
-			if (fread(r_cert_buf, strlen(pem), 1, f) != 1 && !feof(f))
+			len = strlen(pem);
+			r_cert_buf = g_malloc(len);
+			if (fread(r_cert_buf, len, 1, f) != 1 ||
+			    bcmp(r_cert_buf, pem, len))
 				rv = CERT_BAD;
-			if (bcmp(r_cert_buf, pem, strlen(pem)))
-				rv = CERT_BAD;
+			g_free(r_cert_buf);
 		}
 		tmp = g_strdup_printf("%s%s", *chain, pem);
 		g_free(pem);
