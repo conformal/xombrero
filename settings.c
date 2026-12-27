@@ -698,6 +698,7 @@ set_cookies_enabled(char *value)
 			return (-1);
 		cookies_enabled = tmp;
 	}
+	cookies_set_enabled();
 	return (0);
 }
 
@@ -2147,6 +2148,7 @@ set_enable_cookie_whitelist(char *value)
 			return (-1);
 		enable_cookie_whitelist = tmp;
 	}
+	cookies_wl_changed();
 	return (0);
 }
 
