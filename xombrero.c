@@ -3180,6 +3180,8 @@ struct cmd {
 
 	/* js command */
 	{ "js",			0,	js_cmd,			XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION,	0 },
+	{ "hosts",		1,	xtp_page_jh,		0,						0 },
+	{ "show",		2,	js_host_show_wl,	0,						0 },
 	{ "save",		1,	js_cmd,			XT_SAVE | XT_WL_FQDN,				0 },
 	{ "domain",		2,	js_cmd,			XT_SAVE | XT_WL_TOPLEVEL,			0 },
 	{ "fqdn",		2,	js_cmd,			XT_SAVE | XT_WL_FQDN,				0 },
@@ -3897,6 +3899,14 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		    !g_str_has_prefix(uri, XT_URI_ABOUT))) {
 			g_free(t->page_uri);
 			t->page_uri = t->error_page ? NULL : g_strdup(uri);
+		}
+		/* about:jshosts shows the hosts of the page before it */
+		if (t->error_page || (uri &&
+		    !g_str_has_prefix(uri, XT_URI_ABOUT) &&
+		    !g_str_has_prefix(uri, XT_XTP_STR))) {
+			g_ptr_array_set_size(t->js_seen, 0);
+			g_free(t->js_page);
+			t->js_page = g_strdup(t->page_uri);
 		}
 		apply_page_state(t, t->page_uri);
 
@@ -6683,6 +6693,8 @@ delete_tab(struct tab *t)
 	g_free(t->tmp_uri);
 	g_free(t->status);
 	g_free(t->page_uri);
+	g_free(t->js_page);
+	g_ptr_array_free(t->js_seen, TRUE);
 	g_free(t->uri_shown);
 	g_free(t->search_text);
 	g_free(t->about_cert_host);

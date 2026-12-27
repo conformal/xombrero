@@ -136,6 +136,8 @@ struct about_type about_list[] = {
 	{ XT_URI_ABOUT_SEARCH,		xtp_page_sl },
 	{ XT_URI_ABOUT_RUNTIME,		xtp_page_rt },
 	{ XT_URI_ABOUT_SECVIOLATION,	NULL },
+	{ XT_URI_ABOUT_JSHOSTS,		xtp_page_jh },
+	{ XT_URI_ABOUT_JSHOSTWL,	js_host_show_wl },
 };
 
 struct search_type {
@@ -428,6 +430,15 @@ js_show_wl(struct tab *t, struct karg *args)
 {
 	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
 	wl_show(t, args, "JavaScript White List", &js_wl);
+
+	return (0);
+}
+
+int
+js_host_show_wl(struct tab *t, struct karg *args)
+{
+	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
+	wl_show(t, args, "Script Host White List", &js_host_wl);
 
 	return (0);
 }
@@ -1052,6 +1063,38 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 	xtp_page_rt(t, NULL);
 }
 
+void
+xtp_handle_jh(struct tab *t, uint8_t cmd, int id, const char *query)
+{
+	struct wl_entry		*w;
+	const char		*host;
+
+	if (id < 0 || id >= (int)t->js_seen->len) {
+		show_oops(t, "%s: no such host", __func__);
+		return;
+	}
+	host = (char *)g_ptr_array_index(t->js_seen, id) + 2;
+
+	switch (cmd) {
+	case XT_XTP_JH_PERMIT:
+		wl_add(host, &js_host_wl, 0);
+		break;
+	case XT_XTP_JH_SAVE:
+		js_host_save(t, host);
+		break;
+	case XT_XTP_JH_REMOVE:
+		while ((w = wl_find(host, &js_host_wl)) != NULL)
+			wl_remove(w, &js_host_wl);
+		break;
+	default:
+		show_oops(t, "%s: unknown script host command", __func__);
+		break;
+	}
+	wk2_push_ext_state();
+
+	xtp_page_jh(t, NULL);
+}
+
 /*
  * Link an XTP class to its handler function and to the page that has its
  * links.  The session key of a tab is only valid for the class of its page.
@@ -1072,6 +1115,7 @@ struct xtp_despatch		xtp_despatches[] = {
 	{ XT_XTP_AB, XT_XTP_TAB_MEANING_AB, xtp_handle_ab },
 	{ XT_XTP_SV, XT_XTP_TAB_MEANING_SV, xtp_handle_sv },
 	{ XT_XTP_RT, XT_XTP_TAB_MEANING_RT, xtp_handle_rt },
+	{ XT_XTP_JH, XT_XTP_TAB_MEANING_JH, xtp_handle_jh },
 	{ XT_XTP_INVALID, XT_XTP_TAB_MEANING_NORMAL, NULL }
 };
 
@@ -1915,6 +1959,62 @@ xtp_page_sl(struct tab *t, struct karg *args)
 	update_search_tabs(t);
 
 	load_webkit_string(t, page, XT_URI_ABOUT_SEARCH, 0);
+	g_free(page);
+
+	return (0);
+}
+
+static void
+js_host_link(GString *s, struct tab *t, int cmd, int id, const char *text)
+{
+	g_string_append_printf(s, "<a href='%s%d/%s/%d/%d'>[ %s ]</a> ",
+	    XT_XTP_STR, XT_XTP_JH, t->session_key, cmd, id, text);
+}
+
+/* the hosts that supply scripts to the page of the tab */
+int
+xtp_page_jh(struct tab *t, struct karg *args)
+{
+	GString			*s;
+	struct wl_entry		*w;
+	char			*page, *uri;
+	const char		*e;
+	guint			i;
+
+	generate_xtp_session_key(&t->session_key);
+
+	s = g_string_new("");
+	if (!enable_js_host_whitelist)
+		g_string_append(s, "<p>The setting "
+		    "<tt>enable_js_host_whitelist</tt> is off, so all hosts "
+		    "can supply scripts.</p>");
+	else if (t->js_page) {
+		uri = html_escape(t->js_page);
+		g_string_append_printf(s, "<p>Load the page again to use a "
+		    "change: <a href='%s'>%s</a></p>", uri, uri);
+		g_free(uri);
+	}
+	g_string_append(s, "<table style='table-layout:fixed'><tr>"
+	    "<th>Host</th><th style='width: 100px'>Scripts</th>"
+	    "<th style='width: 200px'>Script host white list</th></tr>\n");
+	for (i = 0; i < t->js_seen->len; i++) {
+		e = g_ptr_array_index(t->js_seen, i);
+		g_string_append_printf(s, "<tr><td>%s</td><td>%s</td><td>",
+		    e + 2, e[0] == 'b' ? "blocked" : "permitted");
+		w = wl_find(e + 2, &js_host_wl);
+		if (w == NULL)
+			js_host_link(s, t, XT_XTP_JH_PERMIT, i, "Permit");
+		if (w == NULL || w->handy == 0)
+			js_host_link(s, t, XT_XTP_JH_SAVE, i, "Save");
+		if (w)
+			js_host_link(s, t, XT_XTP_JH_REMOVE, i, "Remove");
+		g_string_append(s, "</td></tr>\n");
+	}
+	g_string_append(s, "</table>");
+
+	page = get_html_page("JavaScript Hosts", s->str, "", 1);
+	g_string_free(s, TRUE);
+	load_webkit_string(t, page, XT_URI_ABOUT_JSHOSTS, 0);
 	g_free(page);
 
 	return (0);
