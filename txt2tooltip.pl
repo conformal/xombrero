@@ -58,6 +58,7 @@ while(<STDIN>) {
 		}
 	}
 }
+die "no complete list of settings on the standard input\n" if ($state < 2);
 
 sub showtip {
 	my ($tip,@info) = @_;
