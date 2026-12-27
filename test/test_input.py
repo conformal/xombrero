@@ -204,6 +204,17 @@ def test_autofocus_while_typing(t):
     b.shows("Single", "the text in the command bar is complete")
 
 
+def test_new_tab_focus(t):
+    """The focus is on the page before the load in a new tab starts."""
+    b = t.browser("custom_uri=foo:,/bin/true\n", t.url("/plain"))
+    b.shows("Plain", "a page loads")
+    # this load never starts, so it does not take the focus
+    b.command("tabnew foo:x")
+    b.type(f":open {t.url('/single')}")
+    b.key("Return")
+    b.shows("Single", "the next key after tabnew is a command")
+
+
 def test_editor(t):
     """An external editor changes the text of an entry."""
     def prepare(browser):
