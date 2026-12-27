@@ -476,6 +476,7 @@ toggle_js(struct tab *t, struct karg *args)
 		wl_remove_host(uri, &js_wl);
 		button_set_icon_name(t->js_toggle, "media-playback-pause");
 	}
+	t->scripts = es;
 	g_object_set(G_OBJECT(t->settings),
 	    "enable-javascript-markup", es, (char *)NULL);
 	g_object_set(G_OBJECT(t->settings),

@@ -2292,9 +2292,7 @@ set_enable_localstorage(char *value)
 		enable_localstorage = tmp;
 	}
 	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings),
-		    "enable-html5-local-storage", enable_localstorage,
-		    (char *)NULL);
+		apply_page_state(t, t->page_uri);
 	return (0);
 }
 
@@ -2395,9 +2393,10 @@ set_enable_scripts(char *value)
 			return (-1);
 		enable_scripts = tmp;
 	}
-	TAILQ_FOREACH(t, &tabs, entry)
-		g_object_set(G_OBJECT(t->settings), "enable-javascript-markup",
-		    enable_scripts, (char *)NULL);
+	TAILQ_FOREACH(t, &tabs, entry) {
+		t->scripts = enable_scripts;
+		apply_page_state(t, t->page_uri);
+	}
 	return (0);
 }
 

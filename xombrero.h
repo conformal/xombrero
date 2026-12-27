@@ -257,6 +257,13 @@ struct tab {
 	guint			hit_context; /* under the pointer */
 	enum xt_load_status	load_status;
 	int			load_skip; /* next finish is not real */
+	enum xt_load_origin	load_next; /* origin of the requested load */
+	enum xt_load_origin	load_by; /* origin of the current load */
+	int			load_used; /* webkit commits this load soon */
+	int			user_act; /* one external program can start */
+	int			error_page; /* the tab shows our error page */
+	char			*page_uri; /* gives the rights of the page */
+	int			scripts; /* used without a js white list */
 	int			src_mode;
 	gchar			*status;
 	int			xtp_meaning; /* identifies dls/favorites */
@@ -384,6 +391,7 @@ const gchar		*get_uri(struct tab *);
 void			set_xtp_meaning(struct tab *, int);
 const gchar		*get_title(struct tab *, bool);
 void			load_uri(struct tab *t, const gchar *uri);
+void			apply_page_state(struct tab *, const gchar *);
 gboolean		match_uri(const gchar *uri, const gchar *key);
 int			valid_url_type(const char *);
 void			expand_tilde(char *, size_t, const char *);

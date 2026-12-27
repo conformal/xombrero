@@ -865,6 +865,8 @@ load_uri(struct tab *t, const gchar *uri)
 
 	set_status(t, "Loading: %s", (char *)uri);
 	marks_clear(t);
+	t->load_next = XT_LO_USER;
+	t->user_act = 1;
 	webkit_web_view_load_uri(t->wv, uri);
 done:
 	if (newuri)
@@ -896,6 +898,9 @@ set_xtp_meaning(struct tab *t, int tab_meaning)
 			t->session_key = NULL;
 		}
 	} else {
+		/* the page itself comes next */
+		t->load_next = XT_LO_ABOUT;
+
 		/* use tmp_uri to make sure it is g_freed */
 		if (t->tmp_uri)
 			g_free(t->tmp_uri);
@@ -2073,6 +2078,7 @@ navaction(struct tab *t, struct karg *args)
 			go_forward_for_real(t);
 		break;
 	case XT_NAV_RELOAD:
+		t->load_next = XT_LO_USER;
 		webkit_web_view_reload(t->wv);
 		break;
 	case XT_NAV_STOP:
@@ -3403,37 +3409,42 @@ activate_search_entry_cb(GtkWidget* entry, struct tab *t)
 		g_free(newuri);
 }
 
+/*
+ * WebKit reads these settings for each new document, also for a frame of the
+ * page that is on the screen.  So they must always belong to that page.  Only
+ * change them for a new page when webkit is about to show it.
+ */
 void
-check_and_set_cookie(const gchar *uri, struct tab *t)
+apply_page_state(struct tab *t, const gchar *uri)
 {
-	if (uri == NULL || t == NULL)
-		return;
+	int			js, storage;
 
-	g_object_set(G_OBJECT(t->settings), "enable-html5-local-storage",
-	    wl_find_uri(uri, &c_wl) != NULL, (char *)NULL);
-}
+	if (uri && g_str_has_prefix(uri, XT_XTP_STR))
+		js = 0;		/* our own pages have no scripts */
+	else if (enable_js_whitelist)
+		js = wl_find_uri(uri, &js_wl) != NULL;
+	else
+		js = t->scripts;
 
-void
-check_and_set_js(const gchar *uri, struct tab *t)
-{
-	int			es;
+	if (enable_cookie_whitelist)
+		storage = wl_find_uri(uri, &c_wl) != NULL;
+	else
+		storage = enable_localstorage;
 
-	if (uri == NULL || t == NULL)
-		return;
-
-	es = wl_find_uri(uri, &js_wl) != NULL;
-	DNPRINTF(XT_D_JS, "check_and_set_js: %s %s\n",
-	    es ? "enable" : "disable", uri);
+	DNPRINTF(XT_D_JS, "%s: js %d storage %d %s\n", __func__, js, storage,
+	    uri ? uri : "(none)");
 
 	/*
-	 * This drops all scripts of the page at parse time.  Our own scripts
-	 * for hints, focus and scroll still work.
+	 * enable-javascript-markup drops all scripts of the page at parse
+	 * time.  Our own scripts for hints, focus and scroll still work.
 	 */
-	g_object_set(G_OBJECT(t->settings), "enable-javascript-markup", es,
+	g_object_set(G_OBJECT(t->settings),
+	    "enable-javascript-markup", js,
+	    "enable-html5-local-storage", storage,
 	    (char *)NULL);
 
 	button_set_icon_name(t->js_toggle,
-	    es ? "media-playback-start" : "media-playback-pause");
+	    js ? "media-playback-start" : "media-playback-pause");
 }
 
 #if GTK_CHECK_VERSION(3, 0, 0)
@@ -3669,16 +3680,6 @@ load_update_buttons(struct tab *t)
 	    can_go_forward_for_real(t));
 }
 
-/* the white lists must be in effect before the page is parsed */
-static void
-apply_whitelists(struct tab *t, const gchar *uri)
-{
-	if (enable_cookie_whitelist)
-		check_and_set_cookie(uri, t);
-	if (enable_js_whitelist)
-		check_and_set_js(uri, t);
-}
-
 gboolean
 load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
     struct tab *t)
@@ -3686,6 +3687,10 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 	char			*msg, *html;
 
 	DNPRINTF(XT_D_URL, "%s: %s: %s\n", __func__, uri, err->message);
+
+	/* the old page stays */
+	t->load_used = 0;
+	apply_page_state(t, t->page_uri);
 
 	/* a download or a stopped load is not an error */
 	if (g_error_matches(err, WEBKIT_NETWORK_ERROR,
@@ -3733,7 +3738,10 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 
 	switch (ev) {
 	case WEBKIT_LOAD_STARTED:
-		t->load_status = XT_LOAD_PROVISIONAL;
+		t->load_by = t->load_next;
+		t->load_next = XT_LO_PAGE;
+		t->load_status = t->load_by == XT_LO_ERROR ? XT_LOAD_FAILED :
+		    XT_LOAD_PROVISIONAL;
 		t->load_skip = 0;
 		abort_favicon_download(t);
 		gtk_widget_show(t->spinner);
@@ -3743,11 +3751,10 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		gtk_widget_set_sensitive(GTK_WIDGET(t->stop), TRUE);
 
 		/* assume we are a new address */
-		gtk_widget_set_name(t->uri_entry, XT_CSS_NORMAL);
-		statusbar_modify_attr(t, XT_CSS_NORMAL);
-
-		if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
-			apply_whitelists(t, webkit_web_view_get_uri(wview));
+		if (t->load_by != XT_LO_SOURCE) {
+			gtk_widget_set_name(t->uri_entry, XT_CSS_NORMAL);
+			statusbar_modify_attr(t, XT_CSS_NORMAL);
+		}
 
 		/* take focus if we are visible */
 		focus_webview(t);
@@ -3757,20 +3764,30 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		break;
 
 	case WEBKIT_LOAD_REDIRECTED:
-		if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
-			apply_whitelists(t, webkit_web_view_get_uri(wview));
 		break;
 
 	case WEBKIT_LOAD_COMMITTED:
 		/* a page without a dark scheme expects a white canvas */
 		wk2_set_canvas(t, 0);
 
+		t->dom_input = 0;
+		t->focus_frame[0] = '\0';
+		t->load_used = 0;
+		t->error_page = t->load_by == XT_LO_ERROR;
+
+		/* about:blank has the rights of the page that opened it */
+		uri = webkit_web_view_get_uri(wview);
+		if (t->error_page || (uri &&
+		    !g_str_has_prefix(uri, XT_URI_ABOUT))) {
+			g_free(t->page_uri);
+			t->page_uri = t->error_page ? NULL : g_strdup(uri);
+		}
+		apply_page_state(t, t->page_uri);
+
 		/* keep the failed state when webkit shows the error page */
 		if (t->load_status == XT_LOAD_FAILED)
 			break;
 		t->load_status = XT_LOAD_COMMITTED;
-		t->dom_input = 0;
-		t->focus_frame[0] = '\0';
 
 		uri = get_uri(t);
 		if (uri == NULL)
@@ -4037,6 +4054,7 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d, int new_window)
 	WebKitNavigationAction		*na;
 	const char			*uri;
 	guint				mods;
+	int				gesture, redirect;
 
 	na = webkit_navigation_policy_decision_get_navigation_action(
 	    WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -4051,6 +4069,17 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d, int new_window)
 		    "auto-load-images", FALSE, (char *)NULL);
 		t->load_images = FALSE;
 	}
+
+	/* webkit does not ask again before it shows our own page */
+	if (t->load_next == XT_LO_ABOUT && g_str_has_prefix(uri, XT_XTP_STR))
+		apply_page_state(t, uri);
+
+	/* a redirect belongs to the load that is in progress */
+	gesture = webkit_navigation_action_is_user_gesture(na);
+	redirect = webkit_navigation_action_is_redirect(na);
+	if (!redirect && (t->load_next == XT_LO_PAGE ||
+	    t->load_next == XT_LO_CLICK))
+		t->load_next = gesture ? XT_LO_CLICK : XT_LO_PAGE;
 
 	/* If this is an xtp url, we don't load anything else. */
 	if (parse_xtp_url(t, uri) || parse_custom_uri(t, uri)) {
@@ -4090,7 +4119,9 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 {
 	WebKitResponsePolicyDecision	*rd = WEBKIT_RESPONSE_POLICY_DECISION(d);
 	WebKitURIResponse		*r;
-	const char			*mime, *uri;
+	SoupMessageHeaders		*h;
+	const char			*mime, *uri, *cd = NULL;
+	int				main_frame, status;
 
 	r = webkit_response_policy_decision_get_response(rd);
 	uri = webkit_uri_response_get_uri(r);
@@ -4098,8 +4129,16 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	DNPRINTF(XT_D_DOWNLOAD, "%s: tab %d mime %s\n", __func__, t->tab_id,
 	    mime);
 
-	if (webkit_response_policy_decision_is_main_frame_main_resource(rd))
-		apply_whitelists(t, uri);
+	main_frame =
+	    webkit_response_policy_decision_is_main_frame_main_resource(rd);
+
+	/* there is no new document, so the old one stays */
+	status = webkit_uri_response_get_status_code(r);
+	if (status == SOUP_STATUS_NO_CONTENT ||
+	    status == SOUP_STATUS_RESET_CONTENT) {
+		webkit_policy_decision_ignore(d);
+		return (TRUE);
+	}
 
 	if (mime && run_mimehandler(t, (char *)mime, uri) == 0) {
 		webkit_policy_decision_ignore(d);
@@ -4107,12 +4146,26 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 		return (TRUE);
 	}
 
-	if (!webkit_response_policy_decision_is_mime_type_supported(rd)) {
+	if ((h = webkit_uri_response_get_http_headers(r)) != NULL)
+		cd = soup_message_headers_get_one(h, "Content-Disposition");
+	if (!webkit_response_policy_decision_is_mime_type_supported(rd) ||
+	    (cd && !g_ascii_strncasecmp(cd + strspn(cd, " \t"), "attachment",
+	    strlen("attachment")))) {
 		webkit_policy_decision_download(d);
 		return (TRUE);
 	}
 
-	return (FALSE);
+	if (main_frame) {
+		t->load_used = 1;
+		apply_page_state(t, uri);
+	} else if (t->load_used) {
+		/* a frame of the old page must not get the new rights */
+		webkit_policy_decision_ignore(d);
+		return (TRUE);
+	}
+	webkit_policy_decision_use(d);
+
+	return (TRUE);
 }
 
 gboolean
@@ -4150,11 +4203,9 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 
 	if (enable_js_whitelist && enable_scripts == 0 &&
 	    webkit_navigation_action_get_navigation_type(na) !=
-	    WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) {
-		uri = webkit_web_view_get_uri(wv);
-		if (uri && wl_find_uri(uri, &js_wl) == NULL)
-			return (NULL);
-	}
+	    WEBKIT_NAVIGATION_TYPE_LINK_CLICKED &&
+	    wl_find_uri(t->page_uri, &js_wl) == NULL)
+		return (NULL);
 
 	/* webkit loads the address in the view that we return */
 	related_wv = wv;
@@ -5950,20 +6001,20 @@ setup_webkit(struct tab *t)
 {
 	/*
 	 * JavaScript itself stays on because hints, focus and scroll need it.
-	 * enable-javascript-markup controls the scripts of the page.
+	 * apply_page_state() controls the scripts of the page.
 	 */
 	g_object_set(G_OBJECT(t->settings),
 	    "default-charset", encoding,
 	    "enable-javascript", TRUE,
-	    "enable-javascript-markup", enable_scripts,
 	    "javascript-can-open-windows-automatically", js_auto_open_windows,
 	    "enable-html5-database", FALSE,
-	    "enable-html5-local-storage", enable_localstorage,
 	    "enable-developer-extras", TRUE,
 	    "enable-back-forward-navigation-gestures", FALSE,
 	    "zoom-text-only", FALSE,
 	    "auto-load-images", auto_load_images,
 	    (char *)NULL);
+	t->scripts = enable_scripts;
+	apply_page_state(t, t->page_uri);
 	wk2_set_insecure(t);
 }
 
@@ -6024,6 +6075,7 @@ GtkWidget *
 create_browser(struct tab *t)
 {
 	WebKitFindController	*fc;
+	struct tab		*opener;
 
 	if (t == NULL) {
 		show_oops(NULL, "create_browser invalid parameters");
@@ -6032,6 +6084,10 @@ create_browser(struct tab *t)
 
 	/* a WebKit2 view scrolls itself */
 	wk2_webview_new(t, related_wv);
+
+	/* the opener can write into the empty page of a popup */
+	if (related_wv && (opener = wk2_find_tab(related_wv)) != NULL)
+		t->page_uri = g_strdup(opener->page_uri);
 
 	/* set defaults */
 	t->stylesheet = g_strdup(stylesheet);
