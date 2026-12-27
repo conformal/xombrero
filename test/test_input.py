@@ -17,6 +17,8 @@
 
 import re
 
+import sys
+
 from timing import wait_for
 
 EDITOR = "external_editor={home}/editor.sh <file>\n"
@@ -276,10 +278,20 @@ def test_key_of_other_tab(t):
 def test_editor(t):
     """An external editor changes the text of an entry."""
     def prepare(browser):
-        # the browser compares the time of the file in seconds
-        browser.write("editor.sh", '#!/bin/sh\ntext=$(cat "$1")\nsleep 1.1\n'
-                      'echo "EDITED $text" > "$1"\n'
-                      f'touch {browser.home}/edited\n', 0o700)
+        # the change has the same second as the file before the change
+        browser.write("editor.py", """
+import os, sys
+second = os.stat(sys.argv[1]).st_mtime_ns // 10 ** 9
+with open(sys.argv[1], "r+") as file:
+    text = file.read()
+    file.seek(0)
+    file.write("EDITED " + text)
+os.utime(sys.argv[1], ns=(0, second * 10 ** 9 + 999999999))
+with open("edited", "w") as file:
+    file.write(str(os.stat(sys.argv[1]).st_mtime_ns % 10 ** 9))
+""")
+        browser.write("editor.sh", "#!/bin/sh\n"
+                      f'exec "{sys.executable}" editor.py "$1"\n', 0o700)
 
     b = t.browser(EDITOR, t.url("/form"), prepare=prepare)
     b.shows("Form", "the page loads")
@@ -287,13 +299,17 @@ def test_editor(t):
     b.shows("Focus", "the insert mode starts")
     b.type("hey")
     b.key("ctrl+i")
-    t.check(wait_for(lambda: "edited" in b.files(".")),
+    t.check(wait_for(lambda: b.read("edited")),
             "ctrl and i starts the editor")
     # the browser removes the file after it read the text
     t.check(wait_for(lambda: not b.files(".xombrero/tmp")),
             "the browser removes the temporary file")
-    t.check(wait_for(lambda: b.value("q.value") == "EDITED hey"),
-            "the entry has the text of the editor", b.title())
+    wanted = "the entry has the text of the editor"
+    if b.read("edited") == "0":
+        t.skip(wanted, "the file system has no time below one second")
+        return
+    t.check(wait_for(lambda: b.value("q.value") == "EDITED hey"), wanted,
+            b.title())
 
 
 def test_editor_closed_tab(t):
