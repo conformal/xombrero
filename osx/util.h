@@ -34,6 +34,11 @@ long long strtonum(const char *, long long, long long, const char **);
 
 int	fmt_scaled(long long number, char *result);
 
+/* the name in POSIX */
+#ifndef st_mtim
+#define st_mtim			st_mtimespec
+#endif
+
 #ifndef WAIT_ANY
 #define WAIT_ANY		(-1)
 #endif
