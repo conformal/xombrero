@@ -19,10 +19,11 @@ import ctypes
 import ctypes.util
 import os
 import re
+import signal
 import socket
 import time
 
-from timing import LIMIT, SLOW, wait_for
+from timing import LIMIT, SLOW, stays, wait_for
 
 
 def test_autosave(t):
@@ -164,6 +165,74 @@ def test_window_close(t):
     t.check(b.ended() and b.process.poll() == 0,
             "the close button ends the browser with status 0",
             b.process.poll())
+
+
+def test_quit_history(t):
+    """Each way out of the browser saves the history."""
+    b = t.browser("save_global_history=1\n", t.url("/form", id=0))
+    ways = {"the close button": lambda: close_window(t, int(b.window))}
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        # nohup, for example, ignores a signal also for the browser
+        if signal.getsignal(number) != signal.SIG_IGN:
+            ways[number.name] = lambda n=number: b.process.send_signal(n)
+    for i, (name, leave) in enumerate(ways.items()):
+        b.shows(f"Form {i}", "a page loads")
+        leave()
+        t.check(b.ended() and b.process.poll() == 0,
+                f"{name} ends the browser with status 0", b.process.poll())
+        t.check(t.url("/form", id=i) in b.read(".xombrero/history"),
+                f"{name} saves the history", b.read(".xombrero/history"))
+        b.start(t.url("/form", id=i + 1))
+    b.shows(f"Form {len(ways)}", "a page loads")
+    b.restart()
+    t.check(t.url("/form", id=len(ways)) in b.read(".xombrero/history"),
+            "the command restart saves the history",
+            b.read(".xombrero/history"))
+
+
+def block(t, b):
+    """Block the main loop of the browser.  Return the file that blocks it."""
+    b.shows("Form", "a page loads")
+    b.run_script("setInterval(()=>document.title='T'+Math.random(),20)")
+    b.shows(re.compile("T0"), "the page changes its title all the time")
+    # no process reads the pipe, so the browser waits in open()
+    pipe = b.path(".xombrero/sessions/pipe")
+    os.mkfifo(pipe)
+    b.command("session save pipe")
+
+    def blocked():
+        title = b.title()
+        return stays(lambda: b.title() == title)
+    t.check(wait_for(blocked), "the browser is blocked", b.title())
+    return pipe
+
+
+def test_double_signal(t):
+    """The same signal two times at once does not stop the save."""
+    b = t.browser("save_global_history=1\n", t.url("/form"))
+    pipe = block(t, b)
+    for _ in range(10):
+        b.process.send_signal(signal.SIGTERM)
+        time.sleep(0.02)    # the signals must arrive one by one
+    if not b.ended(0):
+        with open(pipe, "rb") as file:      # the browser continues
+            file.read()
+    t.check(b.ended() and b.process.poll() == 0,
+            "the browser ends with status 0", b.process.poll())
+    t.check(t.url("/form") in b.read(".xombrero/history"),
+            "the browser saves the history", b.read(".xombrero/history"))
+
+
+def test_blocked_signal(t):
+    """A later signal ends a browser that does not answer."""
+    b = t.browser(url=t.url("/form"))
+    block(t, b)
+
+    def signal_ends():
+        b.process.send_signal(signal.SIGTERM)
+        return b.ended(0)
+    t.check(wait_for(signal_ends) and b.process.poll() == -signal.SIGTERM,
+            "one more SIGTERM ends the browser", b.process.poll())
 
 
 def send(browser, *parts):
