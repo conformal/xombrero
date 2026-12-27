@@ -20,6 +20,8 @@
 #define XT_EXT_DIR		"/usr/local/lib/xombrero"
 #endif
 
+#define XT_EXT_FILE		"xombrero-ext.so"
+
 #define XT_SCROLL_STEP		(40.0)
 #define XT_SCROLL_SETTLE	(150 * 1000)	/* usec */
 
@@ -492,14 +494,6 @@ force_https_variant(void)
 	return (g_variant_builder_end(&b));
 }
 
-/* tell the running web processes about a changed list */
-void
-wk2_push_force_https(void)
-{
-	webkit_web_context_send_message_to_all_extensions(wctx,
-	    webkit_user_message_new("force-https", force_https_variant()));
-}
-
 static const char *
 ext_dir(void)
 {
@@ -510,8 +504,9 @@ ext_dir(void)
 	return (dir);
 }
 
-static void
-init_ext_cb(WebKitWebContext *c, gpointer data)
+/* all settings that the web process extension needs */
+static GVariant *
+ext_state(void)
 {
 	static guint32		seed;
 	GVariantBuilder		b, ua, ha;
@@ -545,9 +540,25 @@ init_ext_cb(WebKitWebContext *c, gpointer data)
 	g_variant_builder_add(&b, "{sv}", "referer-custom",
 	    g_variant_new_string(referer_custom ? referer_custom : ""));
 
+	return (g_variant_builder_end(&b));
+}
+
+/* tell the running web processes about a changed setting */
+void
+wk2_push_ext_state(void)
+{
+	if (wctx == NULL)
+		return;
+	webkit_web_context_send_message_to_all_extensions(wctx,
+	    webkit_user_message_new("state", ext_state()));
+}
+
+static void
+init_ext_cb(WebKitWebContext *c, gpointer data)
+{
 	webkit_web_context_set_web_extensions_directory(c, ext_dir());
 	webkit_web_context_set_web_extensions_initialization_user_data(c,
-	    g_variant_builder_end(&b));
+	    ext_state());
 }
 
 /*
@@ -579,7 +590,7 @@ void
 wk2_init(void)
 {
 	char			data[PATH_MAX], cache[PATH_MAX];
-	char			icons_dir[PATH_MAX];
+	char			icons_dir[PATH_MAX], *ext;
 
 	check_gpu_driver();
 
@@ -597,6 +608,13 @@ wk2_init(void)
 	webkit_web_context_set_sandbox_enabled(wctx, TRUE);
 	if (g_file_test(ext_dir(), G_FILE_TEST_IS_DIR))
 		webkit_web_context_add_path_to_sandbox(wctx, ext_dir(), TRUE);
+
+	ext = g_strdup_printf("%s" PS XT_EXT_FILE, ext_dir());
+	if (!g_file_test(ext, G_FILE_TEST_IS_REGULAR))
+		startpage_add("can't find %s: force_https, referer, "
+		    "do_not_track, user_agent and http_accept have no effect",
+		    ext);
+	g_free(ext);
 
 	g_signal_connect(wctx, "initialize-web-extensions",
 	    G_CALLBACK(init_ext_cb), NULL);

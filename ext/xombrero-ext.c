@@ -186,30 +186,42 @@ page_created_cb(WebKitWebExtension *ext, WebKitWebPage *page, gpointer data)
 }
 
 static void
+set_state(GVariant *v)
+{
+	GVariant		*l;
+
+	if ((l = g_variant_lookup_value(v, "force-https",
+	    G_VARIANT_TYPE("as")))) {
+		set_force_https(l);
+		g_variant_unref(l);
+	}
+	g_strfreev(user_agents);
+	user_agents = NULL;
+	g_variant_lookup(v, "user-agent", "^as", &user_agents);
+	g_strfreev(http_accepts);
+	http_accepts = NULL;
+	g_variant_lookup(v, "http-accept", "^as", &http_accepts);
+	g_free(referer_custom);
+	referer_custom = NULL;
+	g_variant_lookup(v, "referer-custom", "s", &referer_custom);
+	g_variant_lookup(v, "seed", "u", &seed);
+	g_variant_lookup(v, "dnt", "b", &dnt);
+	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
+}
+
+static void
 message_cb(WebKitWebExtension *ext, WebKitUserMessage *m, gpointer data)
 {
-	if (!strcmp(webkit_user_message_get_name(m), "force-https"))
-		set_force_https(webkit_user_message_get_parameters(m));
+	if (!strcmp(webkit_user_message_get_name(m), "state"))
+		set_state(webkit_user_message_get_parameters(m));
 }
 
 G_MODULE_EXPORT void
 webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
     GVariant *v)
 {
-	GVariant		*l;
-
 	https_re = g_ptr_array_new_with_free_func(re_free);
-	if ((l = g_variant_lookup_value(v, "force-https",
-	    G_VARIANT_TYPE("as")))) {
-		set_force_https(l);
-		g_variant_unref(l);
-	}
-	g_variant_lookup(v, "user-agent", "^as", &user_agents);
-	g_variant_lookup(v, "http-accept", "^as", &http_accepts);
-	g_variant_lookup(v, "seed", "u", &seed);
-	g_variant_lookup(v, "dnt", "b", &dnt);
-	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
-	g_variant_lookup(v, "referer-custom", "s", &referer_custom);
+	set_state(v);
 
 	g_signal_connect(ext, "page-created", G_CALLBACK(page_created_cb),
 	    NULL);
