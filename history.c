@@ -89,14 +89,51 @@ insert_history_item(const gchar *uri, const gchar *title, time_t time)
 	return (0);
 }
 
+/*
+ * Read a time line of the history file.  ctime() always writes English names,
+ * but strptime() reads the names of the locale.  Use it only for the numbers.
+ * The seconds since the epoch follow the date, except in old files.
+ */
+static time_t
+parse_history_time(const char *s)
+{
+	static const char	*months[] = { "Jan", "Feb", "Mar", "Apr", "May",
+				    "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+				    "Dec" };
+	const char		*p, *errstr;
+	struct tm		tm;
+	time_t			date;
+	long long		sec;
+	int			i;
+
+	if (strlen(s) < strlen("Thu Jan  1 00:00:00 1970"))
+		return (-1);
+	for (i = 0; i < 12; i++)
+		if (!strncmp(s + 4, months[i], 3))
+			break;
+	memset(&tm, 0, sizeof tm);
+	if (i == 12 || (p = strptime(s + 8, " %d %H:%M:%S %Y", &tm)) == NULL)
+		return (-1);
+	tm.tm_mon = i;
+	tm.tm_isdst = -1;
+	if ((date = mktime(&tm)) == -1)
+		return (-1);
+
+	/* time zones differ by less than two days */
+	sec = strtonum(p, (long long)date - 2 * 86400,
+	    (long long)date + 2 * 86400, &errstr);
+
+	return (errstr ? date : (time_t)sec);
+}
+
 int
 restore_global_history(void)
 {
 	char			file[PATH_MAX];
 	FILE			*f;
-	gchar			*uri, *title = NULL, *stime = NULL, *err = NULL;
+	char			*uri = NULL, *title = NULL, *stime;
 	time_t			time;
-	struct tm		tm;
+	int			broken = 0;
 	const char		delim[3] = { '\0', '\0', '\0' };
 
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_HISTORY_FILE);
@@ -106,66 +143,48 @@ restore_global_history(void)
 		return (1);
 	}
 
-	for (;;) {
-		if ((uri = fparseln(f, NULL, NULL, delim, 0)) == NULL)
-			if (feof(f) || ferror(f))
-				break;
-
-		if ((title = fparseln(f, NULL, NULL, delim, 0)) == NULL)
-			if (feof(f) || ferror(f)) {
-				err = "broken history file (title)";
-				goto done;
-			}
-
-		if ((stime = fparseln(f, NULL, NULL, delim, 0)) == NULL)
-			if (feof(f) || ferror(f)) {
-				err = "broken history file (time)";
-				goto done;
-			}
-
-		if (strptime(stime, "%a %b %d %H:%M:%S %Y", &tm) == NULL) {
-			err = "strptime failed to parse time";
-			goto done;
+	while ((stime = fparseln(f, NULL, NULL, delim, 0)) != NULL) {
+		if (uri && strstr(uri, "://") &&
+		    (time = parse_history_time(stime)) != -1 &&
+		    insert_history_item(uri, title, time) == 0) {
+			free(uri);
+			free(title);
+			free(stime);
+			uri = title = NULL;
+			continue;
 		}
 
-		time = mktime(&tm);
-
-		if (insert_history_item(uri, title, time)) {
-			err = "failed to insert item";
-			goto done;
-		}
-
+		/* not a complete record, drop the first of the three lines */
+		if (uri)
+			broken = 1;
 		free(uri);
-		free(title);
-		free(stime);
-		uri = NULL;
-		title = NULL;
-		stime = NULL;
+		uri = title;
+		title = stime;
 	}
+	if (title)
+		broken = 1;
+	free(uri);
+	free(title);
+	fclose(f);
 
-done:
-	if (err && strlen(err)) {
-		warnx("%s: %s\n", __func__, err);
-		free(uri);
-		free(title);
-		free(stime);
+	if (broken)
+		warnx("%s: skipped broken records", __func__);
 
-		return (1);
-	}
-
-	return (0);
+	return (broken);
 }
 
 int
 save_global_history_to_disk(struct tab *t)
 {
-	char			file[PATH_MAX];
+	char			file[PATH_MAX], tmp[PATH_MAX];
 	FILE			*f;
 	struct history		*h;
+	int			failed;
 
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_HISTORY_FILE);
+	snprintf(tmp, sizeof tmp, "%s" PS "%s.tmp", work_dir, XT_HISTORY_FILE);
 
-	if ((f = fopen(file, "w")) == NULL) {
+	if ((f = fopen(tmp, "w")) == NULL) {
 		show_oops(t, "%s: global history file: %s",
 		    __func__, strerror(errno));
 		return (1);
@@ -173,11 +192,18 @@ save_global_history_to_disk(struct tab *t)
 
 	RB_FOREACH_REVERSE(h, history_list, &hl) {
 		if (h->uri && h->title && h->time)
-			fprintf(f, "%s\n%s\n%s", h->uri, h->title,
-			    ctime(&h->time));
+			fprintf(f, "%s\n%s\n%.24s %lld\n", h->uri,
+			    h->title, ctime(&h->time), (long long)h->time);
 	}
 
-	fclose(f);
+	/* keep the old file if the new one is not complete */
+	failed = ferror(f);
+	if (fclose(f) || failed || rename(tmp, file)) {
+		show_oops(t, "%s: global history file: %s",
+		    __func__, strerror(errno));
+		unlink(tmp);
+		return (1);
+	}
 
 	return (0);
 }
