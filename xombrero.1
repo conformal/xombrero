@@ -1153,12 +1153,14 @@ E.g.
 .It Cm color_visited_uris
 When enabled (the default)
 .Nm
-will color visited links. This is done while the web page loads using
-JavaScript, rather than WebKit's (broken, see bug #51747) built-in
-facility for coloring visited links. The JavaScript approach is
-(probably) slower and is not consistent across tabs (unless the tabs are
-reloaded), but has the advantage of not leaking history data to web
-pages (see http://wtikay.com/docs/details.html).
+will color visited links.
+A script sets the color on each visited link while the web page loads.
+The color is not consistent across tabs until the tabs are reloaded.
+.Pp
+This setting leaks history data.
+A web page that can run scripts can read the color of its links.
+Thus the page can find which of these links are in the global history.
+Set this to 0 to prevent this.
 .It Cm cookie_policy
 This field delineates the cookie policy.
 Possible values are: no3rdparty, reject 3rd party cookies.
