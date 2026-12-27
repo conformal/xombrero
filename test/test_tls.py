@@ -93,6 +93,26 @@ def test_authority(t):
                 b.title())
 
 
+def test_authority_login(t):
+    """A page that ssl_ca_file refuses keeps the login of its address."""
+    b = t.browser(f"ssl_ca_file={t.certificate('self')}\n", t.url("/form"),
+                  env={"XT_TEST_CA": t.certificate("ca")})
+    b.shows("Form", "a page loads")
+    address = t.url("/login", host="me:pa55word@localhost", tls="signed",
+                    late=1)
+    b.command(f"open {address}")
+    t.check(wait_for(lambda: t.server.requests("/login"))
+            and wait_for(lambda: b.title() == "xombrero"),
+            "the certificate stops the load", b.title())
+    t.check(stays(lambda: b.title() == "xombrero"), "the error page stays",
+            b.title())
+    b.key("Escape", "F5")
+    t.check(wait_for(lambda: [
+        request for request in t.server.requests("/login")
+        if request.headers.get("Authorization")]),
+            "a reload of the error page sends the login")
+
+
 def test_parts(t):
     """ssl_ca_file is also used for the parts of a page."""
     b = t.browser(f"ssl_ca_file={t.certificate('ca')}\n", t.url(

@@ -15,6 +15,7 @@
 
 """Pages, links, tabs, and movement in a page."""
 
+import os
 import re
 
 from server import ClosedPort
@@ -381,3 +382,186 @@ def test_failed_load(t):
             "a page that loads is in the history", history)
     t.check(not [line for line in history if "/never" in line],
             "a page that did not load is not in the history", history)
+
+
+def files_with(browser, text):
+    """Return the files in the home folder that hold the text."""
+    found = []
+    for folder, _, names in os.walk(browser.home):
+        for path in (os.path.join(folder, name) for name in names):
+            if os.path.isfile(path):
+                with open(path, "rb") as file:
+                    if text.encode() in file.read():
+                        found.append(os.path.relpath(path, browser.home))
+    return found
+
+
+def saved_address(browser, name):
+    """Save the session and return the address of its only tab."""
+    browser.command(f"session save {name}")
+    file = f".xombrero/sessions/{name}"
+    wait_for(lambda: len(browser.read(file).splitlines()) == 2)
+    return browser.read(file).splitlines()[-1]
+
+
+def test_login_in_address(t):
+    """The login of an address works, but no file gets the password."""
+    def prepare(browser):
+        browser.write("run.sh", f'#!/bin/sh\necho "$@" > {browser.home}/ran\n',
+                      0o700)
+
+    def login(name):
+        return t.url("/login", host="me:pa55word@localhost", id=name)
+
+    b = t.browser("save_global_history=1\n", t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    b.open(login("one"), "Login one", "the login of the address works")
+    b.value("0")        # a different title, to see the end of the reload
+    b.key("F5")
+    t.check(wait_for(lambda: len([
+        request for request in t.server.requests("/login", id="one")
+        if request.headers.get("Authorization")]) == 2),
+            "a reload sends the login again")
+    b.shows("Login one", "the page is there after the reload")
+    b.command("favadd")
+    b.command(f"run_script {b.home}/run.sh")
+    t.check(wait_for(lambda: b.read("ran")) == t.url("/login", id="one")
+            + "\n", "a program gets the address without the login",
+            b.read("ran"))
+    b.key("F6", "End")
+    b.type("x")
+    b.key("Return")
+    b.shows("Login onex", "an edited address keeps the login")
+    b.open("/form", "Form back", id="back")
+    b.key("BackSpace")
+    b.shows("Login onex", "back keeps the login")
+    b.command(f"tabnew {login('tab')}")
+    b.shows("Login tab", "a new tab uses the login")
+    b.command("tabclose")
+    b.shows("Login onex", "the tab closes")
+    b.key("U")
+    b.shows("Login tab", "a tab that opens again keeps the login")
+    b.command("session save work")
+    t.check(wait_for(lambda: t.url("/login", id="tab")
+                     in b.read(".xombrero/sessions/work")),
+            "a session has the address without the login",
+            b.read(".xombrero/sessions/work"))
+    b.command("tabonly")
+
+    closed = ClosedPort()
+    gone = f"localhost:{closed.port}/login?id=gone"
+    b.command(f"open http://me:pa55word@{gone}")
+    t.check(wait_for(lambda: not b.title().startswith("Login")),
+            "an address that refuses the connection replaces the page")
+    settled(b)
+    found = saved_address(b, "gone")
+    t.check(found == f"http://{gone}",
+            "the entry of a failed page shows no login", found)
+    closed.open()
+    b.key("Escape", "F5")
+    b.shows("Login gone", "a reload of the error page keeps the login")
+    b.quit()
+    t.check(t.url("/login", id="one") in b.read(".xombrero/history"),
+            "the history has the address without the login",
+            b.read(".xombrero/history"))
+    t.check(t.url("/login", id="one") in b.read(".xombrero/favorites"),
+            "the favorites have the address without the login",
+            b.read(".xombrero/favorites"))
+    t.check(not files_with(b, "pa55word"), "no file has the password",
+            files_with(b, "pa55word"))
+
+
+def test_strange_logins(t):
+    """The browser removes each login that WebKit accepts, and only a login."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a page loads")
+    site = f"localhost:{t.server.port}/plain"
+    for name, address, wanted in (
+            ("user", f"http://me@{site}?id=user", f"http://{site}?id=user"),
+            ("space", f"http://me:a pa55word@{site}?id=space",
+             f"http://{site}?id=space"),
+            ("at", f"http://me:a@pa55word@{site}?id=at",
+             f"http://{site}?id=at"),
+            ("percent", f"http://me:%zz%40pa55word@{site}?id=percent",
+             f"http://{site}?id=percent"),
+            ("slash", f"http:///me:pa55word@{site}?id=slash",
+             f"http://{site}?id=slash"),
+            ("none", f"http://{site}?id=none&b:c@d/%40%7e#e:f@g",
+             f"http://{site}?id=none&b:c@d/%40%7e#e:f@g")):
+        b.open(address, f"Plain {name}")
+        found = saved_address(b, name)
+        t.check(found == wanted, f"{address} becomes {wanted}", found)
+
+    b.command(f"open http://me:pa55word@[::1]:{t.server.port}/x")
+    t.check(wait_for(lambda: not b.title().startswith("Plain")),
+            "the test server does not use IPv6")
+    settled(b)
+    found = saved_address(b, "six")
+    t.check(found == f"http://[::1]:{t.server.port}/x",
+            "an IPv6 address stays complete", found)
+
+
+def test_login_of_slow_page(t):
+    """A new tab shows no login before its page arrives."""
+    t.need_tool("import")
+
+    def look():
+        """Return the tab bar without the spinner, address and status bar."""
+        return [b.pixels(*region) for region in regions]
+
+    def opened(address):
+        """Open a tab and wait for the request, which gets no answer."""
+        count = len(t.server.requests("/slow"))
+        b.command(f"tabnew {address}")
+        return wait_for(lambda: len(t.server.requests("/slow")) > count)
+
+    path = f"localhost:{t.server.port}/slow?seconds=300"
+    for style, regions in (
+            ("normal", ((0, 0, 270, 45), (140, 55, 600, 30),
+                        (20, 725, 600, 40))),
+            ("compact", ((0, 0, 1024, 80), (20, 725, 600, 40)))):
+        b = t.browser(f"tab_style={style}\n", t.url("/form"))
+        b.shows("Form", "a page loads")
+        for plain, login in ((f"http://{path}", f"http://me:pa55word@{path}"),
+                             (f"http://{path}", f"me:pa55word@{path}"),
+                             (f"http:///{path}",
+                              f"http:///me:pa55word@{path}")):
+            opened(plain)
+            b.keeps("xombrero", "the page of the new tab does not arrive")
+            wanted = look()
+            b.command("tabclose")
+            b.shows("Form", "the tab closes")
+            t.check(opened(login), f"{style}: a tab opens {login}")
+            t.check(wait_for(lambda: look() == wanted, 5),
+                    f"{style}: the window looks the same as with {plain}")
+            b.command("tabclose")
+            b.shows("Form", "the tab closes")
+
+
+def test_link_with_login(t):
+    """The status bar shows a link without its login."""
+    t.need_tool("import")
+
+    def status():
+        return b.pixels(20, 725, 600, 40)
+
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a page loads")
+    pictures = []
+    for i, host in enumerate(("localhost", "me:pa55word@localhost")):
+        b.xdotool("mousemove", "512", "790")
+        b.open("/link", f"Link {i}", id=i, to=t.url("/recorded", host=host))
+        before = status()
+        b.xdotool("mousemove", "512", "384")
+        t.check(wait_for(lambda: status() != before),
+                "the status bar shows the link")
+        settled(b)
+        pictures.append(status())
+    t.check(pictures[0] == pictures[1], "the login is not in the status bar")
+    b.click()
+    b.shows("Recorded", "the link works")
+    b.open(t.url("/link", host="me:pa55word@localhost", id="visited",
+                 to="/recorded"), "Link visited")
+    t.check(wait_for(lambda: b.value("document.links[0].style.color")
+                     == "purple"),
+            "a visited link has its colour on a page with a login")
