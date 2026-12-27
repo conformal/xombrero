@@ -1,0 +1,189 @@
+#
+# Copyright (c) 2026 Marco Peereboom <marco@peereboom.us>
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+"""Sessions, the history file, the socket and the end of the browser."""
+
+import ctypes
+import ctypes.util
+import os
+import re
+import socket
+import time
+
+from timing import LIMIT, SLOW, wait_for
+
+
+def test_autosave(t):
+    """session_autosave=1 opens the same tabs again."""
+    b = t.browser("session_autosave=1\n", t.url("/form"))
+    b.shows("Form", "the first tab loads")
+    b.command(f"tabnew {t.url('/single')}")
+    b.shows("Single", "the second tab loads")
+    b.quit()
+    b.start()
+    b.shows(re.compile("Form|Single"), "a new start opens a tab again")
+    titles = set()
+
+    def both():
+        titles.add(b.title())
+        b.command("tabnext")
+        return {"Form", "Single"} <= titles
+    t.check(wait_for(both), "both tabs are there", titles)
+
+
+def test_named_session(t):
+    """Save a session with a name and open it later."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a page loads")
+    b.command("session save work")
+    t.check(wait_for(lambda: "work" in b.files(".xombrero/sessions")),
+            "session save writes a file", b.files(".xombrero/sessions"))
+    b.open("/single", "Single")
+    b.command("session open work")
+    b.shows("Form", "session open shows the saved tab")
+
+
+def test_restart(t):
+    """The restart command keeps the tabs."""
+    b = t.browser()
+    b.shows("Favorites", "the browser starts")
+    b.open("/form", "Form")
+    b.restart()
+    b.shows("Form", "the page is there after a restart")
+
+
+def test_history_file(t):
+    """The browser reads and writes special characters in the history."""
+    titles = ["zero", "back\\", "two", "two\\\\", "a#b"]
+
+    def prepare(browser):
+        browser.write(".xombrero/history", "".join(
+            f"http://history.test/{i}\n{title}\n"
+            f"{time.ctime(time.time() - i)}\n"
+            for i, title in enumerate(titles)))
+
+    b = t.browser("save_global_history=1\n", t.url("/recorded"),
+                  prepare=prepare)
+    b.shows("Recorded", "a page loads")
+    b.quit()
+    text = b.read(".xombrero/history")
+    t.check(all(f"http://history.test/{i}\n{title}\n" in text
+                for i, title in enumerate(titles)),
+            "all old records stay the same", text)
+    t.check(t.url("/recorded") in text, "the new page is in the file", text)
+
+
+class ClientMessage(ctypes.Structure):
+    """XClientMessageEvent of Xlib, with the padding of XEvent."""
+
+    _fields_ = [("type", ctypes.c_int), ("serial", ctypes.c_ulong),
+                ("send_event", ctypes.c_int), ("display", ctypes.c_void_p),
+                ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+                ("format", ctypes.c_int), ("data", ctypes.c_long * 5),
+                ("padding", ctypes.c_long * 24)]
+
+
+def close_window(t, window):
+    """Ask the window to close, as a window manager does."""
+    name = ctypes.util.find_library("X11")
+    if not name:
+        raise OSError("libX11 is not installed")
+    x11 = ctypes.CDLL(name)
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XInternAtom.restype = ctypes.c_ulong
+    x11.XInternAtom.argtypes = (ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int)
+    x11.XSendEvent.argtypes = (ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int,
+                               ctypes.c_long, ctypes.c_void_p)
+    x11.XCloseDisplay.argtypes = (ctypes.c_void_p,)
+    os.environ.update(t.display.variables)
+    display = x11.XOpenDisplay(None)
+    event = ClientMessage(type=33, window=window, format=32)
+    event.message_type = x11.XInternAtom(display, b"WM_PROTOCOLS", 0)
+    event.data[0] = x11.XInternAtom(display, b"WM_DELETE_WINDOW", 0)
+    x11.XSendEvent(display, window, 0, 0, ctypes.byref(event))
+    x11.XCloseDisplay(display)
+
+
+def test_window_close(t):
+    """The window manager can close the browser."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a page loads")
+    close_window(t, int(b.window))
+    t.check(b.ended() and b.process.poll() == 0,
+            "the close button ends the browser with status 0",
+            b.process.poll())
+
+
+def send(browser, *parts):
+    """Send the parts of a message to the socket.
+
+    Return the answer: an empty text if the browser closes the connection, or
+    None if it does not.
+    """
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(LIMIT * SLOW)
+        client.connect(browser.path(".xombrero/socket"))
+        try:
+            for part in parts:
+                client.sendall(part)
+                time.sleep(0.2 * SLOW)     # the parts must arrive one by one
+            return client.recv(10)
+        except socket.timeout:
+            return None
+        except OSError:
+            return b""
+
+
+def test_socket(t):
+    """Commands arrive on the socket, also in parts or with errors."""
+    b = t.browser("enable_socket=1\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    t.check(wait_for(lambda: "socket" in b.files(".xombrero")),
+            "enable_socket=1 makes a socket")
+    send(b, f"tabnew {t.url('/single')}".encode() + b"\0")
+    b.shows("Single", "a command from the socket opens a tab")
+    t.check(send(b, b"x" * 9000) == b"", "a long message is refused")
+    t.check(send(b, b"tabnew ", t.url("/plain").encode() + b"\0") == b"",
+            "a message in two parts is accepted")
+    b.shows("Plain", "the command in two parts works")
+
+    files = b.open_files()
+    for _ in range(10):
+        send(b, b"invalid\0")
+    t.check(wait_for(lambda: b.open_files() <= files + 3),
+            "no file stays open after a bad command",
+            f"{files} before, {b.open_files()} after")
+
+
+def test_single_instance(t):
+    """A second browser gives its work to the first one."""
+    b = t.browser("enable_socket=1\nsingle_instance=1\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    result = b.run_again(t.url("/single"))
+    b.shows("Single", "the address of the second browser opens a tab")
+    t.check("already running" in result.stderr, "the second browser ends",
+            result.stderr)
+    result = b.run_again("-e", f"tabnew {t.url('/plain')}")
+    b.shows("Plain", "the option -e sends a command")
+    result = b.run_again("-e")
+    t.check(result.returncode == 0 and "url" in result.stderr,
+            "-e without a command shows the usage",
+            f"status {result.returncode}: {result.stderr[-300:]}")
+    b.restart()
+    t.check(b.window and b.process.poll() is None,
+            "a restart works with single_instance=1", b.process.poll())
+    b.shows(re.compile("Form|Single|Plain"), "the tabs are there again")
+    send(b, f"tabnew {t.url('/plain', id='end')}".encode() + b"\0")
+    b.shows("Plain end", "the socket works after the restart")
