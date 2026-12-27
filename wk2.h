@@ -40,6 +40,16 @@ enum xt_load_status {
 	XT_LOAD_FAILED
 };
 
+/* who started a load */
+enum xt_load_origin {
+	XT_LO_PAGE,		/* the page, without the user */
+	XT_LO_CLICK,		/* the page, after an action of the user */
+	XT_LO_USER,		/* an address or a command of the user */
+	XT_LO_ABOUT,		/* one of our about pages */
+	XT_LO_ERROR,		/* our error page */
+	XT_LO_SOURCE		/* our source view */
+};
+
 enum xt_dl_status {
 	XT_DLS_CREATED,
 	XT_DLS_STARTED,
