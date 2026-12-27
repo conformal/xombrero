@@ -6673,7 +6673,6 @@ delete_tab(struct tab *t)
 		g_object_unref(t->item);
 
 	/* a late signal must not see the freed tab */
-	g_signal_handlers_disconnect_by_data(t->ucm, t);
 	g_signal_handlers_disconnect_by_data(t->adjust_h, t);
 	g_signal_handlers_disconnect_by_data(t->adjust_v, t);
 	g_signal_handlers_disconnect_by_data(

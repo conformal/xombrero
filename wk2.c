@@ -188,9 +188,11 @@ user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 
 static void
 script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
-    struct tab *t)
+    gpointer data)
 {
-	char			*s, id[32];
+	struct tab		*t;
+	guint64			page;
+	char			*s, *m, id[32];
 	int			on;
 	double			x, y, w, h, vw, vh;
 
@@ -198,7 +200,18 @@ script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
 	if (s == NULL)
 		return;
 
-	if (sscanf(s, "f %31s %d", id, &on) == 2) {
+	/* the number of the page comes first; it is 0 without the extension */
+	page = g_ascii_strtoull(s, &m, 10);
+	TAILQ_FOREACH(t, &tabs, entry)
+		if (t->ucm == ucm && (page == 0 ||
+		    page == webkit_web_view_get_page_id(t->wv)))
+			break;
+	if (t == NULL) {
+		g_free(s);
+		return;
+	}
+
+	if (sscanf(m, " f %31s %d", id, &on) == 2) {
 		if (on) {
 			strlcpy(t->focus_frame, id, sizeof t->focus_frame);
 			t->dom_input = 1;
@@ -206,7 +219,7 @@ script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
 			t->dom_input = 0;
 		if (!t->dom_input && t->mode == XT_MODE_INSERT)
 			t->mode = XT_MODE_COMMAND;
-	} else if (sscanf(s, "s %lf %lf %lf %lf %lf %lf", &x, &y, &w, &h, &vw,
+	} else if (sscanf(m, " s %lf %lf %lf %lf %lf %lf", &x, &y, &w, &h, &vw,
 	    &vh) == 6) {
 		/* do not fight with a scroll that is still in progress */
 		if (g_get_monotonic_time() - t->scroll_time <
@@ -303,7 +316,7 @@ content_manager_new(struct tab *t)
 	ucm = webkit_user_content_manager_new();
 	g_object_set_data(G_OBJECT(ucm), XT_STYLE_TAB, t);
 	g_signal_connect(ucm, "script-message-received::xt",
-	    G_CALLBACK(script_message_cb), t);
+	    G_CALLBACK(script_message_cb), NULL);
 	webkit_user_content_manager_register_script_message_handler_in_world(
 	    ucm, "xt", XT_WORLD);
 	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
