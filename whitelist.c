@@ -216,7 +216,7 @@ int
 wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 {
 	struct wl_entry		*w;
-	char			*tmp, *body;
+	char			*tmp, *body, *pat;
 
 	body = g_strdup("");
 
@@ -229,7 +229,9 @@ wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 			if (w->handy == 0)
 				continue;
 			tmp = body;
-			body = g_strdup_printf("%s%s<br/>", body, w->pat);
+			pat = html_escape(w->pat);
+			body = g_strdup_printf("%s%s<br/>", body, pat);
+			g_free(pat);
 			g_free(tmp);
 		}
 	}
@@ -243,7 +245,9 @@ wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 			if (w->handy == 1)
 				continue;
 			tmp = body;
-			body = g_strdup_printf("%s%s<br/>", body, w->pat);
+			pat = html_escape(w->pat);
+			body = g_strdup_printf("%s%s<br/>", body, pat);
+			g_free(pat);
 			g_free(tmp);
 		}
 	}

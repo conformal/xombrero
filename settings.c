@@ -3696,7 +3696,7 @@ print_setting(struct settings *s, char *val, void *cb_args)
 void
 print_runtime_setting(struct settings *s, char *val, void *cb_args)
 {
-	char			*tmp, *tt = NULL;
+	char			*tmp, *tt = NULL, *enc;
 	struct settings_args	*sa = cb_args;
 	int			modified = 0;
 	int			i;
@@ -3710,6 +3710,7 @@ print_runtime_setting(struct settings *s, char *val, void *cb_args)
 	tmp = *sa->body;
 	if (s->ismodified)
 		modified = s->ismodified(&tt);
+	enc = html_escape(tt);
 	*sa->body = g_strdup_printf(
 	    "%s\n<tr %s>"
 	    "<td title=\"%s\" style='width: 240px;'><div style='width: 100%%;'>%s</div></td>"
@@ -3718,10 +3719,12 @@ print_runtime_setting(struct settings *s, char *val, void *cb_args)
 	    modified ? "id='modified'" : "",
 	    s->tt ? s->tt : "",
 	    s->name,
-	    tt);
+	    enc ? enc : "");
 	g_free(tmp);
 	g_free(tt);
+	g_free(enc);
 
+	enc = html_escape(val);
 	tmp = *sa->body;
 	if (s->type == XT_S_STR && s->s && s->s->valid_options[0]) {
 		*sa->body = g_strdup_printf("%s<select name='%s'>",
@@ -3743,7 +3746,7 @@ print_runtime_setting(struct settings *s, char *val, void *cb_args)
 		    "</div></td></tr>",
 		    *sa->body,
 		    s->name,
-		    val ? val : "");
+		    enc ? enc : "");
 	else if (s->type == XT_S_INT)
 		*sa->body = g_strdup_printf(
 		    "%s<input type='number' name='%s' value='%s'>"
@@ -3772,6 +3775,7 @@ print_runtime_setting(struct settings *s, char *val, void *cb_args)
 		warnx("Did not print setting %s", s->name);
 	}
 	g_free(tmp);
+	g_free(enc);
 	sa->i++;
 }
 
@@ -3779,7 +3783,7 @@ char *
 print_set_rejects(void)
 {
 	struct set_reject	*sr, *st;
-	char			*body = NULL, *tmp;
+	char			*body = NULL, *tmp, *enc;
 
 	if (TAILQ_EMPTY(&srl))
 		return (NULL);
@@ -3790,13 +3794,15 @@ print_set_rejects(void)
 	    "<th align='left'>Value</th>");
 	TAILQ_FOREACH_SAFE(sr, &srl, entry, st) {
 		tmp = body;
+		enc = html_escape(sr->value);
 		body = g_strdup_printf("%s\n<tr>"
 		    "<td style='width:240px'><div>%s</div></td>"
 		    "<td><div style='word-break:break-all'>%s</div></td></tr>",
 		    body,
 		    sr->name,
-		    sr->value);
+		    enc);
 		g_free(tmp);
+		g_free(enc);
 		TAILQ_REMOVE(&srl, sr, entry);
 		g_free(sr->name);
 		g_free(sr->value);
