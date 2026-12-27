@@ -261,6 +261,9 @@ storage_changed_cb(WebKitSettings *s, GParamSpec *pspec, gpointer data)
 #endif
 }
 
+static void	resource_started_cb(WebKitWebView *, WebKitWebResource *,
+		    WebKitURIRequest *, gpointer);
+
 void
 wk2_webview_new(struct tab *t, WebKitWebView *related)
 {
@@ -291,6 +294,8 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 		    "user-content-manager", ucm,
 		    "settings", t->settings, NULL);
 	t->ucm = ucm;
+	g_signal_connect(t->wv, "resource-load-started",
+	    G_CALLBACK(resource_started_cb), NULL);
 
 	/*
 	 * No white flash before the first page with a dark theme.  A popup can
@@ -459,18 +464,55 @@ wk2_ca_check(GTlsCertificate *cert, const char *uri)
 }
 
 /* the system does not trust the certificate, but ssl_ca_file can */
-gboolean
-wk2_tls_failed_cb(WebKitWebView *wv, char *uri, GTlsCertificate *cert,
-    GTlsCertificateFlags flags, struct tab *t)
+static int
+ca_allow(GTlsCertificate *cert, const char *uri)
 {
 	struct xt_uri		*u;
 
 	if (strlen(ssl_ca_file) == 0 || wk2_ca_check(cert, uri))
-		return (FALSE);
+		return (0);
 	if ((u = xt_uri_new(uri)) == NULL)
-		return (FALSE);
+		return (0);
 	webkit_web_context_allow_tls_certificate_for_host(wctx, cert, u->host);
 	xt_uri_free(u);
+
+	return (1);
+}
+
+/* webkit can't load a frame or an image again, so the user must do it */
+static void
+resource_tls_cb(WebKitWebResource *r, GTlsCertificate *cert,
+    GTlsCertificateFlags flags, WebKitWebView *wv)
+{
+	const char		*uri = webkit_web_resource_get_uri(r);
+	struct tab		*t;
+
+	/* wk2_tls_failed_cb() loads the page itself again */
+	if (r == webkit_web_view_get_main_resource(wv) || !ca_allow(cert, uri))
+		return;
+	if ((t = wk2_find_tab(wv)) != NULL)
+		show_oops(t, "ssl_ca_file trusts %s now; reload the page", uri);
+}
+
+static void
+resource_started_cb(WebKitWebView *wv, WebKitWebResource *r,
+    WebKitURIRequest *req, gpointer data)
+{
+	if (strlen(ssl_ca_file))
+		g_signal_connect_object(r, "failed-with-tls-errors",
+		    G_CALLBACK(resource_tls_cb), wv, 0);
+}
+
+gboolean
+wk2_tls_failed_cb(WebKitWebView *wv, char *uri, GTlsCertificate *cert,
+    GTlsCertificateFlags flags, struct tab *t)
+{
+	if (!ca_allow(cert, uri))
+		return (FALSE);
+
+	/* the finish of the failed load comes before the new load */
+	t->load_skip = 1;
+	t->load_next = t->load_by;
 	webkit_web_view_load_uri(wv, uri);
 
 	return (TRUE);

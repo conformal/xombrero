@@ -1706,14 +1706,36 @@ session.
 The languages to be used for spell checking, separated by commas. For example,
 en_US.
 .It Cm ssl_ca_file
-If set to a valid PEM file
-all server certificates will be validated against it.
+If set to a valid PEM file,
+.Nm
+compares the certificate of each page with it.
 The URL bar will be colored green (or blue when saved) when the certificate is
 trusted and yellow when untrusted.
 .Pp
 If
 .Cm ssl_ca_file
 is not set, the trust store of the system is used.
+.Pp
+This file does not replace the trust store of the system.
+WebKit has no function for a private trust store.
+These limits apply:
+.Bl -bullet -offset indent -compact
+.It
+.Nm
+checks a page when its data arrives.
+At that time, the request is already sent.
+.It
+If the system trusts a certificate, WebKit accepts it for an image, a script,
+a frame, or a redirect.
+.Nm
+does not compare such a certificate with this file.
+.It
+If only this file trusts the certificate of an image, a script or a frame,
+the first load of that part fails.
+.Nm
+then accepts the certificate for that host and shows a message.
+Reload the page to see the missing part.
+.El
 .Pp
 WebKit only supports a single PEM file.
 Many OS' or distributions have many PEM files.
