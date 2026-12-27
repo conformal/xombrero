@@ -22,6 +22,8 @@
 
 #include <xombrero.h>
 
+#include "help.h"
+
 /*
  * xombrero "protocol" (xtp)
  * We use this for managing stuff like downloads and favorites. They
@@ -255,19 +257,14 @@ blank(struct tab *t, struct karg *args)
 int
 help(struct tab *t, struct karg *args)
 {
-	char			*page, *head, *body;
+	char			*page, *body;
 
 	if (t == NULL)
 		show_oops(NULL, "help invalid parameters");
 
-	head = "<meta http-equiv=\"REFRESH\" content=\"0;"
-	    "url=https://opensource.conformal.com/cgi-bin/man-cgi?xombrero\">"
-	    "</head>\n";
-	body = "xombrero man page <a href=\"https://opensource.conformal.com/"
-	    "cgi-bin/man-cgi?xombrero\">https://opensource.conformal.com/"
-	    "cgi-bin/man-cgi?xombrero</a>";
-
-	page = get_html_page(XT_NAME, body, head, FALSE);
+	body = g_strjoinv("\n", (gchar **)help_page);
+	page = get_html_page(XT_NAME, body, "", FALSE);
+	g_free(body);
 
 	load_webkit_string(t, page, XT_URI_ABOUT_HELP, 0);
 	g_free(page);
