@@ -3697,7 +3697,8 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 	    WEBKIT_NETWORK_ERROR_CANCELLED) ||
 	    g_error_matches(err, WEBKIT_POLICY_ERROR,
 	    WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
-		t->load_status = XT_LOAD_FINISHED;
+		t->load_status = t->error_page ? XT_LOAD_FAILED :
+		    XT_LOAD_FINISHED;
 		t->load_skip = 1;
 		load_done(t);
 		return (TRUE);
@@ -3715,6 +3716,7 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 	msg = g_markup_escape_text(err->message, -1);
 	html = g_strdup_printf("<html><head>" XT_SCHEME_STYLE "</head>"
 	    "<body>%s</body></html>", msg);
+	t->load_next = XT_LO_ERROR;
 	webkit_web_view_load_alternate_html(wv, html, uri, NULL);
 	g_free(html);
 	g_free(msg);
@@ -3785,8 +3787,12 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		apply_page_state(t, t->page_uri);
 
 		/* keep the failed state when webkit shows the error page */
-		if (t->load_status == XT_LOAD_FAILED)
+		if (t->error_page) {
+			gtk_entry_set_text(GTK_ENTRY(t->uri_entry),
+			    uri ? uri : "");
+			show_ca_status(t, uri);
 			break;
+		}
 		t->load_status = XT_LOAD_COMMITTED;
 
 		uri = get_uri(t);
