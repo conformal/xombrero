@@ -28,7 +28,7 @@ THE SOFTWARE.
 function Hints() {
     var config = {
         maxAllowedHints: 500,
-        hintCss: "z-index:100000;font-family:monospace;font-size:10px;"
+        hintCss: "z-index:100000;font-family:monospace;line-height:normal;"
                + "font-weight:bold;color:white;background-color:red;"
                + "padding:0px 1px;position:absolute;",
         hintClass: "hinting_mode_hint",
@@ -42,11 +42,13 @@ function Hints() {
     var currentFocusNum = 1;
     var hints = [];
     var mode;
+    var fontSize;
 
-    this.createHints = function(inputText, hintMode)
+    this.createHints = function(inputText, hintMode, hintFontSize)
     {
         if (hintMode) {
             mode = hintMode;
+            fontSize = hintFontSize;
         }
 
         var topwin = window;
@@ -90,6 +92,7 @@ function Hints() {
             var hintSpan = doc.createElement("span");
             hintSpan.setAttribute("class", config.hintClass);
             hintSpan.style.cssText = config.hintCss;
+            hintSpan.style.fontSize = fontSize + "px";
 
             /* due to the different XPath result type, we will need two counter variables */
             var rect, elem, text, node, show_text;

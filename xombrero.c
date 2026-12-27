@@ -1044,12 +1044,14 @@ script_result(struct tab *t, const char *s)
 void
 enable_hints(struct tab *t)
 {
+	char			*s;
+
 	DNPRINTF(XT_D_JS, "%s: tab %d\n", __func__, t->tab_id);
 
-	if (t->new_tab)
-		run_script(t, "hints.createHints('', 'F');");
-	else
-		run_script(t, "hints.createHints('', 'f');");
+	s = g_strdup_printf("hints.createHints('', '%c', %d);",
+	    t->new_tab ? 'F' : 'f', hinting_font_size);
+	run_script(t, s);
+	g_free(s);
 	t->mode = XT_MODE_HINT;
 }
 
@@ -5347,8 +5349,8 @@ hint_continue(struct tab *t)
 	} else {
 		/* alphanumeric input */
 		q = js_quote(&c[1]);
-		s = g_strdup_printf("hints.createHints(%s, '%c');",
-		    q, c[0] == '.' ? 'f' : 'F');
+		s = g_strdup_printf("hints.createHints(%s, '%c', %d);",
+		    q, c[0] == '.' ? 'f' : 'F', hinting_font_size);
 		run_script(t, s);
 		g_free(s);
 		g_free(q);
@@ -5960,7 +5962,8 @@ cmd_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 			if (c[0] == '.' || c[0] == ',') {
 				/* recreate hints */
 				s = g_strdup_printf("hints.createHints('', "
-				    "'%c');", c[0] == '.' ? 'f' : 'F');
+				    "'%c', %d);", c[0] == '.' ? 'f' : 'F',
+				    hinting_font_size);
 				run_script(t, s);
 				g_free(s);
 			}
