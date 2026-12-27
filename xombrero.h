@@ -704,6 +704,9 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_DO_NOT_TRACK	(0)
 #define XT_DS_PRELOAD_STRICT_TRANSPORT	(1)
 #define XT_DS_JS_AUTO_OPEN_WINDOWS	(1)
+#define XT_DS_HINTING_FONT_SIZE	(10)
+#define XT_HINTING_FONT_SIZE_MIN	(6)
+#define XT_HINTING_FONT_SIZE_MAX	(32)
 
 /* the defaults for the fonts of web pages come from WebKit */
 #define XT_MIN_FONT_SIZE	(9)	/* first row of the webkit size table */
@@ -982,6 +985,7 @@ extern int	do_not_track;
 extern int	preload_strict_transport;
 extern int	anonymize_headers;
 extern int	js_auto_open_windows;
+extern int	hinting_font_size;
 
 /* globals */
 extern void		(*os_init)(void);
