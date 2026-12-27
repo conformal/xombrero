@@ -172,3 +172,86 @@ def test_local_files(t):
     b.open("/link", "Link web", id="web", to="/single", target="_blank")
     b.click()
     b.shows("Single", "a link for a new tab opens a web page (control)")
+
+
+def with_favorite(browser):
+    """Make one favorite, which is a local file."""
+    prepare(browser)
+    browser.write(".xombrero/favorites",
+                  f"Own file\nfile://{browser.home}/local.html\n")
+
+
+def test_internal_links(t):
+    """A link in an internal page opens a local file, also in a new tab."""
+    b = t.browser("save_global_history=1\n", "about:favorites",
+                  prepare=with_favorite)
+    b.shows("Favorites", "the favorites open")
+    b.key("period")
+    b.shows("Local", "a hint in the favorites opens a local file")
+    for page, title in (("favorites", "Favorites"), ("history", "History")):
+        for name, action, tab in (
+                ("a click", b.click, False),
+                ("the middle button", lambda: b.click(button=2), True),
+                ("ctrl and a click", b.ctrl_click, True)):
+            b.open(f"about:{page}", title)
+            # the link of the file covers the page
+            b.run_script("[...document.links].find(a=>/^file:/.test(a.href))"
+                         ".style='position:fixed;inset:0';"
+                         "document.title='Ready'")
+            b.shows("Ready", "the link covers the page")
+            action()
+            if tab:
+                b.keeps("Ready", f"{name} does not leave the page {page}")
+                b.command("tabnext")
+            b.shows("Local", f"{name} in the page {page} opens the file")
+            b.command("tabonly")
+
+
+def test_forged_links(t):
+    """A web page cannot use the path of the internal pages.
+
+    The script checks its document, and the browser checks the page of the
+    tab.  Each check alone stops both attempts here, so this test fails only
+    without the two checks.
+    """
+    b = t.browser(url="about:favorites", prepare=with_favorite)
+    b.shows("Favorites", "an internal page opens")
+    local = f"file://{b.home}/local.html"
+
+    def refused(message):
+        shown = b.title()
+        b.keeps(shown, f"{message}: the page stays")
+        b.command("tabnext")
+        t.check(stays(lambda: b.title() != "Local"),
+                f"{message}: no tab shows the file", b.title())
+        b.command("tabonly")
+
+    b.open("/link", "Link", to=local)
+    b.click()
+    refused("a click after an internal page")
+    b.is_value("window.webkit?.messageHandlers?.xt===undefined", "true",
+               "a web page cannot send a message to the browser")
+
+    # the opener moves an internal page away and writes a link into the tab
+    b.open("/plain", "Plain")
+    b.run_script("window.w=open('about:blank')")
+    t.check(wait_for(lambda: b.title() != "Plain"), "a script opens a tab")
+    b.open("about:favorites", "Favorites")
+    b.command("tabprevious")
+    b.shows("Plain", "the opener is shown")
+    b.run_script(f"""w.location="about:blank";
+        const timer=setInterval(()=>{{
+            try {{w.document.body.innerHTML="<a href='{local}'>x</a>"}}
+            catch (e) {{return}}
+            clearInterval(timer);
+            w.document.title="Written";
+            const a=w.document.links[0];
+            a.click();
+            for (const init of [{{}},{{ctrlKey:true}},{{button:1}}])
+                a.dispatchEvent(new w.MouseEvent("click",
+                    {{bubbles:true,cancelable:true,...init}}));
+            document.title="Forged"}},50)""")
+    b.shows("Forged", "the opener clicks its own link in the other tab")
+    b.command("tabnext")
+    b.shows("Written", "the page of the opener is in the other tab")
+    refused("a link that the opener wrote")
