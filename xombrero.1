@@ -1498,12 +1498,13 @@ If the value is not valid at runtime,
 .Nm
 shows an error and continues to use the current proxy.
 .It Cm http_accept
-If set, the HTTP Accept header will be modified for each text/html request.
-If this setting is set multiple times, the Accept header will be changed
-in a round-robin order for every text/html request on a tab.
-Because this setting rotates through Accept headers on each text/html
-request, a single page may rotate through more than one Accept header
-if multiple text/html requests are made.
+Replaces the HTTP Accept header of each request.
+If this setting is set multiple times,
+.Nm
+selects one of the headers for each site.
+A site gets the same header until
+.Nm
+exits.
 .Pp
 Please be aware that not all websites report browser headers correctly.
 Most notably, EFF's panopticlick service also reports the HTTP
