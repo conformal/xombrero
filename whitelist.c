@@ -395,6 +395,19 @@ add_js_wl(struct settings *s, char *entry)
 }
 
 int
+add_js_host_wl(struct settings *s, char *entry)
+{
+	const char		*host = entry;
+
+	/* webkit gets a name, so no other pattern is possible */
+	if (g_str_has_prefix(host, "*."))
+		host++;
+	if (host[strspn(host, XT_HOST_CHARS)] != '\0')
+		return (1);
+	return (wl_add(entry, &js_host_wl, XT_WL_PERSISTENT));
+}
+
+int
 add_pl_wl(struct settings *s, char *entry)
 {
 	if (g_str_has_prefix(entry, "re:")) {

@@ -39,9 +39,9 @@ ext/xombrero-ext.so: ../ext/xombrero-ext.c
 	$(LDFLAGS) -fPIC -shared -o $@ $< $(shell pkg-config --libs $(EXT_LIBS))
 
 javascript.h: ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-    ../autoscroll.js ../xt.js
+    ../autoscroll.js ../xt.js ../hosts.js
 	perl ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-	../autoscroll.js ../xt.js > javascript.h
+	../autoscroll.js ../xt.js ../hosts.js > javascript.h
 
 tooltip.h: ../ascii2txt.pl ../txt2tooltip.pl ../xombrero.1
 	$(MANFMT) ../xombrero.1 | \

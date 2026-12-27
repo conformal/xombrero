@@ -78,6 +78,7 @@ char		default_script[PATH_MAX];	/* special setting - is never g_free'd */
 int		refresh_interval = XT_DS_REFRESH_INTERVAL; /* download refresh interval */
 int		enable_plugin_whitelist = XT_DS_ENABLE_PLUGIN_WHITELIST;
 int		enable_cookie_whitelist = XT_DS_ENABLE_COOKIE_WHITELIST;
+int		enable_js_host_whitelist = XT_DS_ENABLE_JS_HOST_WHITELIST;
 int		enable_js_whitelist = XT_DS_ENABLE_JS_WHITELIST;
 int		enable_localstorage = XT_DS_ENABLE_LOCALSTORAGE;
 int		session_timeout = XT_DS_SESSION_TIMEOUT; /* cookie session timeout */
@@ -137,6 +138,7 @@ char		*get_gnutls_priority_string(struct settings *);
 
 int		add_cookie_wl(struct settings *, char *);
 int		add_js_wl(struct settings *, char *);
+int		add_js_host_wl(struct settings *, char *);
 int		add_pl_wl(struct settings *, char *);
 int		add_mime_type(struct settings *, char *);
 int		add_alias(struct settings *, char *);
@@ -163,6 +165,7 @@ int		set_default_script_rt(char *);
 int		set_default_zoom_level(char *);
 int		set_enable_cookie_whitelist(char *);
 int		set_enable_js_autorun(char *);
+int		set_enable_js_host_whitelist(char *);
 int		set_enable_js_whitelist(char *);
 int		set_enable_localstorage(char *);
 int		set_enable_plugins(char *);
@@ -241,6 +244,7 @@ int		check_enable_cookie_whitelist(char **);
 int		check_enable_favicon_entry(char **);
 int		check_enable_favicon_tabs(char **);
 int		check_enable_js_autorun(char **);
+int		check_enable_js_host_whitelist(char **);
 int		check_enable_js_whitelist(char **);
 int		check_enable_localstorage(char **);
 int		check_enable_plugin_whitelist(char **);
@@ -306,6 +310,8 @@ void		walk_cookie_wl(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
 void		walk_js_wl(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
+void		walk_js_host_wl(struct settings *, void (*)(struct settings *,
+		    char *, void *), void *);
 void		walk_pl_wl(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
 void		walk_kb(struct settings *, void (*)(struct settings *, char *,
@@ -367,6 +373,13 @@ struct special		s_js = {
 	add_js_wl,
 	NULL,
 	walk_js_wl,
+	{ NULL }
+};
+
+struct special		s_js_host = {
+	add_js_host_wl,
+	NULL,
+	walk_js_host_wl,
 	{ NULL }
 };
 
@@ -523,6 +536,7 @@ struct settings		rs[] = {
 	{ "enable_favicon_entry",	XT_S_BOOL, 0,		&enable_favicon_entry, NULL, NULL, NULL, set_enable_favicon_entry, check_enable_favicon_entry, TT_ENABLE_FAVICON_ENTRY },
 	{ "enable_favicon_tabs",	XT_S_BOOL, 0,		&enable_favicon_tabs, NULL, NULL, NULL, set_enable_favicon_tabs, check_enable_favicon_tabs, TT_ENABLE_FAVICON_TABS },
 	{ "enable_js_autorun",		XT_S_BOOL, 0,		&enable_js_autorun, NULL, NULL, NULL, set_enable_js_autorun, check_enable_js_autorun, TT_ENABLE_JS_AUTORUN },
+	{ "enable_js_host_whitelist",	XT_S_BOOL, 0,		&enable_js_host_whitelist, NULL, NULL, NULL, set_enable_js_host_whitelist, check_enable_js_host_whitelist, TT_ENABLE_JS_HOST_WHITELIST },
 	{ "enable_js_whitelist",	XT_S_BOOL, 0,		&enable_js_whitelist, NULL, NULL, NULL, set_enable_js_whitelist, check_enable_js_whitelist, TT_ENABLE_JS_WHITELIST },
 	{ "enable_localstorage",	XT_S_BOOL, 0,		&enable_localstorage, NULL, NULL, NULL, set_enable_localstorage, check_enable_localstorage, TT_ENABLE_LOCALSTORAGE },
 	{ "enable_plugin_whitelist",	XT_S_BOOL, 0,		&enable_plugin_whitelist, NULL, NULL, NULL, set_enable_plugin_whitelist, check_enable_plugin_whitelist, TT_ENABLE_PLUGIN_WHITELIST },
@@ -587,6 +601,7 @@ struct settings		rs[] = {
 	{ "custom_uri",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_uri, NULL, NULL },
 	{ "force_https",		XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_force_https, NULL, NULL },
 	{ "http_accept",		XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_http_accept, NULL, NULL },
+	{ "js_host_wl",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_js_host, NULL, NULL },
 	{ "js_wl",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_js, NULL, NULL },
 	{ "keybinding",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_kb, NULL, NULL },
 	{ "mime_type",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_mime, NULL, NULL },
@@ -2194,6 +2209,32 @@ check_enable_js_autorun(char **tt)
 }
 
 int
+set_enable_js_host_whitelist(char *value)
+{
+	int			tmp;
+	const char		*errstr;
+
+	if (value == NULL || strlen(value) == 0)
+		enable_js_host_whitelist = XT_DS_ENABLE_JS_HOST_WHITELIST;
+	else {
+		tmp = strtonum(value, 0, 1, &errstr);
+		if (errstr)
+			return (-1);
+		enable_js_host_whitelist = tmp;
+	}
+	wk2_push_ext_state();
+	return (0);
+}
+
+int
+check_enable_js_host_whitelist(char **tt)
+{
+	*tt = g_strdup_printf("Default: %s",
+	    XT_DS_ENABLE_JS_HOST_WHITELIST ? "Enabled" : "Disabled");
+	return (enable_js_host_whitelist != XT_DS_ENABLE_JS_HOST_WHITELIST);
+}
+
+int
 set_enable_js_whitelist(char *value)
 {
 	int			tmp;
@@ -3495,6 +3536,21 @@ walk_js_wl(struct settings *s,
 	}
 
 	TAILQ_FOREACH_REVERSE(w, &js_wl, wl_list, entry)
+		cb(s, w->pat, cb_args);
+}
+
+void
+walk_js_host_wl(struct settings *s,
+    void (*cb)(struct settings *, char *, void *), void *cb_args)
+{
+	struct wl_entry		*w;
+
+	if (s == NULL || cb == NULL) {
+		show_oops(NULL, "walk_js_host_wl invalid parameters");
+		return;
+	}
+
+	TAILQ_FOREACH_REVERSE(w, &js_host_wl, wl_list, entry)
 		cb(s, w->pat, cb_args);
 }
 
