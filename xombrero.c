@@ -24,6 +24,11 @@
 #include <xombrero.h>
 #include "version.h"
 
+#ifndef __MINGW32__
+#include <signal.h>
+#include <glib-unix.h>
+#endif
+
 char		*version = XOMBRERO_VERSION;
 
 #ifdef XT_DEBUG
@@ -1244,6 +1249,67 @@ quit(struct tab *t, struct karg *args)
 
 	return (1);
 }
+
+#ifndef __MINGW32__
+#define XT_QUIT_SIGNAL_DELAY	(2)	/* seconds */
+
+static int		quit_pipe[2];
+
+static void
+quit_signal(int sig)
+{
+	static volatile sig_atomic_t	first;
+	struct timespec			now;
+	int				saved_errno = errno;
+
+	/*
+	 * A shell and the kernel can both send a signal when a terminal closes.
+	 * Only a signal that comes later means that quit() does not work.
+	 */
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	if (first == 0) {
+		first = now.tv_sec;
+		if (write(quit_pipe[1], "", 1) == -1)
+			_exit(1);
+	} else if (now.tv_sec - first > XT_QUIT_SIGNAL_DELAY) {
+		signal(sig, SIG_DFL);
+		raise(sig);
+	}
+	errno = saved_errno;
+}
+
+static gboolean
+quit_pipe_cb(gint fd, GIOCondition cond, gpointer data)
+{
+	quit(NULL, NULL);
+
+	return (FALSE);
+}
+
+static void
+quit_signals_init(void)
+{
+	int			i, sigs[] = { SIGHUP, SIGINT, SIGTERM };
+	struct sigaction	sa, old;
+
+	if (!g_unix_open_pipe(quit_pipe, FD_CLOEXEC, NULL)) {
+		warnx("%s: no pipe", __func__);
+		return;
+	}
+	g_unix_fd_add(quit_pipe[0], G_IO_IN, quit_pipe_cb, NULL);
+
+	bzero(&sa, sizeof sa);
+	sigemptyset(&sa.sa_mask);
+	sa.sa_handler = quit_signal;
+	sa.sa_flags = SA_RESTART;
+
+	/* nohup and the shell can ignore a signal, that must not change */
+	for (i = 0; i < LENGTH(sigs); i++)
+		if (sigaction(sigs[i], NULL, &old) == 0 &&
+		    old.sa_handler != SIG_IGN)
+			sigaction(sigs[i], &sa, NULL);
+}
+#endif
 
 void
 restore_sessions_list(void)
@@ -2999,6 +3065,8 @@ restart(struct tab *t, struct karg *args)
 
 	a.s = XT_RESTART_TABS_FILE;
 	save_tabs(t, &a);
+	if (save_global_history)
+		save_global_history_to_disk(t);
 	execvp(start_argv[0], start_argv);
 	/* NOTREACHED */
 
@@ -7496,8 +7564,8 @@ button_set_icon_name(GtkWidget *button, char *icon_name)
 static gboolean
 main_window_delete_cb(GtkWidget *w, GdkEvent *e, gpointer data)
 {
-	/* cookies_quit() ends the main loop */
-	cookies_quit();
+	/* quit() ends the main loop */
+	quit(NULL, NULL);
 	return (TRUE);
 }
 
@@ -8252,6 +8320,10 @@ main(int argc, char **argv)
 
 #if GTK_CHECK_VERSION(3, 0, 0)
 	setup_css();
+#endif
+
+#ifndef __MINGW32__
+	quit_signals_init();
 #endif
 
 	gtk_main();
