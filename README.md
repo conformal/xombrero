@@ -49,4 +49,6 @@ before the first test. It stops if the browser does not use that folder.
 
 ## License
 
-xombrero is ISC licensed unless otherwise specified in individual files
+xombrero is ISC licensed unless otherwise specified in individual files.
+The file LICENSE contains the license text and the copyright holders.
+The file THIRD-PARTY lists the files with work of other copyright holders.

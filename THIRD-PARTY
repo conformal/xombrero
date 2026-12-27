@@ -1,0 +1,58 @@
+The files below contain work of other copyright holders.  The notice and
+the license conditions are in each file, but the groups at the end have
+an exception.
+
+ISC license:
+
+  linux/linux.c (strlcpy, strlcat)
+    Copyright (c) 1998 Todd C. Miller <Todd.Miller@courtesan.com>
+  linux/linux.c, netbsd/netbsd.c, osx/osx.c (strtonum)
+    Copyright (c) 2004 Ted Unangst and Todd Miller
+  linux/linux.c (getpeereid)
+    Copyright (c) 2002,2004 Damien Miller <djm@mindrot.org>
+
+BSD license, 2 clauses:
+
+  linux/tree.h, osx/tree.h
+    Copyright 2002 Niels Provos <provos@citi.umich.edu>
+
+BSD license, 3 clauses:
+
+  dragonfly/dragonfly.c, freebsd/freebsd.c, linux/linux.c,
+  netbsd/netbsd.c, osx/osx.c (fmt_scaled, scan_scaled)
+    Copyright (c) 2001, 2002, 2003 Ian F. Darwin
+  linux/linux.c (fgetln)
+    Copyright (c) 1998 The NetBSD Foundation, Inc.
+
+BSD license, 4 clauses:
+
+  linux/linux.c (fparseln)
+    Copyright (c) 1997 Christos Zoulas
+    See clause 3 of the notice in the file for the advertising material.
+
+MIT license:
+
+  hinting.js, input-focus.js, js-merge-helper.pl (first five holders,
+  to 2010), and javascript.h, which the build makes (the notice is in
+  xombrero.h)
+    Copyright (c) 2009 Leon Winter
+    Copyright (c) 2009-2011 Hannes Schueller
+    Copyright (c) 2009-2010 Matto Fransen
+    Copyright (c) 2010-2011 Hans-Peter Deifel
+    Copyright (c) 2010-2011 Thomas Adam
+    Copyright (c) 2011 Albert Kim
+    Copyright (c) 2011 Daniel Carl
+  autoscroll.js
+    Copyright (c) 2011-2012 Stefan Bolte <portix@gmx.net>
+
+MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later, at your option:
+
+  tld-rules (the Public Suffix List)
+    Copyright (C) 2007 Jo Hermans <jo.hermans@gmail.com>
+    The file contains the list of the contributors.
+    The file contains only a notice with the address of each license.
+
+No license text in the file:
+
+  hsts-preload
+    "Sites from chromium's preloaded HSTS list"
