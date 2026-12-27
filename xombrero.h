@@ -427,6 +427,7 @@ extern GList	*cookies;	/* SoupCookie, sorted by domain */
 
 /* history */
 int			insert_history_item(const gchar *uri, const gchar *title, time_t time);
+void			history_changed(void);
 void			set_history_title(const gchar *uri, const gchar *title);
 int			save_global_history_to_disk(struct tab *t);
 int			restore_global_history(void);

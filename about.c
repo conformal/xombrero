@@ -615,6 +615,7 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 				g_free((gpointer) h->title);
 				g_free((gpointer) h->uri);
 				g_free(h);
+				history_changed();
 				break;
 			}
 			i++;
@@ -623,6 +624,7 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 	case XT_XTP_HL_REMOVE_ALL:
 		RB_FOREACH_SAFE(h, history_list, &hl, ht)
 			RB_REMOVE(history_list, &hl, h);
+		history_changed();
 		break;
 	case XT_XTP_HL_LIST:
 		/* Nothing - just xtp_page_hl() below */
