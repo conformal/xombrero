@@ -3811,6 +3811,11 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		}
 		t->load_status = XT_LOAD_COMMITTED;
 
+		/* this is not our about page, and none is on its way */
+		if (uri && !g_str_has_prefix(uri, XT_XTP_STR) &&
+		    t->load_next != XT_LO_ABOUT)
+			set_normal_tab_meaning(t);
+
 		uri = get_uri(t);
 		if (uri == NULL)
 			return;
@@ -4075,7 +4080,7 @@ is_page_scheme(const char *uri)
 }
 
 static gboolean
-navigation_policy(struct tab *t, WebKitPolicyDecision *d, int new_window)
+navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 {
 	WebKitNavigationAction		*na;
 	const char			*uri;
@@ -4133,9 +4138,6 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d, int new_window)
 		webkit_policy_decision_ignore(d);
 		return (TRUE); /* we made the decision */
 	}
-
-	if (!new_window)
-		set_normal_tab_meaning(t);
 
 	return (FALSE);
 }
@@ -4200,9 +4202,8 @@ decide_policy_cb(WebKitWebView *wv, WebKitPolicyDecision *d,
 {
 	switch (type) {
 	case WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION:
-		return (navigation_policy(t, d, 0));
 	case WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION:
-		return (navigation_policy(t, d, 1));
+		return (navigation_policy(t, d));
 	case WEBKIT_POLICY_DECISION_TYPE_RESPONSE:
 		return (response_policy(t, d));
 	}
