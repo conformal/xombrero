@@ -209,6 +209,14 @@ def latefocus_page(request):
                     '()=>{x.focus();show("Focused")},150)')
 
 
+@page("/follow")
+def follow_page(request):
+    """The page goes to=ADDRESS at the request /go."""
+    return document(request, "Follow", "<p>follow",
+                    'fetch("/go").then(()=>location='
+                    f'{quote(request.query["to"])})')
+
+
 # Links and windows
 
 @page("/link")

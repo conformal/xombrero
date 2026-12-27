@@ -47,8 +47,10 @@ command_mode(struct tab *t, struct karg *args)
 void
 input_autofocus(struct tab *t)
 {
+	/* not while the user types a command or an address */
 	if (autofocus_onload &&
-	    t->tab_id == gtk_notebook_get_current_page(notebook)) {
+	    t->tab_id == gtk_notebook_get_current_page(notebook) &&
+	    !GTK_IS_ENTRY(gtk_window_get_focus(GTK_WINDOW(main_window)))) {
 		run_script(t, "xt.focusInput();");
 		return;
 	}

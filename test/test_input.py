@@ -13,7 +13,9 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-"""Insert mode, text entries and the external editor."""
+"""Input modes, the focus, text entries and the external editor."""
+
+import re
 
 from timing import wait_for
 
@@ -100,6 +102,106 @@ def test_autofocus_setting(t):
     b.type(f":open {t.url('/single')}")
     b.key("Return")
     b.shows("Single", "the command mode is active on a page without an entry")
+
+
+def follow(t, browser, title, **query):
+    """Let the shown page /follow load its next page."""
+    t.server.go.set()
+    browser.shows(title, f"the next page {title!r} loads", **query)
+    t.server.go.clear()
+
+
+def test_load_while_typing(t):
+    """A load that the page starts does not take the focus from a text."""
+    b = t.browser(f"search_string={t.url('/headers')}?s=%s\n",
+                  t.url("/follow", to="/script"))
+    for keys, name in ((":", "command bar"), ("F6", "address entry")):
+        b.shows("Follow", "a page waits")
+        if keys == ":":
+            b.type(":open ")
+        else:
+            b.key(keys)
+        b.type(t.url("/follow") + "?to=/posi")
+        follow(t, b, "Script")
+        b.type("tion")
+        b.key("Return")
+        b.shows("Follow", f"the text in the {name} is complete")
+        b.type("/line 9")
+        follow(t, b, "Position")
+        b.type("9")
+        b.key("Return")
+        b.shows(re.compile(r"P\d"), "the text of a search is complete")
+        b.command(f"open {t.url('/follow', to='/script')}")
+
+    b.shows("Follow", "a page waits")
+    b.key("F7")
+    b.type("one")
+    follow(t, b, "Script")
+    b.type("two")
+    b.key("Return")
+    t.check(submitted(t, s="onetwo"), "the text in the search entry is "
+            "complete", t.server.log[-1].address)
+
+    b.open("/follow", "Follow", to="/script")
+    b.key("F6")
+    b.type("none")
+    follow(t, b, "Script")
+    count = len(t.server.requests("/script"))
+    b.key("Escape", "F6", "Return")
+    t.check(wait_for(lambda: len(t.server.requests("/script")) > count),
+            "the address entry shows the new page after Escape",
+            t.server.log[-1].address)
+
+
+def test_address_after_load(t):
+    """The address entry does not keep a typed text for a different page."""
+    b = t.browser("enable_socket=1\n", t.url("/follow", to="/script"))
+    b.shows("Follow", "a page waits")
+    b.key("F6")
+    b.type("none.example")
+    b.xdotool("windowfocus", "0")
+    t.check(wait_for(lambda: b.xdotool("getwindowfocus", "-f").strip()
+                     != b.window), "the window loses the focus")
+    follow(t, b, "Script")
+    b.run_again("-e", f"tabnew {t.url('/plain')}")
+    b.shows("Plain", "a new tab opens")
+    b.xdotool("windowfocus", "--sync", b.window)
+    b.key("ctrl+Left")
+    b.shows("Script", "the first tab is back")
+    count = len(t.server.requests("/script"))
+    b.key("F6", "Return")
+    t.check(wait_for(lambda: len(t.server.requests("/script")) > count),
+            "the entry shows the address of the page",
+            t.server.log[-1].address)
+
+
+def test_load_takes_focus(t):
+    """A load that the user starts gives the focus to the page."""
+    b = t.browser("auto_load_images=0\nkeybinding=loadimages,!F8\n",
+                  t.url("/plain"))
+    b.shows("Plain", "a page loads")
+    for number, key in enumerate(("F5", "ctrl+j", "alt+c", "F8", "alt+Left")):
+        b.open("/headers", re.compile("Headers"))
+        count = len(t.server.log)
+        b.key("F6", key)
+        t.check(wait_for(lambda: len(t.server.log) > count),
+                f"{key} in the address entry loads a page")
+        # no Escape here: it gives the focus to the page
+        b.type(f":open {t.url('/plain', id=number)}")
+        b.key("Return")
+        b.shows(re.compile(f"Plain {number}"), "the next key is a command")
+
+
+def test_autofocus_while_typing(t):
+    """autofocus_onload=1 does not close the command bar."""
+    b = t.browser("autofocus_onload=1\n", t.url("/follow", to="/form"))
+    b.shows("Follow", "a page waits")
+    b.type(f":open {t.url('/sin')}")
+    follow(t, b, "Form")
+    b.keeps("Form", "the entry does not get the focus")
+    b.type("gle")
+    b.key("Return")
+    b.shows("Single", "the text in the command bar is complete")
 
 
 def test_editor(t):
