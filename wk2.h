@@ -76,7 +76,7 @@ void		wk2_clear_hsts(void);
 int		wk2_ca_check(GTlsCertificate *, const char *);
 gboolean	wk2_tls_failed_cb(WebKitWebView *, char *, GTlsCertificate *,
 		    GTlsCertificateFlags, struct tab *);
-void		wk2_push_force_https(void);
+void		wk2_push_ext_state(void);
 void		wk2_webview_new(struct tab *, WebKitWebView *);
 void		wk2_update_styles(struct tab *);
 void		wk2_set_canvas(struct tab *, int);

@@ -1223,6 +1223,7 @@ Not all sites currently support this header, and this is only a
 suggestion of a user preference.
 Sites may still perform 3rd-party tracking even when this feature is
 enabled.
+A change at runtime applies to the next request of each tab.
 .It Cm download_dir
 Locations where files are downloaded to.
 This directory must exist and
@@ -1576,6 +1577,7 @@ Any other value that is also a valid URL will use this
 custom value as referer. (E.g. you could set it to http://no-referer.com)
 The default value is
 .Dq always .
+A change at runtime applies to the next request of each tab.
 .It Cm resource_dir
 Directory that contains various
 .Nm

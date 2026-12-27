@@ -1255,6 +1255,7 @@ set_do_not_track(char *value)
 			return (-1);
 		do_not_track = tmp;
 	}
+	wk2_push_ext_state();
 	return (0);
 }
 
@@ -2633,14 +2634,17 @@ set_referer(struct settings *s, char *value)
 int
 set_referer_rt(char *value)
 {
+	int			rv = 0;
+
 	if (value == NULL || strlen(value) == 0) {
 		if (referer_custom)
 			g_free(referer_custom);
 		referer_custom = g_strdup(XT_DS_REFERER_CUSTOM);
 		referer_mode = XT_DS_REFERER_MODE;
-		return (0);
-	}
-	return (set_referer(NULL, value));
+	} else
+		rv = set_referer(NULL, value);
+	wk2_push_ext_state();
+	return (rv);
 }
 
 int

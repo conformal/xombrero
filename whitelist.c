@@ -577,7 +577,7 @@ toggle_force_https(struct tab *t, struct karg *args)
 		g_free(w);
 	}
 
-	wk2_push_force_https();
+	wk2_push_ext_state();
 
 	if (args->i & XT_WL_RELOAD)
 		webkit_web_view_reload(t->wv);
