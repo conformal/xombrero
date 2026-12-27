@@ -100,9 +100,7 @@ uint32_t	arc4random_uniform(uint32_t);
 #include <gdk/gdkkeysyms-compat.h>
 #endif
 
-#include <webkit/webkit.h>
-#include <libsoup/soup.h>
-#include <JavaScriptCore/JavaScript.h>
+#include "wk2.h"
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
 
@@ -235,17 +233,17 @@ struct tab {
 	guint			tab_id;
 	WebKitWebView		*wv;
 
-	WebKitWebBackForwardList *bfl;
-	WebKitWebHistoryItem	*item;
+	WebKitUserContentManager *ucm;
 
-	/* favicon */
-	WebKitNetworkRequest	*icon_request;
-	WebKitDownload		*icon_download;
-	gchar			*icon_dest_uri;
+	WebKitBackForwardList	*bfl;
+	WebKitBackForwardListItem *item;
 
-	/* adjustments for browser */
+	/* mirrors of the scroll position in the page */
 	GtkAdjustment		*adjust_h;
 	GtkAdjustment		*adjust_v;
+	int			adjust_sync;
+	gint64			scroll_time;
+	int			hide_scrollbars;
 
 	/* flags */
 	int			mode;
@@ -256,7 +254,10 @@ struct tab {
 	int			(*mode_cb)(struct tab *, GdkEventKey *, gpointer);
 	gpointer		mode_cb_data;
 	int			focus_wv;
-	int			ctrl_click;
+	guint			hit_context; /* under the pointer */
+	enum xt_load_status	load_status;
+	int			load_skip; /* next finish is not real */
+	int			src_mode;
 	gchar			*status;
 	int			xtp_meaning; /* identifies dls/favorites */
 	int			xtp_arg;
@@ -279,9 +280,7 @@ struct tab {
 	guint			search_id;
 
 	/* settings */
-	WebKitWebSettings	*settings;
-	int			user_agent_id;
-	int			http_accept_id;
+	WebKitSettings		*settings;
 	gboolean		load_images;
 
 	/* marks */
@@ -289,14 +288,10 @@ struct tab {
 
 	/* inspector */
 	WebKitWebInspector	*inspector;
-	GtkWidget		*inspector_window;
-	GtkWidget		*inspector_view;
 
 	/* focused text entry */
-#if WEBKIT_CHECK_VERSION(1, 5, 0)
-	WebKitDOMElement	*active;
-	char			*active_text;
-#endif
+	int			dom_input;
+	char			focus_frame[32];
 
 	/* signal handles */
 	gulong			progress_handle;
@@ -320,7 +315,9 @@ struct download {
 	RB_ENTRY(download)	entry;
 	int			id;
 	WebKitDownload		*download;
-	struct tab		*tab;
+	enum xt_dl_status	status;
+	char			*name;	/* suggested by the server */
+	char			*path;
 };
 RB_HEAD(download_list, download);
 RB_PROTOTYPE(download_list, download, entry, download_rb_cmp);
@@ -333,19 +330,6 @@ struct history {
 };
 RB_HEAD(history_list, history);
 RB_PROTOTYPE(history_list, history, entry, history_rb_cmp);
-
-#define XT_STS_FLAGS_INCLUDE_SUBDOMAINS		(1)
-#define XT_STS_FLAGS_EXPAND			(2)
-#define XT_STS_FILE				("strict-transport")
-
-struct strict_transport {
-	RB_ENTRY(strict_transport)	entry;
-	gchar				*host;
-	time_t				timeout;
-	int				flags;
-};
-RB_HEAD(strict_transport_tree, strict_transport);
-RB_PROTOTYPE(strict_transport_tree, strict_transport, entry, strict_transport_rb_cmp);
 
 struct secviolation {
 	RB_ENTRY(secviolation)	entry;
@@ -372,15 +356,6 @@ struct http_accept {
 RB_HEAD(http_accept_list, http_accept);
 RB_PROTOTYPE(http_accept_list, http_accept, entry, http_accept_rb_cmp);
 
-struct domain_id {
-	RB_ENTRY(domain_id)	entry;
-	int			ua_id;	/* user agent id key */
-	int			ha_id;	/* http accept header id key */
-	char			*domain;
-};
-RB_HEAD(domain_id_list, domain_id);
-RB_PROTOTYPE(domain_id_list, domain_id, entry, domain_id_rb_cmp);
-
 /* utility */
 #define XT_NAME			("xombrero")
 #define XT_DIR			(".xombrero")
@@ -396,6 +371,10 @@ RB_PROTOTYPE(domain_id_list, domain_id, entry, domain_id_rb_cmp);
 #define XT_RESERVED_CHARS	"$&+,/:;=?@ \"<>#%%{}|^~[]`"
 
 int			run_script(struct tab *, char *);
+void			script_result(struct tab *, const char *);
+gboolean		update_statusbar_position(GtkAdjustment *, gpointer);
+void			webview_download_cb(WebKitWebContext *,
+			    WebKitDownload *, gpointer);
 void			js_autorun(struct tab *);
 void			xt_icon_from_file(struct tab *, char *);
 GtkWidget		*create_window(const gchar *);
@@ -420,16 +399,21 @@ void			webview_progress_changed_cb(WebKitWebView *, GParamSpec *, struct tab *);
 int	remove_cookie(int);
 int	remove_cookie_domain(int);
 int	remove_cookie_all(void);
-void	print_cookie(char *msg, SoupCookie *);
 void	setup_cookies(void);
-void	soup_cookie_jar_add_cookie(SoupCookieJar *, SoupCookie *);
-void	soup_cookie_jar_delete_cookie(SoupCookieJar *, SoupCookie *);
+void	cookies_refresh(void);
+void	cookies_set_policy(void);
+extern GList	*cookies;	/* SoupCookie, sorted by domain */
+
+#define XT_COOKIE_ALWAYS		(0)
+#define XT_COOKIE_NEVER			(1)
+#define XT_COOKIE_NO_THIRD_PARTY	(2)
 
 /* history */
 int			insert_history_item(const gchar *uri, const gchar *title, time_t time);
 int			save_global_history_to_disk(struct tab *t);
 int			restore_global_history(void);
 char			*color_visited_helper(void);
+char			*color_visited_one(const char *);
 int			color_visited(struct tab *t, char *visited);
 
 /* completion */
@@ -440,6 +424,7 @@ void			completion_add_uri(const gchar *uri);
 #define XT_EE_BUFSZ	(64 * 1024)
 int			edit_src(struct tab *t, struct karg *args);
 int			edit_element(struct tab *t, struct karg *a);
+void			edit_element_start(struct tab *, const char *);
 
 /* proxy */
 #define XT_PRXY_SHOW		(1<<0)
@@ -455,8 +440,6 @@ int			edit_element(struct tab *t, struct karg *a);
 #define XT_INS_HIDE		(1<<1)
 #define XT_INS_CLOSE		(1<<2)
 
-WebKitWebView*		inspector_inspect_web_view_cb(WebKitWebInspector *,
-			    WebKitWebView*, struct tab *);
 void			setup_inspector(struct tab *);
 int			inspector_cmd(struct tab *, struct karg *);
 
@@ -569,6 +552,7 @@ void			startpage_add(const char *, ...);
 struct wl_entry {
 	regex_t			*re;
 	char			*pat;
+	char			*rx;	/* source of re */
 	int			handy; /* app use */
 	TAILQ_ENTRY(wl_entry)	entry;
 };
@@ -596,6 +580,7 @@ struct mime_type {
 TAILQ_HEAD(mime_type_list, mime_type);
 
 struct wl_entry * wl_find(const gchar *, struct wl_list *);
+struct wl_entry * wl_find_uri(const gchar *, struct wl_list *);
 int		wl_save(struct tab *, struct karg *, int);
 int		toggle_cwl(struct tab *, struct karg *);
 int		toggle_js(struct tab *, struct karg *);
@@ -604,7 +589,7 @@ int		toggle_force_https(struct tab *, struct karg *);
 
 /* input autofocus */
 void		input_autofocus(struct tab *);
-void		*input_check_mode(struct tab *);
+void		input_check_mode(struct tab *);
 int		command_mode(struct tab *, struct karg *);
 
 /* settings */
@@ -658,8 +643,8 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_ENABLE_JS_WHITELIST	(0)
 #define XT_DS_ENABLE_LOCALSTORAGE	(1)
 #define XT_DS_SESSION_TIMEOUT	(3600)
-#define XT_DS_COOKIE_POLICY	SOUP_COOKIE_JAR_ACCEPT_ALWAYS
-#define XT_DS_SSL_STRICT_CERTS	FALSE
+#define XT_DS_COOKIE_POLICY	XT_COOKIE_ALWAYS
+#define XT_DS_SSL_STRICT_CERTS	TRUE
 #define XT_DS_SSL_CA_FILE	("")
 #define XT_DS_ENABLE_STRICT_TRANSPORT	TRUE
 #define XT_DS_APPEND_NEXT	(1)
@@ -860,10 +845,6 @@ int		set_scrollbar_visibility(struct tab *, int);
 int		save_runtime_setting(const char *, const char *);
 void		wl_add(const char *, struct wl_list *, int);
 
-#ifndef SOUP_CHECK_VERSION
-#define SOUP_CHECK_VERSION(major, minor, micro) (0)
-#endif
-
 #if GTK_CHECK_VERSION(3,0,0)
 #define modify_font gtk_widget_override_font
 #else
@@ -873,6 +854,7 @@ void		wl_add(const char *, struct wl_list *, int);
 #define		XT_DL_START	(0)
 #define		XT_DL_RESTART	(1)
 int		download_start(struct tab *, struct download *, int flag);
+void		download_free(struct download *);
 
 extern int	tabless;
 extern int	enable_socket;
@@ -882,12 +864,7 @@ extern int	browser_mode;
 extern int	enable_localstorage;
 extern char	*statusbar_elems;
 
-#if SOUP_CHECK_VERSION(2, 42, 2)
-extern GProxyResolver	*proxy_uri;
 extern gchar		*proxy_exclude[];
-#else
-extern SoupURI		*proxy_uri;
-#endif
 
 extern int	show_tabs;
 extern int	tab_style;
@@ -976,17 +953,10 @@ extern char		rc_fname[PATH_MAX];
 extern char		work_dir[PATH_MAX];
 extern char		temp_dir[PATH_MAX];
 extern struct passwd	*pwd;
-extern SoupCookieJar	*s_cookiejar;
-extern SoupCookieJar	*p_cookiejar;
-extern SoupSession	*session;
 extern GtkNotebook	*notebook;
 extern GtkListStore	*completion_model;
 extern uint64_t		blocked_cookies;
-extern SoupSession	*session;
 
-extern void	(*_soup_cookie_jar_add_cookie)(SoupCookieJar *, SoupCookie *);
-extern void	(*_soup_cookie_jar_delete_cookie)(SoupCookieJar *,
-		    SoupCookie *);
 
 extern struct history_list	hl;
 extern int			hl_purge_count;
@@ -998,7 +968,6 @@ extern struct wl_list		js_wl;
 extern struct wl_list		pl_wl;
 extern struct wl_list		force_https;
 extern struct wl_list		svil;
-extern struct strict_transport_tree	st_tree;
 extern struct alias_list	aliases;
 extern struct mime_type_list	mtl;
 extern struct keybinding_list	kbl;

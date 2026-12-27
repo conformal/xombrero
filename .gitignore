@@ -12,3 +12,6 @@ tags
 tooltip.h
 osx/tooltip.h
 linux/tooltip.h
+linux/ext/
+obj/
+*.so

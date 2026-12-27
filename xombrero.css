@@ -27,71 +27,66 @@
 	border-width: 1px;
 	padding: 1px;
 	margin: 1px;
-	-GtkScrolledWindow-scrollbar-spacing: 1;
-	-GtkWidget-line-width: 1;
 }
 
-.button,
-GtkSpinner {
-	-GtkWidget-focus-padding: 0;
-	-GtkWidget-line-width: 0;
-}
-
-#statusbar > GtkEventBox {
+#statusbar > * {
 	background-image: none;
-	background-color: white;
+	background-color: @theme_base_color;
 }
 
-#statusbar > GtkEventBox .entry {
+#statusbar entry {
 	background-image: none;
-	background-color: rgba(0, 0, 0, 0);
+	background-color: transparent;
 }
 
-GtkEventBox#red,
-.entry#red {
+#red,
+#statusbar > #red {
 	background-image: none;
 	background-color: @red;
 }
 
-GtkEventBox#yellow,
-.entry#yellow {
+#yellow,
+#statusbar > #yellow {
 	background-image: none;
 	background-color: @yellow;
 }
 
-GtkEventBox#green,
-.entry#green {
+#green,
+#statusbar > #green {
 	background-image: none;
 	background-color: @green;
 }
 
-GtkEventBox#blue,
-.entry#blue {
+#blue,
+#statusbar > #blue {
 	background-image: none;
 	background-color: @blue;
 }
 
-.entry:selected,
-.entry:selected#red,
-.entry:selected#yellow,
-.entry:selected#green,
-.entry:selected#blue,
-.entry.progressbar,
-.entry.progressbar#red,
-.entry.progressbar#yellow,
-.entry.progressbar#green,
-.entry.progressbar#blue,
-#statusbar .entry:selected,
-#statusbar .entry:selected#red,
-#statusbar .entry:selected#yellow,
-#statusbar .entry:selected#green,
-#statusbar .entry:selected#blue,
-#statusbar .entry.progressbar,
-#statusbar .entry.progressbar#red,
-#statusbar .entry.progressbar#yellow,
-#statusbar .entry.progressbar#green,
-#statusbar .entry.progressbar#blue {
-	background-color: shade (@blue, 0.70);
+/* the text must stay readable with a light and with a dark theme */
+#statusbar label,
+#statusbar entry {
+	color: @theme_text_color;
+}
+
+#yellow,
+#green,
+#blue,
+#statusbar > #yellow *,
+#statusbar > #green *,
+#statusbar > #blue * {
+	color: black;
+}
+
+#red,
+#statusbar > #red * {
+	color: white;
+}
+
+entry selection,
+entry progress {
+	background-image: none;
+	background-color: shade(@blue, 0.70);
 }
 
 /* compact tabs */
@@ -104,12 +99,11 @@ GtkEventBox#blue,
 	background-color: @ct_bg;
 }
 
-#compact_tab GtkLabel {
-	-GtkLabel-width-chars: 1;
+#compact_tab label {
 	color: @ct_inactive;
 	padding: 4px;
 }
 
-#compact_tab GtkLabel#active {
+#compact_tab label#active {
 	color: @ct_active;
 }

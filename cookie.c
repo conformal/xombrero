@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2011 Marco Peereboom <marco@peereboom.us>
+ * Copyright (c) 2010, 2011, 2026 Marco Peereboom <marco@peereboom.us>
  *
  * Permission to use, copy, modify, and distribute this software for any
  * purpose with or without fee is hereby granted, provided that the above
@@ -19,226 +19,220 @@
 #define XT_REJECT_FILE		("rejected.txt")
 #define XT_COOKIE_FILE		("cookies.txt")
 
-/* hooked functions */
-void		(*_soup_cookie_jar_add_cookie)(SoupCookieJar *, SoupCookie *);
-void		(*_soup_cookie_jar_delete_cookie)(SoupCookieJar *,
-		    SoupCookie *);
+/*
+ * The network process owns the cookies.  We keep a copy for the about pages
+ * and remove the cookies that are not white listed when the jar changes.
+ */
+GList			*cookies;
+static int		refreshing, refresh_again;
 
-void
-print_cookie(char *msg, SoupCookie *c)
+static WebKitCookieManager *
+cookie_manager(void)
 {
-	if (c == NULL)
+	return (webkit_website_data_manager_get_cookie_manager(wdm));
+}
+
+static int
+cookie_cmp(gconstpointer a, gconstpointer b)
+{
+	int			rv;
+
+	rv = strcmp(soup_cookie_get_domain((SoupCookie *)a),
+	    soup_cookie_get_domain((SoupCookie *)b));
+	if (rv == 0)
+		rv = strcmp(soup_cookie_get_name((SoupCookie *)a),
+		    soup_cookie_get_name((SoupCookie *)b));
+	return (rv);
+}
+
+static void
+log_rejected_cookie(SoupCookie *c)
+{
+	FILE			*f;
+	const char		*domain = soup_cookie_get_domain(c);
+	GDateTime		*exp = soup_cookie_get_expires(c);
+
+	blocked_cookies++;
+	if (!save_rejected_cookies)
 		return;
-
-	if (msg) {
-		DNPRINTF(XT_D_COOKIE, "%s\n", msg);
-	}
-
-	DNPRINTF(XT_D_COOKIE, "name     : %s\n", c->name);
-	DNPRINTF(XT_D_COOKIE, "value    : %s\n", c->value);
-	DNPRINTF(XT_D_COOKIE, "domain   : %s\n", c->domain);
-	DNPRINTF(XT_D_COOKIE, "path     : %s\n", c->path);
-	DNPRINTF(XT_D_COOKIE, "expires  : %s\n",
-	    c->expires ? soup_date_to_string(c->expires, SOUP_DATE_HTTP) : "");
-	DNPRINTF(XT_D_COOKIE, "secure   : %d\n", c->secure);
-	DNPRINTF(XT_D_COOKIE, "http_only: %d\n", c->http_only);
-	DNPRINTF(XT_D_COOKIE, "====================================\n");
-}
-
-void
-set_hook(void **hook, char *name)
-{
-	if (hook == NULL)
-		errx(1, "set_hook");
-
-	if (*hook == NULL) {
-		*hook = dlsym(RTLD_NEXT, name);
-		if (*hook == NULL)
-			errx(1, "can't hook %s", name);
-	}
-}
-
-/* override libsoup soup_cookie_equal because it doesn't look at domain */
-gboolean
-soup_cookie_equal(SoupCookie *cookie1, SoupCookie *cookie2)
-{
-	g_return_val_if_fail(cookie1, FALSE);
-	g_return_val_if_fail(cookie2, FALSE);
-
-	return (!strcmp (cookie1->name, cookie2->name) &&
-	    !strcmp (cookie1->value, cookie2->value) &&
-	    !strcmp (cookie1->path, cookie2->path) &&
-	    !strcmp (cookie1->domain, cookie2->domain));
-}
-
-void
-transfer_cookies(void)
-{
-	GSList			*cf;
-	SoupCookie		*sc, *pc;
-
-	cf = soup_cookie_jar_all_cookies(p_cookiejar);
-
-	for (;cf; cf = cf->next) {
-		pc = cf->data;
-		sc = soup_cookie_copy(pc);
-		_soup_cookie_jar_add_cookie(s_cookiejar, sc);
-	}
-
-	soup_cookies_free(cf);
-}
-
-void
-soup_cookie_jar_delete_cookie(SoupCookieJar *jar, SoupCookie *c)
-{
-	GSList			*cf;
-	SoupCookie		*ci;
-
-	print_cookie("soup_cookie_jar_delete_cookie", c);
-
-	if (cookies_enabled == 0)
+	if ((f = fopen(rc_fname, "a+")) == NULL) {
+		show_oops(NULL, "can't open reject cookie file");
 		return;
-
-	if (jar == NULL || c == NULL)
-		return;
-
-	/* find and remove from persistent jar */
-	cf = soup_cookie_jar_all_cookies(p_cookiejar);
-
-	for (;cf; cf = cf->next) {
-		ci = cf->data;
-		if (soup_cookie_equal(ci, c)) {
-			_soup_cookie_jar_delete_cookie(p_cookiejar, ci);
-			break;
-		}
 	}
-
-	soup_cookies_free(cf);
-
-	/* delete from session jar */
-	_soup_cookie_jar_delete_cookie(s_cookiejar, c);
+	fprintf(f, "%s%s\t%s\t%s\t%s\t%lld\t%s\t%s\n",
+	    soup_cookie_get_http_only(c) ? "#HttpOnly_" : "", domain,
+	    *domain == '.' ? "TRUE" : "FALSE", soup_cookie_get_path(c),
+	    soup_cookie_get_secure(c) ? "TRUE" : "FALSE",
+	    exp ? (long long)g_date_time_to_unix(exp) : 0,
+	    soup_cookie_get_name(c), soup_cookie_get_value(c));
+	fclose(f);
 }
 
-void
-soup_cookie_jar_add_cookie(SoupCookieJar *jar, SoupCookie *cookie)
+static void
+cookies_cb(GObject *o, GAsyncResult *res, gpointer data)
 {
-	struct wl_entry		*w = NULL;
+	static int		first = 1;
+	WebKitCookieManager	*cm = WEBKIT_COOKIE_MANAGER(o);
+	GList			*l, *all, *keep = NULL;
+	GError			*gerr = NULL;
 	SoupCookie		*c;
-	FILE			*r_cookie_f;
-	char			*public_suffix;
 
-	DNPRINTF(XT_D_COOKIE, "soup_cookie_jar_add_cookie: %p %p %p\n",
-	    jar, p_cookiejar, s_cookiejar);
-
-	if (cookies_enabled == 0)
-		return;
-
-	/* see if we are up and running */
-	if (p_cookiejar == NULL) {
-		_soup_cookie_jar_add_cookie(jar, cookie);
+	refreshing = 0;
+	all = webkit_cookie_manager_get_all_cookies_finish(cm, res, &gerr);
+	if (gerr) {
+		DNPRINTF(XT_D_COOKIE, "%s: %s\n", __func__, gerr->message);
+		g_error_free(gerr);
 		return;
 	}
-	/* disallow p_cookiejar adds, shouldn't happen */
-	if (jar == p_cookiejar)
+
+	for (l = all; l; l = l->next) {
+		c = l->data;
+		/*
+		 * The first run also removes what the previous session left
+		 * behind: volatile cookies and session white list cookies.
+		 */
+		if (enable_cookie_whitelist &&
+		    wl_find(soup_cookie_get_domain(c), &c_wl) == NULL &&
+		    (first || !allow_volatile_cookies)) {
+			if (!first)
+				log_rejected_cookie(c);
+			webkit_cookie_manager_delete_cookie(cm, c, NULL, NULL,
+			    NULL);
+			soup_cookie_free(c);
+		} else
+			keep = g_list_prepend(keep, c);
+	}
+	g_list_free(all);
+	first = 0;
+
+	g_list_free_full(cookies, (GDestroyNotify)soup_cookie_free);
+	cookies = g_list_sort(keep, cookie_cmp);
+
+	if (refresh_again) {
+		refresh_again = 0;
+		cookies_refresh();
+	}
+}
+
+void
+cookies_refresh(void)
+{
+	if (refreshing) {
+		refresh_again = 1;
 		return;
+	}
+	refreshing = 1;
+	webkit_cookie_manager_get_all_cookies(cookie_manager(), NULL,
+	    cookies_cb, NULL);
+}
 
-	/* sanity */
-	if (jar == NULL || cookie == NULL)
-		return;
+static void
+cookie_delete(GList *l)
+{
+	webkit_cookie_manager_delete_cookie(cookie_manager(), l->data, NULL,
+	    NULL, NULL);
+	soup_cookie_free(l->data);
+	cookies = g_list_delete_link(cookies, l);
+}
 
-	/* check if domain is valid */
-	public_suffix = tld_get_suffix(cookie->domain[0] == '.' ?
-			cookie->domain + 1 : cookie->domain);
+int
+remove_cookie(int index)
+{
+	GList			*l;
 
-	if (public_suffix == NULL ||
-	    (enable_cookie_whitelist &&
-	    (w = wl_find(cookie->domain, &c_wl)) == NULL)) {
-		blocked_cookies++;
-		DNPRINTF(XT_D_COOKIE,
-		    "soup_cookie_jar_add_cookie: reject %s\n",
-		    cookie->domain);
-		if (save_rejected_cookies) {
-			if ((r_cookie_f = fopen(rc_fname, "a+")) == NULL) {
-				show_oops(NULL, "can't open reject cookie file");
-				return;
-			}
-			fseek(r_cookie_f, 0, SEEK_END);
-			fprintf(r_cookie_f, "%s%s\t%s\t%s\t%s\t%lu\t%s\t%s\n",
-			    cookie->http_only ? "#HttpOnly_" : "",
-			    cookie->domain,
-			    *cookie->domain == '.' ? "TRUE" : "FALSE",
-			    cookie->path,
-			    cookie->secure ? "TRUE" : "FALSE",
-			    cookie->expires ?
-			        (gulong)soup_date_to_time_t(cookie->expires) :
-			        0,
-			    cookie->name,
-			    cookie->value);
-			fflush(r_cookie_f);
-			fclose(r_cookie_f);
+	/* ids start at 1 */
+	if (index < 1 || (l = g_list_nth(cookies, index - 1)) == NULL)
+		return (1);
+	cookie_delete(l);
+
+	return (0);
+}
+
+int
+remove_cookie_domain(int domain_id)
+{
+	GList			*l, *next;
+	char			*last = g_strdup("");
+	const char		*domain;
+	int			count = 0, rv = 1;
+
+	for (l = cookies; l; l = next) {
+		next = l->next;
+		domain = soup_cookie_get_domain(l->data);
+		if (strcmp(last, domain)) {
+			count++;
+			g_free(last);
+			last = g_strdup(domain);
 		}
-		if (!allow_volatile_cookies)
-			return;
+		if (count > domain_id)
+			break;
+		if (count == domain_id) {
+			cookie_delete(l);
+			rv = 0;
+		}
 	}
+	g_free(last);
 
-	if (cookie->expires == NULL && session_timeout) {
-		soup_cookie_set_expires(cookie,
-		    soup_date_new_from_now(session_timeout));
-		print_cookie("modified add cookie", cookie);
-	}
+	return (rv);
+}
 
-	/* see if we are white listed for persistence */
-	if ((w && w->handy) || (enable_cookie_whitelist == 0)) {
-		/* add to persistent jar */
-		c = soup_cookie_copy(cookie);
-		print_cookie("soup_cookie_jar_add_cookie p_cookiejar", c);
-		_soup_cookie_jar_add_cookie(p_cookiejar, c);
-	}
+int
+remove_cookie_all(void)
+{
+	if (cookies == NULL)
+		return (1);
+	while (cookies)
+		cookie_delete(cookies);
 
-	/* add to session jar */
-	print_cookie("soup_cookie_jar_add_cookie s_cookiejar", cookie);
-	_soup_cookie_jar_add_cookie(s_cookiejar, cookie);
+	return (0);
+}
+
+void
+cookies_set_policy(void)
+{
+	WebKitCookieAcceptPolicy	p;
+
+	if (wdm == NULL)
+		return;
+	if (cookies_enabled == 0 || cookie_policy == XT_COOKIE_NEVER)
+		p = WEBKIT_COOKIE_POLICY_ACCEPT_NEVER;
+	else if (cookie_policy == XT_COOKIE_NO_THIRD_PARTY)
+		p = WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY;
+	else
+		p = WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS;
+	webkit_cookie_manager_set_accept_policy(cookie_manager(), p);
 }
 
 void
 setup_cookies(void)
 {
 	char			file[PATH_MAX];
+	SoupCookieJar		*jar;
+	GSList			*l, *all;
 
-	set_hook((void *)&_soup_cookie_jar_add_cookie,
-	    "soup_cookie_jar_add_cookie");
-	set_hook((void *)&_soup_cookie_jar_delete_cookie,
-	    "soup_cookie_jar_delete_cookie");
-
-#if defined __MINGW32__
-	/* windows hooking is a horror show, nothing to see here move along */
-	fixup_windows_hooks();
-#endif
-
+	cookies_set_policy();
 	if (cookies_enabled == 0)
 		return;
 
-	/*
-	 * the following code is intricate due to overriding several libsoup
-	 * functions.
-	 * do not alter order of these operations.
-	 */
-
-	/* rejected cookies */
 	if (save_rejected_cookies)
-		snprintf(rc_fname, sizeof file, "%s" PS "%s", work_dir,
+		snprintf(rc_fname, sizeof rc_fname, "%s" PS "%s", work_dir,
 		    XT_REJECT_FILE);
 
-	/* persistent cookies */
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_COOKIE_FILE);
-	p_cookiejar = soup_cookie_jar_text_new(file, read_only_cookies);
+	if (read_only_cookies) {
+		/* use the saved cookies but never write the file */
+		jar = soup_cookie_jar_text_new(file, TRUE);
+		all = soup_cookie_jar_all_cookies(jar);
+		for (l = all; l; l = l->next)
+			webkit_cookie_manager_add_cookie(cookie_manager(),
+			    l->data, NULL, NULL, NULL);
+		g_slist_free_full(all, (GDestroyNotify)soup_cookie_free);
+		g_object_unref(jar);
+	} else
+		webkit_cookie_manager_set_persistent_storage(cookie_manager(),
+		    file, WEBKIT_COOKIE_PERSISTENT_STORAGE_TEXT);
 
-	/* session cookies */
-	s_cookiejar = soup_cookie_jar_new();
-	g_object_set(G_OBJECT(s_cookiejar), SOUP_COOKIE_JAR_ACCEPT_POLICY,
-	    cookie_policy, (void *)NULL);
-	transfer_cookies();
-
-	soup_session_add_feature(session, (SoupSessionFeature*)s_cookiejar);
+	g_signal_connect(cookie_manager(), "changed",
+	    G_CALLBACK(cookies_refresh), NULL);
+	cookies_refresh();
 }
-

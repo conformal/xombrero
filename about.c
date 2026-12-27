@@ -37,20 +37,39 @@
 
 #define XT_HTML_TAG		"<html xmlns='http://www.w3.org/1999/xhtml'>\n"
 #define XT_DOCTYPE		"<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Transitional//EN' 'http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd'>\n"
+/* all internal pages follow the light or dark theme of GTK */
+#define XT_BASE_STYLE		XT_SCHEME_STYLE				\
+				"<style type='text/css'>\n"		\
+				":root{--xt-line: #000;"		\
+				" --xt-hover: #ffff99;"			\
+				" --xt-head: #cccccc;"			\
+				" --xt-odd: #f6f6f6;"			\
+				" --xt-even: #eeeeee;"			\
+				" --xt-mod: #ffffba;"			\
+				" --xt-rt: #22cc22}\n"			\
+				"@media (prefers-color-scheme: dark){"	\
+				":root{--xt-line: #777;"		\
+				" --xt-hover: #4a4a1c;"			\
+				" --xt-head: #3a3a3a;"			\
+				" --xt-odd: #262626;"			\
+				" --xt-even: #2e2e2e;"			\
+				" --xt-mod: #4a4a1c;"			\
+				" --xt-rt: #1c5c1c}}\n"			\
+				"</style>\n"
 #define XT_PAGE_STYLE		"<style type='text/css'>\n"		\
 				"td{overflow: hidden;"			\
 				" padding: 2px 2px 2px 2px;"		\
-				" border: 1px solid black;"		\
+				" border: 1px solid var(--xt-line);"		\
 				" vertical-align:top;"			\
 				" word-wrap: break-word}\n"		\
-				"tr:hover{background: #ffff99}\n"	\
-				"th{background-color: #cccccc;"		\
-				" border: 1px solid black}\n"		\
+				"tr:hover{background: var(--xt-hover)}\n"	\
+				"th{background-color: var(--xt-head);"		\
+				" border: 1px solid var(--xt-line)}\n"		\
 				"table{width: 100%%;"			\
-				" border: 1px black solid;"		\
+				" border: 1px solid var(--xt-line);"		\
 				" border-collapse:collapse}\n"		\
 				".progress-outer{"			\
-				"border: 1px solid black;"		\
+				"border: 1px solid var(--xt-line);"		\
 				" height: 8px;"				\
 				" width: 90%%}\n"			\
 				".progress-inner{float: left;"		\
@@ -58,19 +77,19 @@
 				" background: green}\n"			\
 				".dlstatus{font-size: small;"		\
 				" text-align: center}\n"		\
-				"table#settings{background-color: #eee;"\
+				"table#settings{background-color: var(--xt-even);"\
 				" border: 0px;"				\
 				" margin: 15px;}\n"			\
 				"table#settings td{border: 0px;}\n"	\
 				"table#settings th{border: 0px;}\n"	\
 				"table#settings tr{"			\
-				" background: #f6f6f6;}\n"		\
+				" background: var(--xt-odd);}\n"		\
 				"table#settings tr:nth-child(even){"	\
-				" background: #eeeeee;}\n"		\
+				" background: var(--xt-even);}\n"		\
 				"table#settings tr#modified{"		\
-				" background: #FFFFBA;}\n"		\
+				" background: var(--xt-mod);}\n"		\
 				"table#settings tr#modified:nth-child(even){"	\
-				" background: #ffffA0;}\n"		\
+				" background: var(--xt-mod);}\n"		\
 				"</style>\n"
 
 int			js_show_wl(struct tab *, struct karg *);
@@ -159,6 +178,7 @@ get_html_page(gchar *title, gchar *body, gchar *head, bool addstyles)
 	r = g_strdup_printf(XT_DOCTYPE XT_HTML_TAG
 	    "<head>\n"
 	    "<title>%s</title>\n"
+	    XT_BASE_STYLE
 	    "%s"
 	    "%s"
 	    "</head>\n"
@@ -189,7 +209,9 @@ load_webkit_string(struct tab *t, const char *str, gchar *title, int nohist)
 
 	/* we set this to indicate we want to manually do navaction */
 	if (t->bfl && !nohist) {
-		t->item = webkit_web_back_forward_list_get_current_item(t->bfl);
+		if (t->item)
+			g_object_unref(t->item);
+		t->item = webkit_back_forward_list_get_current_item(t->bfl);
 		if (t->item)
 			g_object_ref(t->item);
 	}
@@ -203,8 +225,8 @@ load_webkit_string(struct tab *t, const char *str, gchar *title, int nohist)
 				break;
 			}
 
-		webkit_web_view_load_string(t->wv, str, NULL, encoding,
-		    XT_XTP_STR);
+		set_xtp_meaning(t, xtp_meaning);
+		webkit_web_view_load_html(t->wv, str, XT_XTP_STR);
 #if GTK_CHECK_VERSION(2, 20, 0)
 		gtk_spinner_stop(GTK_SPINNER(t->spinner));
 		gtk_widget_hide(t->spinner);
@@ -216,7 +238,7 @@ load_webkit_string(struct tab *t, const char *str, gchar *title, int nohist)
 	set_xtp_meaning(t, xtp_meaning);
 
 	t->progress_handle = g_signal_connect(t->wv,
-	    "notify::progress", G_CALLBACK(webview_progress_changed_cb), t);
+	    "notify::estimated-load-progress", G_CALLBACK(webview_progress_changed_cb), t);
 }
 
 int
@@ -225,7 +247,7 @@ blank(struct tab *t, struct karg *args)
 	if (t == NULL)
 		show_oops(NULL, "blank invalid parameters");
 
-	load_webkit_string(t, "", XT_URI_ABOUT_BLANK, 0);
+	load_webkit_string(t, XT_SCHEME_STYLE, XT_URI_ABOUT_BLANK, 0);
 
 	return (0);
 }
@@ -500,10 +522,6 @@ void
 xtp_handle_dl(struct tab *t, uint8_t cmd, int id, const char *query)
 {
 	struct download		find, *d = NULL;
-#ifndef	__MINGW32__
-	char			*file = NULL;
-	const char		*uri = NULL;
-#endif
 
 	DNPRINTF(XT_D_DOWNLOAD, "download control: cmd %d, id %d\n", cmd, id);
 
@@ -528,26 +546,19 @@ xtp_handle_dl(struct tab *t, uint8_t cmd, int id, const char *query)
 		download_start(t, d, XT_DL_RESTART);
 		break;
 	case XT_XTP_DL_CANCEL:
+		/* download_failed_cb() updates the status */
 		webkit_download_cancel(d->download);
-		g_object_unref(d->download);
-		RB_REMOVE(download_list, &downloads, d);
+		if (d->status == XT_DLS_CREATED)
+			d->status = XT_DLS_CANCELLED;
 		break;
 	case XT_XTP_DL_UNLINK:
-#ifdef __MINGW32__
-		/* XXX uri's aren't handled properly on windows? */
-		unlink(webkit_download_get_destination_uri(d->download));
-#else
-		uri = webkit_download_get_destination_uri(d->download);
-		if ((file = g_filename_from_uri(uri, NULL, NULL)) != NULL) {
-			unlink(file);
-			g_free(file);
-		}
-#endif
+		if (d->path)
+			unlink(d->path);
 		/* FALLTHROUGH */
 	case XT_XTP_DL_REMOVE:
-		webkit_download_cancel(d->download); /* just incase */
-		g_object_unref(d->download);
-		RB_REMOVE(download_list, &downloads, d);
+		if (d->status == XT_DLS_CREATED || d->status == XT_DLS_STARTED)
+			webkit_download_cancel(d->download);
+		download_free(d);
 		break;
 	case XT_XTP_DL_LIST:
 		/* Nothing */
@@ -859,7 +870,7 @@ xtp_handle_sl(struct tab *t, uint8_t cmd, int arg, const char *query)
 	};
 
 	search = gtk_entry_get_text(GTK_ENTRY(t->search_entry)); /* static */
-	enc_search = soup_uri_encode(search, XT_RESERVED_CHARS);
+	enc_search = xt_uri_encode(search);
 	sv = g_strsplit(search_string, "%s", 2);
 	uri = g_strjoinv(enc_search, sv);
 	load_uri(t, uri);
@@ -871,7 +882,7 @@ xtp_handle_sl(struct tab *t, uint8_t cmd, int arg, const char *query)
 void
 xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 {
-	SoupURI			*soupuri = NULL;
+	struct xt_uri			*soupuri = NULL;
 	struct karg		args = {0};
 	struct secviolation	find, *sv;
 
@@ -898,7 +909,7 @@ xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 		}
 		break;
 	case XT_XTP_SV_ALLOW_SESSION:
-		soupuri = soup_uri_new(sv->uri);
+		soupuri = xt_uri_new(sv->uri);
 		wl_add(soupuri->host, &svil, 0);
 		load_uri(t, sv->uri);
 		focus_webview(t);
@@ -919,7 +930,7 @@ xtp_handle_sv(struct tab *t, uint8_t cmd, int id, const char *query)
 
 	g_free(sv->uri);
 	if (soupuri)
-		soup_uri_free(soupuri);
+		xt_uri_free(soupuri);
 	RB_REMOVE(secviolation_list, &svl, sv);
 }
 
@@ -1064,7 +1075,7 @@ validate_xtp_session_key(struct tab *t, char *key)
 int
 parse_xtp_url(struct tab *t, const char *uri_str)
 {
-	SoupURI			*uri = NULL;
+	struct xt_uri			*uri = NULL;
 	struct xtp_despatch	*dsp, *dsp_match = NULL;
 	int			ret = FALSE;
 	int			class = 0;
@@ -1079,7 +1090,7 @@ parse_xtp_url(struct tab *t, const char *uri_str)
 
 	DNPRINTF(XT_D_URL, "%s: url %s\n", __func__, uri_str);
 
-	if ((uri = soup_uri_new(uri_str)) == NULL)
+	if ((uri = xt_uri_new(uri_str)) == NULL)
 		goto clean;
 	if (strncmp(uri->scheme, XT_XTP_SCHEME, strlen(XT_XTP_SCHEME)))
 		goto clean;
@@ -1119,7 +1130,7 @@ parse_xtp_url(struct tab *t, const char *uri_str)
 
 clean:
 	if (uri)
-		soup_uri_free(uri);
+		xt_uri_free(uri);
 	if (sv)
 		g_strfreev(sv);
 
@@ -1238,10 +1249,6 @@ xtp_page_ab(struct tab *t, struct karg *args)
 	    "<br><b>Build: %s</b>"
 #endif
 	    "<br><b>WebKit: %d.%d.%d</b>"
-	    "<br><b>User Agent: %d.%d</b>"
-#ifdef WEBKITGTK_API_VERSION
-	    "<br><b>WebKit API: %.1f</b>"
-#endif
 	    "<br><b>Configuration: %s" PS "<a href='%s%d/%s/%d'>.%s</a>"
 	    " (remember to restart the browser after any changes)</b>"
 	    "<p>"
@@ -1264,12 +1271,9 @@ xtp_page_ab(struct tab *t, struct karg *args)
 #else
 	    version,
 #endif
-	    WEBKIT_MAJOR_VERSION, WEBKIT_MINOR_VERSION, WEBKIT_MICRO_VERSION,
-	    WEBKIT_USER_AGENT_MAJOR_VERSION, WEBKIT_USER_AGENT_MINOR_VERSION
-#ifdef WEBKITGTK_API_VERSION
-	    ,WEBKITGTK_API_VERSION
-#endif
-	    ,pwd->pw_dir,
+	    webkit_get_major_version(), webkit_get_minor_version(),
+	    webkit_get_micro_version(),
+	    pwd->pw_dir,
 	    XT_XTP_STR,
 	    XT_XTP_AB,
 	    t->session_key ? t->session_key : "",
@@ -1410,9 +1414,9 @@ char *
 xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 {
 
-	WebKitDownloadStatus	stat;
+	WebKitURIResponse	*resp;
 	const gchar		*destination;
-	gchar			*d;
+	gchar			*d, *base;
 	char			*status_html = NULL, *cmd_html = NULL, *new_html;
 	gdouble			progress;
 	char			cur_sz[FMT_SCALED_STRSIZE];
@@ -1427,24 +1431,24 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 	xtp_prefix = g_strdup_printf("%s%d/%s/",
 	    XT_XTP_STR, XT_XTP_DL, t->session_key);
 
-	stat = webkit_download_get_status(dl->download);
-
-	switch (stat) {
-	case WEBKIT_DOWNLOAD_STATUS_FINISHED:
+	switch (dl->status) {
+	case XT_DLS_FINISHED:
 		status_html = g_strdup_printf("Finished");
 		cmd_html = g_strdup_printf(
 		    "<a href='%s%d/%d'>Remove</a> / <a href='%s%d/%d'>Unlink</a>",
 		    xtp_prefix, XT_XTP_DL_REMOVE, dl->id, xtp_prefix,
 		    XT_XTP_DL_UNLINK, dl->id);
 		break;
-	case WEBKIT_DOWNLOAD_STATUS_STARTED:
+	case XT_DLS_STARTED:
 		/* gather size info */
-		progress = 100 * webkit_download_get_progress(dl->download);
+		progress = 100 * webkit_download_get_estimated_progress(
+		    dl->download);
 
 		fmt_scaled(
-		    webkit_download_get_current_size(dl->download), cur_sz);
-		fmt_scaled(
-		    webkit_download_get_total_size(dl->download), tot_sz);
+		    webkit_download_get_received_data_length(dl->download), cur_sz);
+		resp = webkit_download_get_response(dl->download);
+		fmt_scaled(resp ? webkit_uri_response_get_content_length(resp) :
+		    0, tot_sz);
 
 		status_html = g_strdup_printf(
 		    "<div style='width: 100%%' align='center'>"
@@ -1459,7 +1463,7 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 
 		break;
 		/* LLL */
-	case WEBKIT_DOWNLOAD_STATUS_CANCELLED:
+	case XT_DLS_CANCELLED:
 		status_html = g_strdup_printf("Cancelled");
 		cmd_html = g_strdup_printf(
 		    "<a href='%s%d/%d'>Restart</a> / <a href='%s%d/%d'>Remove</a> / <a href='%s%d/%d'>Unlink</a>",
@@ -1467,7 +1471,7 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 		    xtp_prefix, XT_XTP_DL_REMOVE, dl->id, xtp_prefix,
 		    XT_XTP_DL_UNLINK, dl->id);
 		break;
-	case WEBKIT_DOWNLOAD_STATUS_ERROR:
+	case XT_DLS_ERROR:
 		status_html = g_strdup_printf("Error!");
 		cmd_html = g_strdup_printf(
 		    "<a href='%s%d/%d'>Restart</a> / <a href='%s%d/%d'>Remove</a> / <a href='%s%d/%d'>Unlink</a>",
@@ -1475,7 +1479,7 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 		    xtp_prefix, XT_XTP_DL_REMOVE, dl->id, xtp_prefix,
 		    XT_XTP_DL_UNLINK, dl->id);
 		break;
-	case WEBKIT_DOWNLOAD_STATUS_CREATED:
+	case XT_DLS_CREATED:
 		cmd_html = g_strdup_printf("<a href='%s%d/%d'>Start</a> / <a href='%s%d/%d'>Cancel</a>",
 		    xtp_prefix, XT_XTP_DL_START, dl->id, xtp_prefix,
 		    XT_XTP_DL_CANCEL, dl->id);
@@ -1485,15 +1489,15 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 		show_oops(t, "%s: unknown download status", __func__);
 	};
 
-	destination = webkit_download_get_destination_uri(dl->download);
 	/* we might not have a destination set yet */
-	if (!destination)
-		destination = webkit_download_get_suggested_filename(dl->download);
-	d = g_strdup(destination);	/* copy for basename */
+	destination = dl->path ? dl->path : dl->name;
+	base = g_path_get_basename(destination ? destination : "download");
+	d = html_escape(base);
+	g_free(base);
 	new_html = g_strdup_printf(
 	    "%s\n<tr><td>%s</td><td>%s</td>"
 	    "<td style='text-align:center'>%s</td></tr>\n",
-	    html, basename(d), status_html, cmd_html);
+	    html, d, status_html, cmd_html);
 	g_free(d);
 	g_free(html);
 
@@ -1515,9 +1519,12 @@ xtp_page_cl(struct tab *t, struct karg *args)
 	char			*body, *page, *tmp;
 	int			i = 1; /* all ids start 1 */
 	int			domain_id = 0;
-	GSList			*sc, *pc, *pc_start;
+	GList			*l;
 	SoupCookie		*c;
-	char			*type, *table_headers, *last_domain;
+	GDateTime		*exp;
+	const char		*domain;
+	char			*table_headers, *last_domain;
+	char			*name, *value, *cpath, *date;
 
 	DNPRINTF(XT_D_CMD, "%s", __func__);
 
@@ -1539,23 +1546,20 @@ xtp_page_cl(struct tab *t, struct karg *args)
 	    "<th>HTTP<br />only</th>"
 	    "<th style='width:40px'>Rm</th></tr>\n");
 
-	sc = soup_cookie_jar_all_cookies(s_cookiejar);
-	pc = soup_cookie_jar_all_cookies(p_cookiejar);
-	pc_start = pc;
-
 	body = g_strdup_printf("<div align=\"center\"><a href=\"%s%d/%s/%d\">"
 	    "[ Remove All Cookies From All Domains ]</a></div>\n",
 	    XT_XTP_STR, XT_XTP_CL, t->session_key, XT_XTP_CL_REMOVE_ALL);
 
 	last_domain = g_strdup("");
-	for (; sc; sc = sc->next) {
-		c = sc->data;
+	for (l = cookies; l; l = l->next) {
+		c = l->data;
+		domain = soup_cookie_get_domain(c);
 
-		if (strcmp(last_domain, c->domain) != 0) {
+		if (strcmp(last_domain, domain) != 0) {
 			/* new domain */
 			domain_id ++;
 			g_free(last_domain);
-			last_domain = g_strdup(c->domain);
+			last_domain = g_strdup(domain);
 
 			if (body != NULL) {
 				tmp = body;
@@ -1564,7 +1568,7 @@ xtp_page_cl(struct tab *t, struct karg *args)
 				    "<a href='%s%d/%s/%d/%d'>"
 				    "[ Remove All From This Domain ]"
 				    "</a></div>%s\n",
-				    body, c->domain,
+				    body, domain,
 				    XT_XTP_STR, XT_XTP_CL, t->session_key,
 				    XT_XTP_CL_REMOVE_DOMAIN, domain_id,
 				    table_headers);
@@ -1575,18 +1579,18 @@ xtp_page_cl(struct tab *t, struct karg *args)
 				    "<div align=\"center\">"
 				    "<a href='%s%d/%s/%d/%d'>"
 				    "[ Remove All From This Domain ]</a></div>%s\n",
-				    c->domain, XT_XTP_STR, XT_XTP_CL,
+				    domain, XT_XTP_STR, XT_XTP_CL,
 				    t->session_key, XT_XTP_CL_REMOVE_DOMAIN,
 				    domain_id, table_headers);
 			}
 		}
 
-		type = "Session";
-		for (pc = pc_start; pc; pc = pc->next)
-			if (soup_cookie_equal(pc->data, c)) {
-				type = "Session + Persistent";
-				break;
-			}
+		exp = soup_cookie_get_expires(c);
+		date = exp ? g_date_time_format(exp, "%a, %d %b %Y %T GMT") :
+		    g_strdup("");
+		name = html_escape(soup_cookie_get_name(c));
+		value = html_escape(soup_cookie_get_value(c));
+		cpath = html_escape(soup_cookie_get_path(c));
 
 		tmp = body;
 		body = g_strdup_printf(
@@ -1603,14 +1607,13 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		    "<td style='text-align:center'>"
 		    "<a href='%s%d/%s/%d/%d'>X</a></td></tr>\n",
 		    body,
-		    type,
-		    c->name,
-		    c->value,
-		    c->path,
-		    c->expires ?
-		        soup_date_to_string(c->expires, SOUP_DATE_COOKIE) : "",
-		    c->secure,
-		    c->http_only,
+		    exp ? "Persistent" : "Session",
+		    name,
+		    value,
+		    cpath,
+		    date,
+		    soup_cookie_get_secure(c),
+		    soup_cookie_get_http_only(c),
 
 		    XT_XTP_STR,
 		    XT_XTP_CL,
@@ -1620,11 +1623,12 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		    );
 
 		g_free(tmp);
+		g_free(name);
+		g_free(value);
+		g_free(cpath);
+		g_free(date);
 		i++;
 	}
-
-	soup_cookies_free(sc);
-	soup_cookies_free(pc);
 
 	/* small message if there are none */
 	if (i == 1) {
@@ -1651,7 +1655,7 @@ xtp_page_cl(struct tab *t, struct karg *args)
 int
 xtp_page_hl(struct tab *t, struct karg *args)
 {
-	char			*body, *page, *tmp;
+	char			*body, *page, *tmp, *u, *ti;
 	struct history		*h;
 	int			i = 1; /* all ids start 1 */
 
@@ -1673,6 +1677,8 @@ xtp_page_hl(struct tab *t, struct karg *args)
 	    XT_XTP_STR, XT_XTP_HL, t->session_key, XT_XTP_HL_REMOVE_ALL);
 
 	RB_FOREACH_REVERSE(h, history_list, &hl) {
+		u = html_escape(h->uri);
+		ti = html_escape(h->title);
 		tmp = body;
 		body = g_strdup_printf(
 		    "%s\n<tr>"
@@ -1681,11 +1687,13 @@ xtp_page_hl(struct tab *t, struct karg *args)
 		    "<td>%s</td>"
 		    "<td style='text-align: center'>"
 		    "<a href='%s%d/%s/%d/%d'>X</a></td></tr>\n",
-		    body, h->uri, h->uri, h->title, ctime(&h->time),
+		    body, u, u, ti, ctime(&h->time),
 		    XT_XTP_STR, XT_XTP_HL, t->session_key,
 		    XT_XTP_HL_REMOVE, i);
 
 		g_free(tmp);
+		g_free(u);
+		g_free(ti);
 		i++;
 	}
 
@@ -1846,7 +1854,7 @@ xtp_page_sl(struct tab *t, struct karg *args)
 int
 xtp_page_sv(struct tab *t, struct karg *args)
 {
-	SoupURI			*soupuri;
+	struct xt_uri			*soupuri;
 	static int		arg = 0;
 	struct secviolation	find, *sv;
 	char			*page, *body;
@@ -1872,7 +1880,7 @@ xtp_page_sv(struct tab *t, struct karg *args)
 		RB_INSERT(secviolation_list, &svl, sv);
 	}
 
-	if (sv->uri == NULL || (soupuri = soup_uri_new(sv->uri)) == NULL)
+	if (sv->uri == NULL || (soupuri = xt_uri_new(sv->uri)) == NULL)
 		return (-1);
 
 	body = g_strdup_printf(
@@ -1908,7 +1916,7 @@ xtp_page_sv(struct tab *t, struct karg *args)
 
 	g_free(page);
 	if (soupuri)
-		soup_uri_free(soupuri);
+		xt_uri_free(soupuri);
 
 	return (0);
 }
@@ -2211,8 +2219,7 @@ allthethings(struct tab *t, struct karg *arg)
 	g_list_free(list);
 		
 	b = body;
-	body = g_strdup_printf("<pre>%scan paste clipboard = %d\n</pre>", body,
-	    webkit_web_view_can_paste_clipboard(t->wv));
+	body = g_strdup_printf("<pre>%s</pre>", body);
 	g_free(b);
 
 	page = get_html_page("About All The Things _o/", body, "", 0);

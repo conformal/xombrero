@@ -66,9 +66,7 @@ TAILQ_HEAD(session_list, session);
 struct undo {
 	TAILQ_ENTRY(undo)	entry;
 	gchar			*uri;
-	GList			*history;
-	int			back; /* Keeps track of how many back
-				       * history items there are. */
+	WebKitWebViewSessionState *state;
 };
 TAILQ_HEAD(undo_tailq, undo);
 
@@ -216,13 +214,11 @@ struct wl_list		js_wl;
 struct wl_list		pl_wl;
 struct wl_list		force_https;
 struct wl_list		svil;
-struct strict_transport_tree	st_tree;
 struct undo_tailq	undos;
 struct keybinding_list	kbl;
 struct sp_list		spl;
 struct user_agent_list	ua_list;
 struct http_accept_list	ha_list;
-struct domain_id_list	di_list;
 struct cmd_alias_list	cal;
 struct custom_uri_list	cul;
 struct command_list	chl;
@@ -252,6 +248,12 @@ void			xxx_dir(char *);
 int			icon_size_map(int);
 void			activate_uri_entry_cb(GtkWidget*, struct tab *);
 void			activate_search_entry_cb(GtkWidget*, struct tab *);
+void			find_text(struct tab *, const char *, gboolean);
+void			found_text_cb(WebKitFindController *, guint,
+			    struct tab *);
+void			find_failed_cb(WebKitFindController *, struct tab *);
+int			run_mimehandler(struct tab *, char *, const char *);
+void			hide_cmd(struct tab *);
 
 void
 history_delete(struct command_list *l, int *counter)
@@ -438,10 +440,6 @@ set_ssl_ca_file(struct settings *s, char *file)
 		return (-1);
 	}
 	expand_tilde(ssl_ca_file, sizeof ssl_ca_file, file);
-	g_object_set(session,
-	    SOUP_SESSION_SSL_CA_FILE, ssl_ca_file,
-	    SOUP_SESSION_SSL_STRICT, ssl_strict_certs,
-	    (void *)NULL);
 	return (0);
 }
 
@@ -607,26 +605,10 @@ buffers(struct tab *t, struct karg *args)
 int
 set_scrollbar_visibility(struct tab *t, int visible)
 {
-#if GTK_CHECK_VERSION(3, 0, 0)
-	GtkWidget		*h_scrollbar, *v_scrollbar;
-
-	h_scrollbar = gtk_scrolled_window_get_hscrollbar(
-	    GTK_SCROLLED_WINDOW(t->browser_win));
-	v_scrollbar = gtk_scrolled_window_get_vscrollbar(
-	    GTK_SCROLLED_WINDOW(t->browser_win));
-
-	if (visible == 0) {
-		gtk_widget_set_name(h_scrollbar, XT_CSS_HIDDEN);
-		gtk_widget_set_name(v_scrollbar, XT_CSS_HIDDEN);
-	} else {
-		gtk_widget_set_name(h_scrollbar, "");
-		gtk_widget_set_name(v_scrollbar, "");
-	}
+	t->hide_scrollbars = !visible;
+	wk2_update_styles(t);
 
 	return (0);
-#else
-	return (visible == 0);
-#endif
 }
 
 void
@@ -672,10 +654,7 @@ char			cache_dir[PATH_MAX];
 char			sessions_dir[PATH_MAX];
 char			temp_dir[PATH_MAX];
 char			cookie_file[PATH_MAX];
-char			*strict_transport_file = NULL;
-SoupSession		*session;
-SoupCookieJar		*s_cookiejar;
-SoupCookieJar		*p_cookiejar;
+WebKitWebView		*related_wv;	/* opener of the next new tab */
 char			rc_fname[PATH_MAX];
 
 struct mime_type_list	mtl;
@@ -723,12 +702,6 @@ http_accept_rb_cmp(struct http_accept *ha1, struct http_accept *ha2)
 }
 RB_GENERATE(http_accept_list, http_accept, entry, http_accept_rb_cmp);
 
-int
-domain_id_rb_cmp(struct domain_id *d1, struct domain_id *d2)
-{
-	return (strcmp(d1->domain, d2->domain));
-}
-RB_GENERATE(domain_id_list, domain_id, entry, domain_id_rb_cmp);
 
 struct valid_url_types {
 	char		*type;
@@ -778,7 +751,7 @@ match_alias(const char *url_in)
 		    a->a_name);
 		if (arg == NULL)
 			arg = "";
-		enc_arg = soup_uri_encode(arg, XT_RESERVED_CHARS);
+		enc_arg = xt_uri_encode(arg);
 		sv = g_strsplit(a->a_uri, "%s", 2);
 		if (arg != NULL)
 			url_out = g_strjoinv(enc_arg, sv);
@@ -822,7 +795,7 @@ guess_url_type(const char *url_in)
 	    g_str_has_prefix(url_in, "https://"))) {
 		if (regexec(&url_re, url_in, 0, NULL, 0)) {
 			/* invalid URI so search instead */
-			enc_search = soup_uri_encode(url_in, XT_RESERVED_CHARS);
+			enc_search = xt_uri_encode(url_in);
 			sv = g_strsplit(search_string, "%s", 2);
 			url_out = g_strjoinv(enc_search, sv);
 			g_free(enc_search);
@@ -927,7 +900,7 @@ get_uri(struct tab *t)
 {
 	const gchar		*uri;
 
-	if (webkit_web_view_get_load_status(t->wv) == WEBKIT_LOAD_FAILED &&
+	if (t->load_status == XT_LOAD_FAILED &&
 	    !t->download_requested)
 		return (NULL);
 	if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
@@ -959,11 +932,9 @@ const gchar *
 get_title(struct tab *t, bool window)
 {
 	const gchar		*set = NULL, *title = NULL;
-	WebKitLoadStatus	status;
 
-	status = webkit_web_view_get_load_status(t->wv);
-	if (status == WEBKIT_LOAD_PROVISIONAL ||
-	    (status == WEBKIT_LOAD_FAILED && !t->download_requested) ||
+	if (t->load_status == XT_LOAD_PROVISIONAL ||
+	    (t->load_status == XT_LOAD_FAILED && !t->download_requested) ||
 	    t->xtp_meaning == XT_XTP_TAB_MEANING_BL)
 		goto notitle;
 
@@ -1054,75 +1025,34 @@ wl_find_uri(const gchar *s, struct wl_list *wl)
 	return (NULL);
 }
 
-char *
-js_ref_to_string(JSContextRef context, JSValueRef ref)
-{
-	char			*s = NULL;
-	size_t			l;
-	JSStringRef		jsref;
-
-	jsref = JSValueToStringCopy(context, ref, NULL);
-	if (jsref == NULL)
-		return (NULL);
-
-	l = JSStringGetMaximumUTF8CStringSize(jsref);
-	s = g_malloc(l);
-	if (s)
-		JSStringGetUTF8CString(jsref, s, l);
-	JSStringRelease(jsref);
-
-	return (s);
-}
-
 #define XT_JS_DONE		("done;")
 #define XT_JS_DONE_LEN		(strlen(XT_JS_DONE))
 #define XT_JS_INSERT		("insert;")
 #define XT_JS_INSERT_LEN	(strlen(XT_JS_INSERT))
 
-int
-run_script(struct tab *t, char *s)
+/* handle the return value of a script that ran in our script world */
+void
+script_result(struct tab *t, const char *s)
 {
-	JSGlobalContextRef	ctx;
-	WebKitWebFrame		*frame;
-	JSStringRef		str;
-	JSValueRef		val, exception;
-	char			*es;
-
-	DNPRINTF(XT_D_JS, "%s: tab %d %s\n", __func__,
-	    t->tab_id, s == (char *)JS_HINTING ? "JS_HINTING" : s);
-
-	frame = webkit_web_view_get_main_frame(t->wv);
-	ctx = webkit_web_frame_get_global_context(frame);
-
-	str = JSStringCreateWithUTF8CString(s);
-	val = JSEvaluateScript(ctx, str, JSContextGetGlobalObject(ctx),
-	    NULL, 0, &exception);
-	JSStringRelease(str);
-
-	DNPRINTF(XT_D_JS, "%s: val %p\n", __func__, val);
-	if (val == NULL) {
-		es = js_ref_to_string(ctx, exception);
-		if (es) {
-			DNPRINTF(XT_D_JS, "%s: exception %s\n", __func__, es);
-			g_free(es);
-		}
-		return (1);
-	} else {
-		es = js_ref_to_string(ctx, val);
-#if 0
-		/* return values */
-		if (!strncmp(es, XT_JS_DONE, XT_JS_DONE_LEN))
-			; /* do nothing */
-		if (!strncmp(es, XT_JS_INSERT, XT_JS_INSERT_LEN))
-			; /* do nothing */
-#endif
-		if (es) {
-			DNPRINTF(XT_D_JS, "%s: val %s\n", __func__, es);
-			g_free(es);
-		}
-	}
-
-	return (0);
+	if (g_str_has_prefix(s, "insert;")) {
+		/* a hint or :insert found a text entry */
+		if (gtk_widget_get_visible(t->cmd))
+			hide_cmd(t);
+		focus_webview(t);
+		t->mode = XT_MODE_INSERT;
+		t->dom_input = 1;
+	} else if (g_str_has_prefix(s, "done;")) {
+		if (gtk_widget_get_visible(t->cmd))
+			hide_cmd(t);
+	} else if (g_str_has_prefix(s, "newtab;")) {
+		if (gtk_widget_get_visible(t->cmd))
+			hide_cmd(t);
+		create_new_tab(s + strlen("newtab;"), NULL, ctrl_click_focus,
+		    -1);
+	} else if (g_str_has_prefix(s, "edit;"))
+		edit_element_start(t, s + strlen("edit;"));
+	else if (g_str_has_prefix(s, "noedit;"))
+		show_oops(t, "No active text element!");
 }
 
 void
@@ -1212,16 +1142,14 @@ void
 apply_style(struct tab *t)
 {
 	t->styled = 1;
-	g_object_set(G_OBJECT(t->settings),
-	    "user-stylesheet-uri", t->stylesheet, (char *)NULL);
+	wk2_update_styles(t);
 }
 
 void
 remove_style(struct tab *t)
 {
 	t->styled = 0;
-	g_object_set(G_OBJECT(t->settings),
-	    "user-stylesheet-uri", NULL, (char *)NULL);
+	wk2_update_styles(t);
 }
 
 int
@@ -1609,7 +1537,7 @@ js_toggle_cb(GtkWidget *w, struct tab *t)
 	int			es, set;
 
 	g_object_get(G_OBJECT(t->settings),
-	    "enable-scripts", &es, (char *)NULL);
+	    "enable-javascript-markup", &es, (char *)NULL);
 	es = !es;
 	if (es)
 		set = XT_WL_ENABLE;
@@ -1635,17 +1563,64 @@ proxy_toggle_cb(GtkWidget *w, struct tab *t)
 	proxy_cmd(t, &args);
 }
 
+static void
+toggle_src_cb(GObject *o, GAsyncResult *res, gpointer data)
+{
+	WebKitWebView		*wv = data;
+	struct tab		*t;
+	guchar			*buf;
+	gsize			len;
+	char			*s, *esc, *html;
+
+	buf = webkit_web_resource_get_data_finish(WEBKIT_WEB_RESOURCE(o), res,
+	    &len, NULL);
+	t = wk2_find_tab(wv);
+	if (buf == NULL) {
+		if (t)
+			show_oops(t, "can't read the page source");
+		goto done;
+	}
+	if (t) {
+		s = g_utf8_make_valid((char *)buf, len);
+		esc = g_markup_escape_text(s, -1);
+		html = g_strdup_printf("<html><head><title>Source</title>"
+		    XT_SCHEME_STYLE
+		    "</head><body><pre style='white-space: pre-wrap'>%s</pre>"
+		    "</body></html>", esc);
+		t->src_mode = 1;
+		webkit_web_view_load_alternate_html(wv, html,
+		    webkit_web_view_get_uri(wv), NULL);
+		g_free(html);
+		g_free(esc);
+		g_free(s);
+	}
+	g_free(buf);
+done:
+	g_object_unref(wv);
+}
+
 int
 toggle_src(struct tab *t, struct karg *args)
 {
-	gboolean		mode;
+	WebKitWebResource	*r;
+	const gchar		*uri;
 
 	if (t == NULL)
 		return (0);
 
-	mode = webkit_web_view_get_view_source_mode(t->wv);
-	webkit_web_view_set_view_source_mode(t->wv, !mode);
-	webkit_web_view_reload(t->wv);
+	if (t->src_mode) {
+		t->src_mode = 0;
+		if ((uri = get_uri(t)))
+			webkit_web_view_load_uri(t->wv, uri);
+		return (0);
+	}
+
+	if ((r = webkit_web_view_get_main_resource(t->wv)) == NULL) {
+		show_oops(t, "no page source");
+		return (0);
+	}
+	webkit_web_resource_get_data(r, NULL, toggle_src_cb,
+	    g_object_ref(t->wv));
 
 	return (0);
 }
@@ -1782,7 +1757,7 @@ gnutls_x509_crt_t *
 get_local_cert_chain(const char *uri, size_t *ncerts, const char **error_str,
     const char *dir)
 {
-	SoupURI			*su;
+	struct xt_uri			*su;
 	unsigned char		cert_buf[64 * 1024] = {0};
 	gnutls_datum_t		data;
 	unsigned int		max_certs = XT_MAX_CERTS;
@@ -1791,13 +1766,13 @@ get_local_cert_chain(const char *uri, size_t *ncerts, const char **error_str,
 	FILE			*f;
 	gnutls_x509_crt_t	*certs;
 
-	if ((su = soup_uri_new(uri)) == NULL) {
+	if ((su = xt_uri_new(uri)) == NULL) {
 		*error_str = "Invalid URI";
 		return (NULL);
 	}
 
 	snprintf(file, sizeof file, "%s" PS "%s", dir, su->host);
-	soup_uri_free(su);
+	xt_uri_free(su);
 	if ((f = fopen(file, "r")) == NULL) {
 		*error_str = "Could not read local cert";
 		return (NULL);
@@ -1869,7 +1844,7 @@ cert_cmd(struct tab *t, struct karg *args)
 	const gchar		*uri, *error_str = NULL;
 	size_t			cert_count;
 	gnutls_x509_crt_t	*certs;
-	SoupURI			*su;
+	struct xt_uri			*su;
 	char			*host;
 #if !GTK_CHECK_VERSION(3, 0, 0)
 	GdkColor		color;
@@ -1884,7 +1859,7 @@ cert_cmd(struct tab *t, struct karg *args)
 		show_oops(t, "Invalid URI");
 		return (1);
 	}
-	if ((su = soup_uri_new(uri)) == NULL) {
+	if ((su = xt_uri_new(uri)) == NULL) {
 		show_oops(t, "Invalid URI");
 		return (1);
 	}
@@ -1902,10 +1877,10 @@ cert_cmd(struct tab *t, struct karg *args)
 			free_connection_certs(certs, cert_count);
 		} else {
 			show_oops(t, "%s", error_str);
-			soup_uri_free(su);
+			xt_uri_free(su);
 			return (1);
 		}
-		soup_uri_free(su);
+		xt_uri_free(su);
 		return (0);
 	}
 
@@ -1933,7 +1908,7 @@ cert_cmd(struct tab *t, struct karg *args)
 	free_connection_certs(certs, cert_count);
 
 done:
-	soup_uri_free(su);
+	xt_uri_free(su);
 
 	if (error_str && strlen(error_str)) {
 		show_oops(t, "%s", error_str);
@@ -2010,7 +1985,7 @@ check_local_certs(const char *file, GTlsCertificate *cert, char **chain)
 int
 check_cert_changes(struct tab *t, GTlsCertificate *cert, const char *file, const char *uri)
 {
-	SoupURI			*soupuri = NULL;
+	struct xt_uri			*soupuri = NULL;
 	struct karg		args = {0};
 	struct wl_entry		*w = NULL;
 	char			*chain = NULL;
@@ -2028,7 +2003,7 @@ check_cert_changes(struct tab *t, GTlsCertificate *cert, const char *file, const
 		cert_cmd(t, &args);
 		break;
 	case CERT_BAD:
-		if ((soupuri = soup_uri_new(uri)) == NULL ||
+		if ((soupuri = xt_uri_new(uri)) == NULL ||
 		    soupuri->host == NULL)
 			break;
 		if ((w = wl_find(soupuri->host, &svil)) != NULL)
@@ -2041,96 +2016,10 @@ check_cert_changes(struct tab *t, GTlsCertificate *cert, const char *file, const
 	}
 
 	if (soupuri)
-		soup_uri_free(soupuri);
+		xt_uri_free(soupuri);
 	if (chain)
 		g_free(chain);
 	return (ret);
-}
-
-int
-remove_cookie(int index)
-{
-	int			i, rv = 1;
-	GSList			*cf;
-	SoupCookie		*c;
-
-	DNPRINTF(XT_D_COOKIE, "remove_cookie: %d\n", index);
-
-	cf = soup_cookie_jar_all_cookies(s_cookiejar);
-
-	for (i = 1; cf; cf = cf->next, i++) {
-		if (i != index)
-			continue;
-		c = cf->data;
-		print_cookie("remove cookie", c);
-		soup_cookie_jar_delete_cookie(s_cookiejar, c);
-		rv = 0;
-		break;
-	}
-
-	soup_cookies_free(cf);
-
-	return (rv);
-}
-
-int
-remove_cookie_domain(int domain_id)
-{
-	int			domain_count, rv = 1;
-	GSList			*cf;
-	SoupCookie		*c;
-	char *last_domain;
-
-	DNPRINTF(XT_D_COOKIE, "remove_cookie_domain: %d\n", domain_id);
-
-	last_domain = "";
-	cf = soup_cookie_jar_all_cookies(s_cookiejar);
-
-	for (domain_count = 0; cf; cf = cf->next) {
-		c = cf->data;
-
-		if (strcmp(last_domain, c->domain) != 0) {
-			domain_count++;
-			last_domain = c->domain;
-		}
-
-		if (domain_count < domain_id)
-			continue;
-		else if (domain_count > domain_id)
-			break;
-
-		print_cookie("remove cookie", c);
-		soup_cookie_jar_delete_cookie(s_cookiejar, c);
-		rv = 0;
-	}
-
-	soup_cookies_free(cf);
-
-	return (rv);
-}
-
-int
-remove_cookie_all()
-{
-	int			rv = 1;
-	GSList			*cf;
-	SoupCookie		*c;
-
-	DNPRINTF(XT_D_COOKIE, "remove_cookie_all\n");
-
-	cf = soup_cookie_jar_all_cookies(s_cookiejar);
-
-	for (; cf; cf = cf->next) {
-		c = cf->data;
-
-		print_cookie("remove cookie", c);
-		soup_cookie_jar_delete_cookie(s_cookiejar, c);
-		rv = 0;
-	}
-
-	soup_cookies_free(cf);
-
-	return (rv);
 }
 
 int
@@ -2144,162 +2033,90 @@ toplevel_cmd(struct tab *t, struct karg *args)
 int
 can_go_back_for_real(struct tab *t)
 {
-	int			i;
-	WebKitWebHistoryItem	*item;
-	const gchar		*uri;
-
 	if (t == NULL)
 		return (FALSE);
-
 	if (t->item != NULL)
 		return (TRUE);
 
-	/* rely on webkit to make sure we can go backward when on an about page */
-	uri = get_uri(t);
-	if (uri == NULL || g_str_has_prefix(uri, "about:") ||
-	    g_str_has_prefix(uri, "xxxt://"))
-		return (webkit_web_view_can_go_back(t->wv));
-
-	/* the back/forward list is stupid so help determine if we can go back */
-	for (i = 0, item = webkit_web_back_forward_list_get_current_item(t->bfl);
-	    item != NULL;
-	    i--, item = webkit_web_back_forward_list_get_nth_item(t->bfl, i)) {
-		if (strcmp(webkit_web_history_item_get_uri(item), uri))
-			return (TRUE);
-	}
-
-	return (FALSE);
+	return (webkit_web_view_can_go_back(t->wv));
 }
 
 int
 can_go_forward_for_real(struct tab *t)
 {
-	int			i;
-	WebKitWebHistoryItem	*item;
-	const gchar		*uri;
-
 	if (t == NULL)
 		return (FALSE);
 
-	/* rely on webkit to make sure we can go forward when on an about page */
-	uri = get_uri(t);
-	if (uri == NULL || g_str_has_prefix(uri, "about:") ||
-	    g_str_has_prefix(uri, "xxxt://"))
-		return (webkit_web_view_can_go_forward(t->wv));
-
-	/* the back/forwars list is stupid so help selecting a different item */
-	for (i = 0, item = webkit_web_back_forward_list_get_current_item(t->bfl);
-	    item != NULL;
-	    i++, item = webkit_web_back_forward_list_get_nth_item(t->bfl, i)) {
-		if (strcmp(webkit_web_history_item_get_uri(item), uri))
-			return (TRUE);
-	}
-
-	return (FALSE);
+	return (webkit_web_view_can_go_forward(t->wv));
 }
 
 void
 go_back_for_real(struct tab *t)
 {
-	int			i;
-	WebKitWebHistoryItem	*item;
-	const gchar		*uri;
-
-	if (t == NULL)
-		return;
-
-	uri = get_uri(t);
-	if (uri == NULL || g_str_has_prefix(uri, "about:") ||
-	    g_str_has_prefix(uri, "xxxt://")) {
+	if (t != NULL)
 		webkit_web_view_go_back(t->wv);
-		return;
-	}
-	/* the back/forwars list is stupid so help selecting a different item */
-	for (i = 0, item = webkit_web_back_forward_list_get_current_item(t->bfl);
-	    item != NULL;
-	    i--, item = webkit_web_back_forward_list_get_nth_item(t->bfl, i)) {
-		if (strcmp(webkit_web_history_item_get_uri(item), uri)) {
-			webkit_web_view_go_to_back_forward_item(t->wv, item);
-			break;
-		}
-	}
 }
 
 void
 go_forward_for_real(struct tab *t)
 {
-	int			i;
-	WebKitWebHistoryItem	*item;
-	const gchar		*uri;
-
-	if (t == NULL)
-		return;
-
-	uri = get_uri(t);
-	if (uri == NULL || g_str_has_prefix(uri, "about:") ||
-	    g_str_has_prefix(uri, "xxxt://")) {
+	if (t != NULL)
 		webkit_web_view_go_forward(t->wv);
-		return;
-	}
-	/* the back/forwars list is stupid so help selecting a different item */
-	for (i = 0, item = webkit_web_back_forward_list_get_current_item(t->bfl);
-	    item != NULL;
-	    i++, item = webkit_web_back_forward_list_get_nth_item(t->bfl, i)) {
-		if (strcmp(webkit_web_history_item_get_uri(item), uri)) {
-			webkit_web_view_go_to_back_forward_item(t->wv, item);
-			break;
-		}
-	}
 }
 
 int
 navaction(struct tab *t, struct karg *args)
 {
-	WebKitWebHistoryItem	*item = NULL;
-	WebKitWebFrame		*frame;
+	WebKitBackForwardListItem	*item = NULL;
+	const gchar			*uri;
 
 	DNPRINTF(XT_D_NAV, "navaction: tab %d opcode %d\n",
 	    t->tab_id, args->i);
 
 	hide_oops(t);
-	set_normal_tab_meaning(t);
-	if (t->item) {
-		if (args->i == XT_NAV_BACK)
-			item = webkit_web_back_forward_list_get_current_item(t->bfl);
-		else
-			item = webkit_web_back_forward_list_get_forward_item(t->bfl);
+	t->src_mode = 0;
+
+	/* an about page is not in the list; make it again */
+	if (args->i == XT_NAV_RELOAD &&
+	    t->xtp_meaning != XT_XTP_TAB_MEANING_NORMAL &&
+	    (uri = get_uri(t)) != NULL) {
+		load_uri(t, uri);
+		return (XT_CB_PASSTHROUGH);
 	}
 
 	switch (args->i) {
 	case XT_NAV_BACK:
-		if (t->item) {
-			if (item == NULL)
-				return (XT_CB_PASSTHROUGH);
-			webkit_web_view_go_to_back_forward_item(t->wv, item);
-			t->item = NULL;
-			return (XT_CB_PASSTHROUGH);
-		}
-		marks_clear(t);
-		go_back_for_real(t);
-		break;
 	case XT_NAV_FORWARD:
 		if (t->item) {
+			if (args->i == XT_NAV_BACK)
+				item = webkit_back_forward_list_get_current_item(
+				    t->bfl);
+			else
+				item = webkit_back_forward_list_get_forward_item(
+				    t->bfl);
 			if (item == NULL)
 				return (XT_CB_PASSTHROUGH);
-			webkit_web_view_go_to_back_forward_item(t->wv, item);
+			set_normal_tab_meaning(t);
+			webkit_web_view_go_to_back_forward_list_item(t->wv, item);
+			g_object_unref(t->item);
 			t->item = NULL;
 			return (XT_CB_PASSTHROUGH);
 		}
+		if (args->i == XT_NAV_BACK ? !can_go_back_for_real(t) :
+		    !can_go_forward_for_real(t))
+			break;
+		set_normal_tab_meaning(t);
 		marks_clear(t);
-		go_forward_for_real(t);
+		if (args->i == XT_NAV_BACK)
+			go_back_for_real(t);
+		else
+			go_forward_for_real(t);
 		break;
 	case XT_NAV_RELOAD:
-		frame = webkit_web_view_get_main_frame(t->wv);
-		webkit_web_frame_reload(frame);
+		webkit_web_view_reload(t->wv);
 		break;
 	case XT_NAV_STOP:
-		frame = webkit_web_view_get_main_frame(t->wv);
-		webkit_web_frame_stop_loading(frame);
+		webkit_web_view_stop_loading(t->wv);
 		break;
 	}
 	return (XT_CB_PASSTHROUGH);
@@ -2617,7 +2434,7 @@ tabaction(struct tab *t, struct karg *args)
 
 			TAILQ_REMOVE(&undos, u, entry);
 			g_free(u->uri);
-			/* u->history is freed in create_new_tab() */
+			/* create_new_tab() frees u->state */
 			g_free(u);
 		}
 		break;
@@ -2831,10 +2648,34 @@ command(struct tab *t, struct karg *args)
 	return (XT_CB_HANDLED);
 }
 
+void
+find_text(struct tab *t, const char *s, gboolean forward)
+{
+	webkit_find_controller_search(
+	    webkit_web_view_get_find_controller(t->wv), s,
+	    WEBKIT_FIND_OPTIONS_CASE_INSENSITIVE |
+	    WEBKIT_FIND_OPTIONS_WRAP_AROUND |
+	    (forward ? 0 : WEBKIT_FIND_OPTIONS_BACKWARDS), G_MAXUINT);
+}
+
+void
+found_text_cb(WebKitFindController *fc, guint count, struct tab *t)
+{
+	gtk_widget_set_name(t->cmd, XT_CSS_NORMAL);
+}
+
+void
+find_failed_cb(WebKitFindController *fc, struct tab *t)
+{
+	/* not found, mark red */
+	gtk_widget_set_name(t->cmd, XT_CSS_RED);
+}
+
 int
 search(struct tab *t, struct karg *args)
 {
-	gboolean	d;
+	gboolean		d;
+	WebKitFindController	*fc;
 
 	if (t == NULL || args == NULL) {
 		show_oops(NULL, "search invalid parameters");
@@ -2855,18 +2696,21 @@ search(struct tab *t, struct karg *args)
 	if (t->search_text == NULL) {
 		if (global_search == NULL)
 			return (XT_CB_PASSTHROUGH);
-		else {
-			d = t->search_forward = TRUE;
-			t->search_text = g_strdup(global_search);
-			webkit_web_view_mark_text_matches(t->wv, global_search, FALSE, 0);
-			webkit_web_view_set_highlight_text_matches(t->wv, TRUE);
-		}
+		d = t->search_forward = TRUE;
+		t->search_text = g_strdup(global_search);
 	}
 
 	DNPRINTF(XT_D_CMD, "search: tab %d opc %d forw %d text %s\n",
 	    t->tab_id, args->i, t->search_forward, t->search_text);
 
-	webkit_web_view_search_text(t->wv, t->search_text, FALSE, d, TRUE);
+	fc = webkit_web_view_get_find_controller(t->wv);
+	if (g_strcmp0(webkit_find_controller_get_search_text(fc),
+	    t->search_text))
+		find_text(t, t->search_text, d);
+	else if (d)
+		webkit_find_controller_search_next(fc);
+	else
+		webkit_find_controller_search_previous(fc);
 
 	return (XT_CB_HANDLED);
 }
@@ -3021,7 +2865,7 @@ script_cmd(struct tab *t, struct karg *args)
 	}
 
 	DNPRINTF(XT_D_JS, "%s: about to run script\n", __func__);
-	run_script(t, buf);
+	run_page_js(t, buf);
 
 done:
 	if (f)
@@ -3032,58 +2876,43 @@ done:
 	return (XT_CB_PASSTHROUGH);
 }
 
+static void
+print_failed_cb(WebKitPrintOperation *op, GError *err, gpointer data)
+{
+	show_oops(NULL, "can't print: %s", err->message);
+}
+
 /*
  * Make a hardcopy of the page
  */
 int
 print_page(struct tab *t, struct karg *args)
 {
-	WebKitWebFrame			*frame;
+	WebKitPrintOperation		*op;
 	GtkPageSetup			*ps;
-	GtkPrintOperation		*op;
-	GtkPrintOperationAction		action;
-	GtkPrintOperationResult		print_res;
-	GError				*g_err = NULL;
-	int				marg_l, marg_r, marg_t, marg_b;
-	int				ret = 0;
 
 	DNPRINTF(XT_D_PRINTING, "%s:", __func__);
 
 	ps = gtk_page_setup_new();
-	op = gtk_print_operation_new();
-	action = GTK_PRINT_OPERATION_ACTION_PRINT_DIALOG;
-	frame = webkit_web_view_get_main_frame(t->wv);
+	op = webkit_print_operation_new(t->wv);
 
 	/* the default margins are too small, so we will bump them */
-	marg_l = gtk_page_setup_get_left_margin(ps, GTK_UNIT_MM) +
-	    XT_PRINT_EXTRA_MARGIN;
-	marg_r = gtk_page_setup_get_right_margin(ps, GTK_UNIT_MM) +
-	    XT_PRINT_EXTRA_MARGIN;
-	marg_t = gtk_page_setup_get_top_margin(ps, GTK_UNIT_MM) +
-	    XT_PRINT_EXTRA_MARGIN;
-	marg_b = gtk_page_setup_get_bottom_margin(ps, GTK_UNIT_MM) +
-	    XT_PRINT_EXTRA_MARGIN;
+	gtk_page_setup_set_left_margin(ps, XT_PRINT_EXTRA_MARGIN +
+	    gtk_page_setup_get_left_margin(ps, GTK_UNIT_MM), GTK_UNIT_MM);
+	gtk_page_setup_set_right_margin(ps, XT_PRINT_EXTRA_MARGIN +
+	    gtk_page_setup_get_right_margin(ps, GTK_UNIT_MM), GTK_UNIT_MM);
+	gtk_page_setup_set_top_margin(ps, XT_PRINT_EXTRA_MARGIN +
+	    gtk_page_setup_get_top_margin(ps, GTK_UNIT_MM), GTK_UNIT_MM);
+	gtk_page_setup_set_bottom_margin(ps, XT_PRINT_EXTRA_MARGIN +
+	    gtk_page_setup_get_bottom_margin(ps, GTK_UNIT_MM), GTK_UNIT_MM);
 
-	/* set margins */
-	gtk_page_setup_set_left_margin(ps, marg_l, GTK_UNIT_MM);
-	gtk_page_setup_set_right_margin(ps, marg_r, GTK_UNIT_MM);
-	gtk_page_setup_set_top_margin(ps, marg_t, GTK_UNIT_MM);
-	gtk_page_setup_set_bottom_margin(ps, marg_b, GTK_UNIT_MM);
-
-	gtk_print_operation_set_default_page_setup(op, ps);
-
-	print_res = webkit_web_frame_print_full(frame, op, action, &g_err);
-
-	/* check it worked */
-	if (print_res == GTK_PRINT_OPERATION_RESULT_ERROR) {
-		show_oops(NULL, "can't print: %s", g_err->message);
-		g_error_free (g_err);
-		ret = 1;
-	}
+	webkit_print_operation_set_page_setup(op, ps);
+	g_signal_connect(op, "failed", G_CALLBACK(print_failed_cb), NULL);
+	webkit_print_operation_run_dialog(op, GTK_WINDOW(main_window));
 
 	g_object_unref(G_OBJECT(ps));
 	g_object_unref(G_OBJECT(op));
-	return (ret);
+	return (0);
 }
 
 int
@@ -3099,12 +2928,10 @@ set_encoding(struct tab *t, struct karg *args)
 	const gchar	*e;
 
 	if (args->s && strlen(g_strstrip(args->s)) == 0) {
-		e = webkit_web_view_get_custom_encoding(t->wv);
-		if (e == NULL)
-			e = webkit_web_view_get_encoding(t->wv);
-		show_oops(t, "encoding: %s", e ? e : "N/A");
+		e = webkit_web_view_get_custom_charset(t->wv);
+		show_oops(t, "encoding: %s", e ? e : encoding);
 	} else
-		webkit_web_view_set_custom_encoding(t->wv, args->s);
+		webkit_web_view_set_custom_charset(t->wv, args->s);
 
 	return (0);
 }
@@ -3493,17 +3320,12 @@ gboolean
 wv_button_cb(GtkWidget *btn, GdkEventButton *e, struct tab *t)
 {
 	struct karg		a;
-	WebKitHitTestResult	*hit_test_result;
-	guint			context;
-
-	hit_test_result = webkit_web_view_get_hit_test_result(t->wv, e);
-	g_object_get(hit_test_result, "context", &context, NULL);
-	g_object_unref(G_OBJECT(hit_test_result));
 
 	hide_oops(t);
 	hide_buffers(t);
 
-	if (context & WEBKIT_HIT_TEST_RESULT_CONTEXT_EDITABLE)
+	/* mouse_target_cb() keeps track of what is under the pointer */
+	if (t->hit_context & WEBKIT_HIT_TEST_RESULT_CONTEXT_EDITABLE)
 		t->mode = XT_MODE_INSERT;
 	else
 		t->mode = XT_MODE_COMMAND;
@@ -3607,7 +3429,7 @@ activate_search_entry_cb(GtkWidget* entry, struct tab *t)
 
 	set_normal_tab_meaning(t);
 
-	enc_search = soup_uri_encode(search, XT_RESERVED_CHARS);
+	enc_search = xt_uri_encode(search);
 	sv = g_strsplit(search_string, "%s", 2);
 	newuri = g_strjoinv(enc_search, sv);
 	g_free(enc_search);
@@ -3624,70 +3446,34 @@ activate_search_entry_cb(GtkWidget* entry, struct tab *t)
 void
 check_and_set_cookie(const gchar *uri, struct tab *t)
 {
-	struct wl_entry		*w = NULL;
-	int			es = 0;
-
 	if (uri == NULL || t == NULL)
 		return;
 
-	if ((w = wl_find_uri(uri, &c_wl)) == NULL)
-		es = 0;
-	else
-		es = 1;
-
-	DNPRINTF(XT_D_COOKIE, "check_and_set_cookie: %s %s\n",
-	    es ? "enable" : "disable", uri);
-
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-html5-local-storage", es, (char *)NULL);
-	webkit_web_view_set_settings(t->wv, t->settings);
+	g_object_set(G_OBJECT(t->settings), "enable-html5-local-storage",
+	    wl_find_uri(uri, &c_wl) != NULL, (char *)NULL);
 }
 
 void
 check_and_set_js(const gchar *uri, struct tab *t)
 {
-	struct wl_entry		*w = NULL;
-	int			es = 0;
+	int			es;
 
 	if (uri == NULL || t == NULL)
 		return;
 
-	if ((w = wl_find_uri(uri, &js_wl)) == NULL)
-		es = 0;
-	else
-		es = 1;
-
+	es = wl_find_uri(uri, &js_wl) != NULL;
 	DNPRINTF(XT_D_JS, "check_and_set_js: %s %s\n",
 	    es ? "enable" : "disable", uri);
 
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-scripts", es, (char *)NULL);
-	webkit_web_view_set_settings(t->wv, t->settings);
+	/*
+	 * This drops all scripts of the page at parse time.  Our own scripts
+	 * for hints, focus and scroll still work.
+	 */
+	g_object_set(G_OBJECT(t->settings), "enable-javascript-markup", es,
+	    (char *)NULL);
 
 	button_set_icon_name(t->js_toggle,
 	    es ? "media-playback-start" : "media-playback-pause");
-}
-
-void
-check_and_set_pl(const gchar *uri, struct tab *t)
-{
-	struct wl_entry		*w = NULL;
-	int			es = 0;
-
-	if (uri == NULL || t == NULL)
-		return;
-
-	if ((w = wl_find_uri(uri, &pl_wl)) == NULL)
-		es = 0;
-	else
-		es = 1;
-
-	DNPRINTF(XT_D_JS, "check_and_set_pl: %s %s\n",
-	    es ? "enable" : "disable", uri);
-
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-plugins", es, (char *)NULL);
-	webkit_web_view_set_settings(t->wv, t->settings);
 }
 
 #if GTK_CHECK_VERSION(3, 0, 0)
@@ -3715,13 +3501,10 @@ void
 show_ca_status(struct tab *t, const char *uri)
 {
 	char			domain[8182], file[PATH_MAX];
-	SoupMessage		*msg = NULL;
 	GTlsCertificate		*cert = NULL;
 	GTlsCertificateFlags	flags = 0;
 	gchar			*col_str = XT_COLOR_RED;
-	char			*cut_uri;
 	char			*chain;
-	char			*s;
 #if GTK_CHECK_VERSION(3, 0, 0)
 	char			*name;
 #else
@@ -3742,34 +3525,9 @@ show_ca_status(struct tab *t, const char *uri)
 	    !g_str_has_prefix(uri, "https://"))
 		return;
 
-	/*
-	 * Cut the uri to get the certs off the homepage. We can't use the
-	 * full URI here since it may include arguments and we don't want to make
-	 * these requests multiple times.
-	 */
-	cut_uri = g_strdup(uri);
-	s = cut_uri;
-	for (i = 0; i < 3; ++i)
-		s = strchr(&(s[1]), '/');
-	s[1] = '\0';
-
-	msg = soup_message_new("HEAD", cut_uri);
-	g_free(cut_uri);
-	if (msg == NULL)
-		return;
-	soup_message_set_flags(msg, SOUP_MESSAGE_NO_REDIRECT);
-	soup_session_send_message(session, msg);
-	if (msg->status_code == SOUP_STATUS_SSL_FAILED ||
-	    msg->status_code == SOUP_STATUS_TLS_FAILED) {
-		DNPRINTF(XT_D_URL, "%s: status not ok: %d\n", uri,
-		    msg->status_code);
-		goto done;
-	}
-	if (!soup_message_get_https_status(msg, &cert, &flags)) {
-		DNPRINTF(XT_D_URL, "%s: invalid response\n", uri);
-		goto done;
-	}
-	if (!G_IS_TLS_CERTIFICATE(cert)) {
+	/* webkit keeps the certificate of the page that it loaded */
+	if (!webkit_web_view_get_tls_info(t->wv, &cert, &flags) ||
+	    cert == NULL) {
 		DNPRINTF(XT_D_URL, "%s: no cert\n", uri);
 		goto done;
 	}
@@ -3801,7 +3559,6 @@ show_ca_status(struct tab *t, const char *uri)
 	}
 
 done:
-	g_object_unref(msg);
 	if (!strcmp(col_str, XT_COLOR_WHITE) || nocolor) {
 #if GTK_CHECK_VERSION(3, 0, 0)
 		gtk_widget_set_name(t->uri_entry, XT_CSS_NORMAL);
@@ -3829,21 +3586,6 @@ done:
 		statusbar_modify_attr(t, XT_COLOR_BLACK, col_str);
 #endif
 	}
-}
-
-void
-free_favicon(struct tab *t)
-{
-	DNPRINTF(XT_D_DOWNLOAD, "%s: down %p req %p\n",
-	    __func__, t->icon_download, t->icon_request);
-
-	if (t->icon_request)
-		g_object_unref(t->icon_request);
-	if (t->icon_dest_uri)
-		g_free(t->icon_dest_uri);
-
-	t->icon_request = NULL;
-	t->icon_dest_uri = NULL;
 }
 
 void
@@ -3921,288 +3663,125 @@ xt_icon_from_file(struct tab *t, char *uri)
 	g_free(file);
 }
 
-gboolean
-is_valid_icon(char *file)
-{
-	gboolean		valid = 0;
-	const char		*mime_type;
-	GFileInfo		*fi;
-	GFile			*gf;
-
-	gf = g_file_new_for_path(file);
-	fi = g_file_query_info(gf, G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE, 0,
-	    NULL, NULL);
-	mime_type = g_file_info_get_content_type(fi);
-	valid = g_strcmp0(mime_type, "image/x-ico") == 0 ||
-	    g_strcmp0(mime_type, "image/vnd.microsoft.icon") == 0 ||
-	    g_strcmp0(mime_type, "image/png") == 0 ||
-	    g_strcmp0(mime_type, "image/gif") == 0 ||
-	    g_strcmp0(mime_type, "application/octet-stream") == 0;
-	g_object_unref(fi);
-	g_object_unref(gf);
-
-	return (valid);
-}
-
-void
-set_favicon_from_file(struct tab *t, char *uri)
-{
-	struct stat		sb;
-	char			*file;
-
-	if (t == NULL || uri == NULL)
-		return;
-
-	if (g_str_has_prefix(uri, "file://"))
-		file = g_filename_from_uri(uri, NULL, NULL);
-	else
-		file = g_strdup(uri);
-
-	if (file == NULL)
-		return;
-
-	DNPRINTF(XT_D_DOWNLOAD, "%s: loading %s\n", __func__, file);
-
-	if (!stat(file, &sb)) {
-		if (sb.st_size == 0 || !is_valid_icon(file)) {
-			/* corrupt icon so trash it */
-			DNPRINTF(XT_D_DOWNLOAD, "%s: corrupt icon %s\n",
-			    __func__, file);
-			unlink(file);
-			/* no need to set icon to default here */
-			goto done;
-		}
-	}
-	xt_icon_from_file(t, file);
-done:
-	g_free(file);
-}
-
-void
-favicon_download_status_changed_cb(WebKitDownload *download, GParamSpec *spec,
-    WebKitWebView *wv)
-{
-	WebKitDownloadStatus	status = webkit_download_get_status(download);
-	struct tab		*tt = NULL, *t = NULL;
-
-	/*
-	 * find the webview instead of passing in the tab as it could have been
-	 * deleted from underneath us.
-	 */
-	TAILQ_FOREACH(tt, &tabs, entry) {
-		if (tt->wv == wv) {
-			t = tt;
-			break;
-		}
-	}
-	if (t == NULL)
-		return;
-
-	DNPRINTF(XT_D_DOWNLOAD, "%s: tab %d status %d\n",
-	    __func__, t->tab_id, status);
-
-	switch (status) {
-	case WEBKIT_DOWNLOAD_STATUS_ERROR:
-		/* -1 */
-		t->icon_download = NULL;
-		free_favicon(t);
-		break;
-	case WEBKIT_DOWNLOAD_STATUS_CREATED:
-		/* 0 */
-		break;
-	case WEBKIT_DOWNLOAD_STATUS_STARTED:
-		/* 1 */
-		break;
-	case WEBKIT_DOWNLOAD_STATUS_CANCELLED:
-		/* 2 */
-		DNPRINTF(XT_D_DOWNLOAD, "%s: freeing favicon %d\n",
-		    __func__, t->tab_id);
-		t->icon_download = NULL;
-		free_favicon(t);
-		break;
-	case WEBKIT_DOWNLOAD_STATUS_FINISHED:
-		/* 3 */
-
-		DNPRINTF(XT_D_DOWNLOAD, "%s: setting icon to %s\n",
-		    __func__, t->icon_dest_uri);
-		set_favicon_from_file(t, t->icon_dest_uri);
-		/* these will be freed post callback */
-		t->icon_request = NULL;
-		t->icon_download = NULL;
-		break;
-	default:
-		break;
-	}
-}
-
 void
 abort_favicon_download(struct tab *t)
 {
-	DNPRINTF(XT_D_DOWNLOAD, "%s: down %p\n", __func__, t->icon_download);
-
-#if !WEBKIT_CHECK_VERSION(1, 4, 0)
-	if (t->icon_download) {
-		g_signal_handlers_disconnect_by_func(G_OBJECT(t->icon_download),
-		    G_CALLBACK(favicon_download_status_changed_cb), t->wv);
-		webkit_download_cancel(t->icon_download);
-		t->icon_download = NULL;
-	} else
-		free_favicon(t);
-#endif
-
 	xt_icon_from_name(t, "text-html");
 }
 
 void
-notify_icon_loaded_cb(WebKitWebView *wv, gchar *uri, struct tab *t)
+notify_favicon_cb(WebKitWebView *wv, GParamSpec *pspec, struct tab *t)
 {
-	DNPRINTF(XT_D_DOWNLOAD, "%s %s\n", __func__, uri);
-
-	if (uri == NULL || t == NULL)
-		return;
-
-#if WEBKIT_CHECK_VERSION(1, 4, 0)
-	/* take icon from WebKitIconDatabase */
+	cairo_surface_t		*cs;
 	GdkPixbuf		*pb = NULL;
 
-/* webkit_web_view_get_icon_pixbuf is depreciated in 1.8 */
-#if WEBKIT_CHECK_VERSION(1, 8, 0)
-	/*
-	 * If the page was not loaded (for example, via ssl_strict_certs), do
-	 * not attempt to get the webview's pixbuf.  This prevents a CRITICAL
-	 * glib warning.
-	 */
-	if (wv && webkit_web_view_get_uri(wv))
-		pb = webkit_web_view_try_get_favicon_pixbuf(wv, 0, 0);
-#else
-	if (wv && webkit_web_view_get_uri(wv))
-		pb = webkit_web_view_get_icon_pixbuf(wv);
-#endif
+	/* an about page has its own icon */
+	if (t->xtp_meaning != XT_XTP_TAB_MEANING_NORMAL)
+		return;
+
+	if ((cs = webkit_web_view_get_favicon(wv)) != NULL)
+		pb = gdk_pixbuf_get_from_surface(cs, 0, 0,
+		    cairo_image_surface_get_width(cs),
+		    cairo_image_surface_get_height(cs));
 	if (pb) {
 		xt_icon_from_pixbuf(t, pb);
 		g_object_unref(pb);
 	} else
 		xt_icon_from_name(t, "text-html");
-#elif WEBKIT_CHECK_VERSION(1, 1, 18)
-	/* download icon to cache dir */
-	gchar			*name_hash, file[PATH_MAX];
-	struct stat		sb;
+}
 
-	if (t->icon_request) {
-		DNPRINTF(XT_D_DOWNLOAD, "%s: download in progress\n", __func__);
-		return;
+static void
+load_done(struct tab *t)
+{
+	gtk_spinner_stop(GTK_SPINNER(t->spinner));
+	gtk_widget_hide(t->spinner);
+	gtk_widget_set_sensitive(GTK_WIDGET(t->stop), FALSE);
+}
+
+static void
+load_update_buttons(struct tab *t)
+{
+	gtk_widget_set_sensitive(GTK_WIDGET(t->backward),
+	    can_go_back_for_real(t));
+	gtk_widget_set_sensitive(GTK_WIDGET(t->forward),
+	    can_go_forward_for_real(t));
+}
+
+/* the white lists must be in effect before the page is parsed */
+static void
+apply_whitelists(struct tab *t, const gchar *uri)
+{
+	if (enable_cookie_whitelist)
+		check_and_set_cookie(uri, t);
+	if (enable_js_whitelist)
+		check_and_set_js(uri, t);
+}
+
+gboolean
+load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
+    struct tab *t)
+{
+	char			*msg, *html;
+
+	DNPRINTF(XT_D_URL, "%s: %s: %s\n", __func__, uri, err->message);
+
+	/* a download or a stopped load is not an error */
+	if (g_error_matches(err, WEBKIT_NETWORK_ERROR,
+	    WEBKIT_NETWORK_ERROR_CANCELLED) ||
+	    g_error_matches(err, WEBKIT_POLICY_ERROR,
+	    WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
+		t->load_status = XT_LOAD_FINISHED;
+		t->load_skip = 1;
+		load_done(t);
+		return (TRUE);
 	}
 
-	/* check to see if we got the icon in cache */
-	name_hash = g_compute_checksum_for_string(G_CHECKSUM_SHA256, uri, -1);
-	snprintf(file, sizeof file, "%s" PS "%s.ico", cache_dir, name_hash);
-	g_free(name_hash);
+	t->load_status = XT_LOAD_FAILED;
+	t->load_skip = 1;
+	load_done(t);
+	gtk_label_set_text(GTK_LABEL(t->label), get_title(t, FALSE));
+	gtk_label_set_text(GTK_LABEL(t->tab_elems.label), get_title(t, FALSE));
+	set_status(t, "%s", err->message);
+	load_update_buttons(t);
 
-	if (!stat(file, &sb)) {
-		if (sb.st_size > 0) {
-			DNPRINTF(XT_D_DOWNLOAD, "%s: loading from cache %s\n",
-			    __func__, file);
-			set_favicon_from_file(t, file);
-			return;
-		}
+	/* the error page of webkit is always white */
+	msg = g_markup_escape_text(err->message, -1);
+	html = g_strdup_printf("<html><head>" XT_SCHEME_STYLE "</head>"
+	    "<body>%s</body></html>", msg);
+	webkit_web_view_load_alternate_html(wv, html, uri, NULL);
+	g_free(html);
+	g_free(msg);
 
-		/* corrupt icon so trash it */
-		DNPRINTF(XT_D_DOWNLOAD, "%s: corrupt icon %s\n",
-		    __func__, file);
-		unlink(file);
-	}
-
-	/* create download for icon */
-	t->icon_request = webkit_network_request_new(uri);
-	if (t->icon_request == NULL) {
-		DNPRINTF(XT_D_DOWNLOAD, "%s: invalid uri %s\n",
-		    __func__, uri);
-		return;
-	}
-
-	t->icon_download = webkit_download_new(t->icon_request);
-	if (t->icon_download == NULL)
-		return;
-
-	/* we have to free icon_dest_uri later */
-	if ((t->icon_dest_uri = g_filename_to_uri(file, NULL, NULL)) == NULL)
-		return;
-	webkit_download_set_destination_uri(t->icon_download,
-	    t->icon_dest_uri);
-
-	if (webkit_download_get_status(t->icon_download) ==
-	    WEBKIT_DOWNLOAD_STATUS_ERROR) {
-		g_object_unref(t->icon_request);
-		g_free(t->icon_dest_uri);
-		t->icon_request = NULL;
-		t->icon_dest_uri = NULL;
-		return;
-	}
-
-	g_signal_connect(G_OBJECT(t->icon_download), "notify::status",
-	    G_CALLBACK(favicon_download_status_changed_cb), t->wv);
-
-	webkit_download_start(t->icon_download);
-#endif
+	return (TRUE);
 }
 
 void
-notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
+load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 {
 	const gchar		*uri = NULL;
 	struct history		*h, find;
 	struct karg		a;
-#if !GTK_CHECK_VERSION(3, 0, 0)
-	gchar			*text, *base;
-#endif
 
-	DNPRINTF(XT_D_URL, "notify_load_status_cb: %d  %s\n",
-	    webkit_web_view_get_load_status(wview),
+	DNPRINTF(XT_D_URL, "load_changed_cb: %d  %s\n", ev,
 	    get_uri(t) ? get_uri(t) : "NOTHING");
 
-	if (t == NULL) {
-		show_oops(NULL, "notify_load_status_cb invalid parameters");
-		return;
-	}
-
-	switch (webkit_web_view_get_load_status(wview)) {
-	case WEBKIT_LOAD_PROVISIONAL:
-		/* 0 */
+	switch (ev) {
+	case WEBKIT_LOAD_STARTED:
+		t->load_status = XT_LOAD_PROVISIONAL;
+		t->load_skip = 0;
 		abort_favicon_download(t);
-#if GTK_CHECK_VERSION(2, 20, 0)
 		gtk_widget_show(t->spinner);
 		gtk_spinner_start(GTK_SPINNER(t->spinner));
-#endif
 		t->download_requested = 0;
 
 		gtk_widget_set_sensitive(GTK_WIDGET(t->stop), TRUE);
 
 		/* assume we are a new address */
-#if GTK_CHECK_VERSION(3, 0, 0)
 		gtk_widget_set_name(t->uri_entry, XT_CSS_NORMAL);
 		statusbar_modify_attr(t, XT_CSS_NORMAL);
-#else
-		text = gdk_color_to_string(
-		    &t->default_style->text[GTK_STATE_NORMAL]);
-		base = gdk_color_to_string(
-		    &t->default_style->base[GTK_STATE_NORMAL]);
-		gtk_widget_modify_base(t->uri_entry, GTK_STATE_NORMAL,
-		    &t->default_style->base[GTK_STATE_NORMAL]);
-		statusbar_modify_attr(t, text, base);
-		g_free(text);
-		g_free(base);
-#endif
 
-		/* DOM is changing, unreference the previous focused element */
-#if WEBKIT_CHECK_VERSION(1, 5, 0)
-		if (t->active)
-			g_object_unref(t->active);
-		t->active = NULL;
-		if (t->active_text) {
-			g_free(t->active_text);
-			t->active_text = NULL;
-		}
-#endif
+		if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
+			apply_whitelists(t, webkit_web_view_get_uri(wview));
 
 		/* take focus if we are visible */
 		focus_webview(t);
@@ -4211,8 +3790,22 @@ notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 		marks_clear(t);
 		break;
 
+	case WEBKIT_LOAD_REDIRECTED:
+		if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
+			apply_whitelists(t, webkit_web_view_get_uri(wview));
+		break;
+
 	case WEBKIT_LOAD_COMMITTED:
-		/* 1 */
+		/* a page without a dark scheme expects a white canvas */
+		wk2_set_canvas(t, 0);
+
+		/* keep the failed state when webkit shows the error page */
+		if (t->load_status == XT_LOAD_FAILED)
+			break;
+		t->load_status = XT_LOAD_COMMITTED;
+		t->dom_input = 0;
+		t->focus_frame[0] = '\0';
+
 		uri = get_uri(t);
 		if (uri == NULL)
 			return;
@@ -4231,18 +3824,6 @@ notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 			t->item = NULL;
 		}
 
-		/* check if js white listing is enabled */
-		if (enable_plugin_whitelist)
-			check_and_set_pl(uri, t);
-		if (enable_cookie_whitelist)
-			check_and_set_cookie(uri, t);
-		if (enable_js_whitelist)
-			check_and_set_js(uri, t);
-
-		if (t->styled)
-			apply_style(t);
-
-
 		/* we know enough to autosave the session */
 		if (session_autosave) {
 			a.s = NULL;
@@ -4250,13 +3831,19 @@ notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 		}
 
 		show_ca_status(t, uri);
-		run_script(t, JS_HINTING);
-		if (enable_autoscroll)
-			run_script(t, JS_AUTOSCROLL);
 		break;
 
-	case WEBKIT_LOAD_FIRST_VISUALLY_NON_EMPTY_LAYOUT:
-		/* 3 */
+	case WEBKIT_LOAD_FINISHED:
+		load_done(t);
+		if (t->load_skip || t->load_status == XT_LOAD_FAILED) {
+			/* the error page itself also finishes */
+			t->load_skip = 0;
+			break;
+		}
+		t->load_status = XT_LOAD_FINISHED;
+		if ((uri = get_uri(t)) == NULL)
+			return;
+
 		if (color_visited_uris) {
 			color_visited(t, color_visited_helper());
 
@@ -4264,17 +3851,11 @@ notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 			 * This colors the links you middle-click (open in new
 			 * tab) in the current tab.
 			 */
-			if (t->tab_id != gtk_notebook_get_current_page(notebook) &&
-			    (uri = get_uri(t)) != NULL)
+			if (t->tab_id != gtk_notebook_get_current_page(notebook)
+			    && get_current_tab() != NULL)
 				color_visited(get_current_tab(),
-				    g_strdup_printf("{'%s' : 'dummy'}", uri));
+				    color_visited_one(uri));
 		}
-		break;
-
-	case WEBKIT_LOAD_FINISHED:
-		/* 2 */
-		if ((uri = get_uri(t)) == NULL)
-			return;
 
 		/* autorun some js if enabled */
 		js_autorun(t);
@@ -4297,42 +3878,10 @@ notify_load_status_cb(WebKitWebView* wview, GParamSpec* pspec, struct tab *t)
 			set_status(t, "%s", (char *)uri);
 		else
 			set_status(t, "%s", get_title(t, FALSE));
-		gtk_widget_set_sensitive(GTK_WIDGET(t->stop), FALSE);
-#if GTK_CHECK_VERSION(2, 20, 0)
-		gtk_spinner_stop(GTK_SPINNER(t->spinner));
-		gtk_widget_hide(t->spinner);
-#endif
-		break;
-
-#if WEBKIT_CHECK_VERSION(1, 1, 18)
-	case WEBKIT_LOAD_FAILED:
-		/* 4 */
-		if (!t->download_requested) {
-			gtk_label_set_text(GTK_LABEL(t->label),
-			    get_title(t, FALSE));
-			gtk_label_set_text(GTK_LABEL(t->tab_elems.label),
-			    get_title(t, FALSE));
-			set_status(t, "%s", (char *)get_title(t, FALSE));
-			gtk_window_set_title(GTK_WINDOW(main_window),
-			    get_title(t, TRUE));
-		} else {
-
-		}
-#endif
-	default:
-#if GTK_CHECK_VERSION(2, 20, 0)
-		gtk_spinner_stop(GTK_SPINNER(t->spinner));
-		gtk_widget_hide(t->spinner);
-#endif
-		gtk_widget_set_sensitive(GTK_WIDGET(t->stop), FALSE);
 		break;
 	}
 
-	gtk_widget_set_sensitive(GTK_WIDGET(t->backward),
-	    can_go_back_for_real(t));
-
-	gtk_widget_set_sensitive(GTK_WIDGET(t->forward),
-	    can_go_forward_for_real(t));
+	load_update_buttons(t);
 }
 
 void
@@ -4388,7 +3937,7 @@ get_domain(const gchar *host)
 void
 js_autorun(struct tab *t)
 {
-	SoupURI			*su = NULL;
+	struct xt_uri			*su = NULL;
 	const gchar		*uri;
 	size_t			got_default = 0, got_host = 0;
 	struct stat		sb;
@@ -4405,10 +3954,10 @@ js_autorun(struct tab *t)
 	    g_str_has_prefix(uri, "https://")))
 		goto done;
 
-	su = soup_uri_new(uri);
+	su = xt_uri_new(uri);
 	if (su == NULL)
 		goto done;
-	if (!SOUP_URI_VALID_FOR_HTTP(su))
+	if (!xt_uri_valid_for_http(su))
 		goto done;
 
 	DNPRINTF(XT_D_JS, "%s: host: %s domain: %s\n", __func__,
@@ -4463,11 +4012,11 @@ nofile:
 	}
 
 	DNPRINTF(XT_D_JS, "%s: about to run script\n", __func__);
-	run_script(t, js);
+	run_page_js(t, js);
 
 done:
 	if (su)
-		soup_uri_free(su);
+		xt_uri_free(su);
 	if (js)
 		g_free(js);
 	if (deffile)
@@ -4483,7 +4032,7 @@ webview_progress_changed_cb(WebKitWebView *wv, GParamSpec *pspec, struct tab *t)
 {
 	gdouble			progress;
 
-	progress = webkit_web_view_get_progress(wv);
+	progress = webkit_web_view_get_estimated_load_progress(wv);
 	gtk_entry_set_progress_fraction(GTK_ENTRY(t->sbe.uri),
 	    progress > (1.0 - 0.0001) ? 0 : progress);
 	gtk_entry_set_progress_fraction(GTK_ENTRY(t->uri_entry),
@@ -4492,576 +4041,183 @@ webview_progress_changed_cb(WebKitWebView *wv, GParamSpec *pspec, struct tab *t)
 	update_statusbar_position(NULL, NULL);
 }
 
-int
-strict_transport_rb_cmp(struct strict_transport *a, struct strict_transport *b)
+/* schemes that a page can use but that a person can't type */
+static int
+is_page_scheme(const char *uri)
 {
-	char			*p1, *p2;
-	int			l1, l2;
-
-	/* compare strings from the end */
-	l1 = strlen(a->host);
-	l2 = strlen(b->host);
-
-	p1 = a->host + l1;
-	p2 = b->host + l2;
-	for (; *p1 == *p2 && p1 > a->host && p2 > b->host;
-	    p1--, p2--)
-		;
-
-	/*
-	 * Check if we need to do pattern expansion,
-	 * or if we're just keeping the tree in order
-	 */
-	if (a->flags & XT_STS_FLAGS_EXPAND &&
-	    b->flags & XT_STS_FLAGS_INCLUDE_SUBDOMAINS) {
-		/* Check if we're matching the
-		 * 'host.xyz' part in '*.host.xyz'
-		 */
-		if (p2 == b->host && (p1 == a->host || *(p1-1) == '.')) {
-			return (0);
-		}
-	}
-
-	if (p1 == a->host && p2 == b->host)
-		return (0);
-	if (p1 == a->host)
-		return (1);
-	if (p2 == b->host)
-		return (-1);
-
-	if (*p1 < *p2)
-		return (-1);
-	if (*p1 > *p2)
-		return (1);
-
-	return (0);
-}
-RB_GENERATE(strict_transport_tree, strict_transport, entry,
-    strict_transport_rb_cmp);
-
-int
-strict_transport_add(const char *domain, time_t timeout, int subdomains)
-{
-	struct strict_transport	*d, find;
-	time_t			now;
-	FILE			*f;
-
-	if (enable_strict_transport == FALSE)
-		return (0);
-
-	DPRINTF("strict_transport_add(%s,%" PRIi64 ",%d)\n", domain,
-	    (uint64_t)timeout, subdomains);
-
-	now = time(NULL);
-	if (timeout < now)
-		return (0);
-
-	find.host = (char *)domain;
-	find.flags = 0;
-	d = RB_FIND(strict_transport_tree, &st_tree, &find);
-
-	/* update flags */
-	if (d) {
-		/* check if update is needed */
-		if (d->timeout == timeout &&
-		    (d->flags & XT_STS_FLAGS_INCLUDE_SUBDOMAINS) == subdomains)
-			return (0);
-
-		d->timeout = timeout;
-		if (subdomains)
-			d->flags |= XT_STS_FLAGS_INCLUDE_SUBDOMAINS;
-
-		/* We're still initializing */
-		if (strict_transport_file == NULL)
-			return (0);
-
-		if ((f = fopen(strict_transport_file, "w")) == NULL) {
-			show_oops(NULL,
-			    "can't open strict-transport rules file");
-			return (1);
-		}
-
-		fprintf(f, "# Generated file - do not update unless you know "
-		    "what you're doing\n");
-		RB_FOREACH(d, strict_transport_tree, &st_tree) {
-			if (d->timeout < now)
-				continue;
-			fprintf(f, "%s\t%" PRIi64 "\t%d\n", d->host,
-			    (uint64_t)d->timeout,
-			    d->flags & XT_STS_FLAGS_INCLUDE_SUBDOMAINS);
-		}
-		fclose(f);
-	} else {
-		d = g_malloc(sizeof *d);
-		d->host= g_strdup(domain);
-		d->timeout = timeout;
-		if (subdomains)
-			d->flags = XT_STS_FLAGS_INCLUDE_SUBDOMAINS;
-		else
-			d->flags = 0;
-		RB_INSERT(strict_transport_tree, &st_tree, d);
-
-		/* We're still initializing */
-		if (strict_transport_file == NULL)
-			return (0);
-
-		if ((f = fopen(strict_transport_file, "a+")) == NULL) {
-			show_oops(NULL,
-			    "can't open strict-transport rules file");
-			return (1);
-		}
-
-		fseek(f, 0, SEEK_END);
-		fprintf(f,"%s\t%" PRIi64 "\t%d\n", d->host, (uint64_t)timeout,
-		    subdomains);
-		fclose(f);
-	}
-	return (0);
+	return (g_str_has_prefix(uri, "data:") ||
+	    g_str_has_prefix(uri, "blob:") ||
+	    g_str_has_prefix(uri, "javascript:") ||
+	    g_str_has_prefix(uri, "webkit:"));
 }
 
-int
-strict_transport_check(const char *host)
+static gboolean
+navigation_policy(struct tab *t, WebKitPolicyDecision *d, int new_window)
 {
-	static struct strict_transport	*d = NULL;
-	struct strict_transport		find;
+	WebKitNavigationAction		*na;
+	const char			*uri;
+	guint				mods;
 
-	if (enable_strict_transport == FALSE)
-		return (0);
-
-	find.host = (char *)host;
-
-	/* match for domains that include subdomains */
-	find.flags = XT_STS_FLAGS_EXPAND;
-
-	/* First, check if we're already at the right node */
-	if (d != NULL && strict_transport_rb_cmp(&find, d) == 0) {
-		return (1);
-	}
-
-	d = RB_FIND(strict_transport_tree, &st_tree, &find);
-	if (d != NULL)
-		return (1);
-
-	return (0);
-}
-
-int
-strict_transport_init()
-{
-	char			file[PATH_MAX];
-	char			delim[3];
-	char			*rule;
-	char			*ptr;
-	FILE			*f;
-	size_t			len;
-	time_t			timeout, now;
-	int			subdomains;
-
-	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_STS_FILE);
-	if ((f = fopen(file, "r")) == NULL) {
-		strict_transport_file = g_strdup(file);
-		return (0);
-	}
-
-	delim[0] = '\\';
-	delim[1] = '\\';
-	delim[2] = '#';
-	rule = NULL;
-	now = time(NULL);
-
-	for (;;) {
-		if ((rule = fparseln(f, &len, NULL, delim, 0)) == NULL) {
-			if (!feof(f) || ferror(f))
-				goto corrupt_file;
-			else
-				break;
-		}
-
-		/* get second entry */
-		if ((ptr = strpbrk(rule, " \t")) == NULL)
-			goto corrupt_file;
-
-		*ptr++ = '\0';
-		timeout = atoi(ptr);
-
-		/* get third entry */
-		if ((ptr = strpbrk(ptr, " \t")) == NULL)
-			goto corrupt_file;
-
-		ptr ++;
-		subdomains = atoi(ptr);
-
-		if (timeout > now)
-			strict_transport_add(rule, timeout, subdomains);
-		free(rule);
-	}
-
-	fclose(f);
-	strict_transport_file = g_strdup(file);
-	return (0);
-
-corrupt_file:
-	startpage_add("strict-transport rules file ('%s') is corrupt", file);
-	if (rule)
-		free(rule);
-	fclose(f);
-	return (1);
-}
-
-int
-force_https_check(const char *uri)
-{
-	struct wl_entry		*w = NULL;
-
-	if (uri == NULL)
-		return (0);
-
-	if ((w = wl_find_uri(uri, &force_https)) == NULL)
-		return (0);
-	else
-		return (1);
-}
-
-void
-strict_transport_security_cb(SoupMessage *msg, gpointer data)
-{
-	SoupURI		*uri;
-	const char	*sts;
-	char		*ptr;
-	time_t		timeout = 0;
-	int		subdomains = FALSE;
-
-	if (msg == NULL)
-		return;
-
-	sts = soup_message_headers_get_one(msg->response_headers,
-	    "Strict-Transport-Security");
-	uri = soup_message_get_uri(msg);
-
-	if (sts == NULL || uri == NULL)
-		return;
-
-	if ((ptr = strcasestr(sts, "max-age="))) {
-		ptr += strlen("max-age=");
-		timeout = atoll(ptr);
-	} else
-		return; /* malformed header - max-age must be included */
-
-	if ((ptr = strcasestr(sts, "includeSubDomains")))
-		subdomains = TRUE;
-
-	strict_transport_add(uri->host, timeout + time(NULL), subdomains);
-}
-
-void
-session_rq_cb(SoupSession *s, SoupMessage *msg, SoupSocket *socket,
-    gpointer data)
-{
-	SoupURI			*dest;
-	SoupURI			*ref_uri;
-	const char		*ref;
-
-	char			*ref_suffix;
-	char			*dest_suffix;
-
-	if (s == NULL || msg == NULL)
-		return;
-
-	if (enable_strict_transport) {
-		soup_message_add_header_handler(msg, "finished",
-		    "Strict-Transport-Security",
-		    G_CALLBACK(strict_transport_security_cb), NULL);
-	}
-
-	if (referer_mode == XT_REFERER_ALWAYS)
-		return;
-
-	/* Check if referer is set - and what the user requested for referers */
-	ref = soup_message_headers_get_one(msg->request_headers, "Referer");
-	if (ref) {
-		DNPRINTF(XT_D_NAV, "session_rq_cb: Referer: %s\n", ref);
-		switch (referer_mode) {
-		case XT_REFERER_NEVER:
-			DNPRINTF(XT_D_NAV, "session_rq_cb: removing referer\n");
-			soup_message_headers_remove(msg->request_headers,
-			    "Referer");
-			break;
-		case XT_REFERER_SAME_DOMAIN:
-			ref_uri = soup_uri_new(ref);
-			dest = soup_message_get_uri(msg);
-
-			if (ref_uri == NULL || dest == NULL)
-				return;
-
-			ref_suffix = tld_get_suffix(ref_uri->host);
-			dest_suffix = tld_get_suffix(dest->host);
-
-			if (ref_suffix && dest_suffix &&
-			    strcmp(ref_suffix, dest_suffix) != 0) {
-				soup_message_headers_remove(msg->request_headers,
-				    "Referer");
-				DNPRINTF(XT_D_NAV, "session_rq_cb: removing "
-				    "referer (not same domain) (suffixes: %s - %s)\n",
-				    ref_suffix, dest_suffix);
-			}
-			soup_uri_free(ref_uri);
-			break;
-		case XT_REFERER_SAME_FQDN:
-			ref_uri = soup_uri_new(ref);
-			dest = soup_message_get_uri(msg);
-
-			if (ref_uri == NULL || dest == NULL)
-				return;
-
-			if (strcmp(ref_uri->host, dest->host) != 0) {
-				soup_message_headers_remove(msg->request_headers,
-				    "Referer");
-				DNPRINTF(XT_D_NAV, "session_rq_cb: removing "
-				    "referer (not same fqdn) (should be %s)\n",
-				    dest->host);
-			}
-			soup_uri_free(ref_uri);
-			break;
-		case XT_REFERER_CUSTOM:
-			DNPRINTF(XT_D_NAV, "session_rq_cb: setting referer "
-			    "to %s\n", referer_custom);
-			soup_message_headers_replace(msg->request_headers,
-			    "Referer", referer_custom);
-			break;
-		}
-	}
-}
-
-int
-webview_npd_cb(WebKitWebView *wv, WebKitWebFrame *wf,
-    WebKitNetworkRequest *request, WebKitWebNavigationAction *na,
-    WebKitWebPolicyDecision *pd, struct tab *t)
-{
-	WebKitWebNavigationReason	reason;
-	char				*uri;
-
-	if (t == NULL) {
-		show_oops(NULL, "webview_npd_cb invalid parameters");
-		return (FALSE);
-	}
-
-	DNPRINTF(XT_D_NAV, "webview_npd_cb: ctrl_click %d %s\n",
-	    t->ctrl_click,
-	    webkit_network_request_get_uri(request));
-
-	uri = (char *)webkit_network_request_get_uri(request);
+	na = webkit_navigation_policy_decision_get_navigation_action(
+	    WEBKIT_NAVIGATION_POLICY_DECISION(d));
+	uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(
+	    na));
+	DNPRINTF(XT_D_NAV, "%s: %s\n", __func__, uri);
 
 	if (!auto_load_images && t->load_images) {
-
 		/* Disable autoloading of images, now that we're done loading
 		 * them. */
 		g_object_set(G_OBJECT(t->settings),
 		    "auto-load-images", FALSE, (char *)NULL);
-		webkit_web_view_set_settings(t->wv, t->settings);
-
 		t->load_images = FALSE;
 	}
 
 	/* If this is an xtp url, we don't load anything else. */
-	if (parse_xtp_url(t, uri)) {
-		webkit_web_policy_decision_ignore(pd);
+	if (parse_xtp_url(t, uri) || parse_custom_uri(t, uri)) {
+		webkit_policy_decision_ignore(d);
 		return (TRUE);
 	}
 
-	if (parse_custom_uri(t, uri)) {
-		webkit_web_policy_decision_ignore(pd);
-		return (TRUE);
-	}
-
-	if (valid_url_type(uri)) {
+	/* our own about pages use the bare scheme as their address */
+	if (valid_url_type(uri) && !is_page_scheme(uri)) {
 		show_oops(t, "Stopping attempt to load an invalid URI (possible"
 		    " bait and switch attack)");
-		webkit_web_policy_decision_ignore(pd);
+		webkit_policy_decision_ignore(d);
 		return (TRUE);
 	}
 
-	if ((t->mode == XT_MODE_HINT && t->new_tab) || t->ctrl_click) {
-		t->ctrl_click = 0;
+	if (webkit_navigation_action_get_navigation_type(na) !=
+	    WEBKIT_NAVIGATION_TYPE_LINK_CLICKED)
+		return (FALSE);
+
+	mods = webkit_navigation_action_get_modifiers(na);
+	if (webkit_navigation_action_get_mouse_button(na) == 2 ||
+	    (webkit_navigation_action_get_mouse_button(na) == 1 &&
+	    CLEAN(mods) == GDK_CONTROL_MASK)) {
 		create_new_tab(uri, NULL, ctrl_click_focus, -1);
-		webkit_web_policy_decision_ignore(pd);
-		return (TRUE); /* we made the decission */
+		webkit_policy_decision_ignore(d);
+		return (TRUE); /* we made the decision */
 	}
 
-	/*
-	 * This is a little hairy but it comes down to this:
-	 * when we run in whitelist mode we have to assist the browser in
-	 * opening the URL that it would have opened in a new tab.
-	 */
-	reason = webkit_web_navigation_action_get_reason(na);
-	if (reason == WEBKIT_WEB_NAVIGATION_REASON_LINK_CLICKED) {
+	if (!new_window)
 		set_normal_tab_meaning(t);
-		if (enable_scripts == 0 && enable_cookie_whitelist == 1)
-			load_uri(t, uri);
-		webkit_web_policy_decision_use(pd);
-		return (TRUE); /* we made the decision */
+
+	return (FALSE);
+}
+
+static gboolean
+response_policy(struct tab *t, WebKitPolicyDecision *d)
+{
+	WebKitResponsePolicyDecision	*rd = WEBKIT_RESPONSE_POLICY_DECISION(d);
+	WebKitURIResponse		*r;
+	const char			*mime, *uri;
+
+	r = webkit_response_policy_decision_get_response(rd);
+	uri = webkit_uri_response_get_uri(r);
+	mime = webkit_uri_response_get_mime_type(r);
+	DNPRINTF(XT_D_DOWNLOAD, "%s: tab %d mime %s\n", __func__, t->tab_id,
+	    mime);
+
+	if (webkit_response_policy_decision_is_main_frame_main_resource(rd))
+		apply_whitelists(t, uri);
+
+	if (mime && run_mimehandler(t, (char *)mime, uri) == 0) {
+		webkit_policy_decision_ignore(d);
+		focus_webview(t);
+		return (TRUE);
+	}
+
+	if (!webkit_response_policy_decision_is_mime_type_supported(rd)) {
+		webkit_policy_decision_download(d);
+		return (TRUE);
 	}
 
 	return (FALSE);
 }
 
-void
-webview_rrs_cb(WebKitWebView *wv, WebKitWebFrame *wf, WebKitWebResource *res,
-    WebKitNetworkRequest *request, WebKitNetworkResponse *response,
-    struct tab *t)
+gboolean
+decide_policy_cb(WebKitWebView *wv, WebKitPolicyDecision *d,
+    WebKitPolicyDecisionType type, struct tab *t)
 {
-	SoupMessage		*msg = NULL;
-	SoupURI			*uri = NULL;
-	struct http_accept	ha_find, *ha = NULL;
-	struct user_agent	ua_find, *ua = NULL;
-	struct domain_id	di_find, *di = NULL;
-	char			*uri_s = NULL;
-
-	msg = webkit_network_request_get_message(request);
-	if (!msg)
-		return;
-
-	uri = soup_message_get_uri(msg);
-	if (!uri)
-		return;
-	uri_s = soup_uri_to_string(uri, FALSE);
-
-	if (strcmp(uri->scheme, SOUP_URI_SCHEME_HTTP) == 0) {
-		if (strict_transport_check(uri->host) ||
-		    force_https_check(uri_s)) {
-			DNPRINTF(XT_D_NAV, "webview_rrs_cb: force https for %s\n",
-					uri->host);
-			soup_uri_set_scheme(uri, SOUP_URI_SCHEME_HTTPS);
-		}
+	switch (type) {
+	case WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION:
+		return (navigation_policy(t, d, 0));
+	case WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION:
+		return (navigation_policy(t, d, 1));
+	case WEBKIT_POLICY_DECISION_TYPE_RESPONSE:
+		return (response_policy(t, d));
 	}
-
-	if (do_not_track)
-		soup_message_headers_append(msg->request_headers, "DNT", "1");
-
-	/*
-	 * Check if resources on this domain have been loaded before.  If
-	 * not, add the current tab's http-accept and user-agent id's to a
-	 * new domain_id and insert into the RB tree.  Use these http headers
-	 * for all resources loaded from this domain for the lifetime of the
-	 * browser.
-	 */
-	if ((di_find.domain = uri->host) == NULL)
-		goto done;
-	if ((di = RB_FIND(domain_id_list, &di_list, &di_find)) == NULL) {
-		di = g_malloc(sizeof *di);
-		di->domain = g_strdup(uri->host);
-		di->ua_id = t->user_agent_id++;
-		di->ha_id = t->http_accept_id++;
-		RB_INSERT(domain_id_list, &di_list, di);
-
-		ua_find.id = t->user_agent_id;
-		ua = RB_FIND(user_agent_list, &ua_list, &ua_find);
-		if (ua == NULL)
-			t->user_agent_id = 0;
-
-		ha_find.id = t->http_accept_id;
-		ha = RB_FIND(http_accept_list, &ha_list, &ha_find);
-		if (ha == NULL)
-			t->http_accept_id = 0;
-	}
-
-	ua_find.id = di->ua_id;
-	ua = RB_FIND(user_agent_list, &ua_list, &ua_find);
-	ha_find.id = di->ha_id;
-	ha = RB_FIND(http_accept_list, &ha_list, &ha_find);
-
-	if (ua != NULL)
-		soup_message_headers_replace(msg->request_headers,
-		    "User-Agent", ua->value);
-	if (ha != NULL)
-		soup_message_headers_replace(msg->request_headers,
-		    "Accept", ha->value);
-
-done:
-	if (uri_s)
-		g_free(uri_s);
+	return (FALSE);
 }
 
-WebKitWebView *
-webview_cwv_cb(WebKitWebView *wv, WebKitWebFrame *wf, struct tab *t)
+GtkWidget *
+webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 {
 	struct tab		*tt;
-	struct wl_entry		*w = NULL;
 	const gchar		*uri;
-	WebKitWebView		*webview = NULL;
-	int			x = 1;
 
 	DNPRINTF(XT_D_NAV, "webview_cwv_cb: %s\n",
 	    webkit_web_view_get_uri(wv));
 
 	if (tabless) {
 		/* open in current tab */
-		webview = t->wv;
-	} else if (enable_scripts == 0 && enable_js_whitelist == 1) {
-		uri = webkit_web_view_get_uri(wv);
-		if (uri && (w = wl_find_uri(uri, &js_wl)) == NULL)
-			return (NULL);
-
-		if (t->ctrl_click) {
-			x = ctrl_click_focus;
-			t->ctrl_click = 0;
-		}
-		tt = create_new_tab(NULL, NULL, x, -1);
-		webview = tt->wv;
-	} else if (enable_scripts == 1) {
-		if (t->ctrl_click) {
-			x = ctrl_click_focus;
-			t->ctrl_click = 0;
-		}
-		tt = create_new_tab(NULL, NULL, x, -1);
-		webview = tt->wv;
+		uri = webkit_uri_request_get_uri(
+		    webkit_navigation_action_get_request(na));
+		if (uri && strlen(uri))
+			load_uri(t, uri);
+		return (NULL);
 	}
 
-	return (webview);
+	if (enable_js_whitelist && enable_scripts == 0 &&
+	    webkit_navigation_action_get_navigation_type(na) !=
+	    WEBKIT_NAVIGATION_TYPE_LINK_CLICKED) {
+		uri = webkit_web_view_get_uri(wv);
+		if (uri && wl_find_uri(uri, &js_wl) == NULL)
+			return (NULL);
+	}
+
+	/* webkit loads the address in the view that we return */
+	related_wv = wv;
+	tt = create_new_tab(NULL, NULL, 1, -1);
+	related_wv = NULL;
+
+	return (tt ? GTK_WIDGET(tt->wv) : NULL);
 }
 
-gboolean
+static gboolean
+close_tab_idle(gpointer data)
+{
+	struct tab		*t;
+
+	if ((t = wk2_find_tab(data)) != NULL)
+		delete_tab(t);
+	g_object_unref(data);
+
+	return (G_SOURCE_REMOVE);
+}
+
+void
 webview_closewv_cb(WebKitWebView *wv, struct tab *t)
 {
-	const gchar		*uri;
-	struct wl_entry		*w = NULL;
-
 	DNPRINTF(XT_D_NAV, "webview_close_cb: %d\n", t->tab_id);
 
-	if (enable_scripts == 0 && enable_cookie_whitelist == 1) {
-		uri = webkit_web_view_get_uri(wv);
-		if (uri && (w = wl_find_uri(uri, &js_wl)) == NULL)
-			return (FALSE);
-
-		delete_tab(t);
-	} else if (enable_scripts == 1)
-		delete_tab(t);
-
-	return (TRUE);
+	/* the view must live until the signal is done */
+	g_idle_add(close_tab_idle, g_object_ref(wv));
 }
 
-int
-webview_event_cb(GtkWidget *w, GdkEventButton *e, struct tab *t)
+void
+web_process_cb(WebKitWebView *wv, WebKitWebProcessTerminationReason why,
+    struct tab *t)
 {
-	/* we can not eat the event without throwing gtk off so defer it */
-
-	/* catch middle click */
-	if (e->type == GDK_BUTTON_RELEASE && e->button == 2) {
-		t->ctrl_click = 1;
-		goto done;
-	}
-
-	/* catch ctrl click */
-	if (e->type == GDK_BUTTON_RELEASE &&
-	    CLEAN(e->state) == GDK_CONTROL_MASK)
-		t->ctrl_click = 1;
-	else
-		t->ctrl_click = 0;
-done:
-	return (XT_CB_PASSTHROUGH);
+	t->dom_input = 0;
+	load_done(t);
+	show_oops(t, "the web process %s; reload the page",
+	    why == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ?
+	    "used too much memory" : "crashed");
 }
 
 int
-run_mimehandler(struct tab *t, char *mime_type, WebKitNetworkRequest *request)
+run_mimehandler(struct tab *t, char *mime_type, const char *uri)
 {
 	struct mime_type	*m;
 	char			*sv[3];
@@ -5074,7 +4230,7 @@ run_mimehandler(struct tab *t, char *mime_type, WebKitNetworkRequest *request)
 		return (1);
 
 	sv[0] = m->mt_action;
-	sv[1] = (char *)webkit_network_request_get_uri(request);
+	sv[1] = (char *)uri;
 	sv[2] = NULL;
 
 	/* ignore donothing from example config */
@@ -5082,9 +4238,11 @@ run_mimehandler(struct tab *t, char *mime_type, WebKitNetworkRequest *request)
 		return (0);
 
 	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
-	    NULL, &gerr))
+	    NULL, &gerr)) {
 		show_oops(t, "%s: could not spawn process (%s)", __func__,
 		    gerr ? gerr->message : "N/A");
+		g_clear_error(&gerr);
+	}
 	return (0);
 }
 
@@ -5144,89 +4302,72 @@ run_download_mimehandler(char *mime_type, char *file)
 	return (0);
 }
 
-void
-download_status_changed_cb(WebKitDownload *download, GParamSpec *spec,
-    WebKitWebView *wv)
+static struct download *
+download_find(WebKitDownload *wd)
 {
-	WebKitDownloadStatus	status;
-	const char		*uri;
-	char			*file = NULL;
-	char			*mime = NULL;
-	char			*destination;
+	struct download		*d;
 
-	if (download == NULL)
-		return;
-	status = webkit_download_get_status(download);
-	if (status != WEBKIT_DOWNLOAD_STATUS_FINISHED)
-		return;
-
-	if (download_notifications) {
-		/* because basename() takes a char * on linux */
-		destination = g_strdup(
-		    webkit_download_get_destination_uri(download));
-		show_oops(NULL, "Download of '%s' finished",
-		    basename(destination));
-		g_free(destination);
-	}
-	uri = webkit_download_get_destination_uri(download);
-	if (uri == NULL)
-		return;
-	mime = get_mime_type(uri);
-	if (mime == NULL)
-		return;
-
-	if (g_str_has_prefix(uri, "file://"))
-		file = g_filename_from_uri(uri, NULL, NULL);
-	else
-		file = g_strdup(uri);
-
-	if (file == NULL)
-		goto done;
-
-	run_download_mimehandler((char *)mime, file);
-
-done:
-	g_free(mime);
+	RB_FOREACH(d, download_list, &downloads)
+		if (d->download == wd)
+			return (d);
+	return (NULL);
 }
 
-int
-webview_mimetype_cb(WebKitWebView *wv, WebKitWebFrame *frame,
-    WebKitNetworkRequest *request, char *mime_type,
-    WebKitWebPolicyDecision *decision, struct tab *t)
+void
+download_free(struct download *d)
 {
-	if (t == NULL) {
-		show_oops(NULL, "webview_mimetype_cb invalid parameters");
-		return (FALSE);
+	RB_REMOVE(download_list, &downloads, d);
+	g_object_unref(d->download);
+	g_free(d->path);
+	g_free(d->name);
+	g_free(d);
+}
+
+void
+download_finished_cb(WebKitDownload *wd, gpointer data)
+{
+	struct download		*d;
+	char			*mime, *s;
+
+	/* this also runs after an error or a cancel */
+	if ((d = download_find(wd)) == NULL || d->status != XT_DLS_STARTED)
+		return;
+	d->status = XT_DLS_FINISHED;
+
+	if (download_notifications) {
+		s = g_path_get_basename(d->path);
+		show_oops(NULL, "Download of '%s' finished", s);
+		g_free(s);
 	}
-
-	DNPRINTF(XT_D_DOWNLOAD, "webview_mimetype_cb: tab %d mime %s\n",
-	    t->tab_id, mime_type);
-
-	if (run_mimehandler(t, mime_type, request) == 0) {
-		webkit_web_policy_decision_ignore(decision);
-		focus_webview(t);
-		return (TRUE);
+	if ((mime = get_mime_type(d->path)) != NULL) {
+		run_download_mimehandler(mime, d->path);
+		g_free(mime);
 	}
+	update_download_tabs(NULL);
+}
 
-	if (webkit_web_view_can_show_mime_type(wv, mime_type) == FALSE) {
-		webkit_web_policy_decision_download(decision);
-		return (TRUE);
+void
+download_failed_cb(WebKitDownload *wd, GError *err, gpointer data)
+{
+	struct download		*d;
+
+	if ((d = download_find(wd)) == NULL)
+		return;
+	if (g_error_matches(err, WEBKIT_DOWNLOAD_ERROR,
+	    WEBKIT_DOWNLOAD_ERROR_CANCELLED_BY_USER))
+		d->status = XT_DLS_CANCELLED;
+	else {
+		d->status = XT_DLS_ERROR;
+		show_oops(NULL, "Download failed: %s", err->message);
 	}
-
-	return (FALSE);
+	update_download_tabs(NULL);
 }
 
 int
 download_start(struct tab *t, struct download *d, int flag)
 {
-	WebKitNetworkRequest	*req;
 	struct stat		sb;
-	const gchar		*suggested_name;
-	gchar			*filename = NULL;
-	char			*uri = NULL;
-	char			*path = NULL;
-	char			*destination;
-	int			ret = TRUE;
+	char			*path = NULL, *uri, *name;
 	int			i;
 
 	if (d == NULL || t == NULL) {
@@ -5234,115 +4375,70 @@ download_start(struct tab *t, struct download *d, int flag)
 		return (FALSE);
 	}
 
-	suggested_name = webkit_download_get_suggested_filename(d->download);
-	if (suggested_name == NULL)
-		return (FALSE); /* abort download */
-
-	i = 0;
-	do {
-		if (filename) {
-			g_free(filename);
-			filename = NULL;
-		}
-		if (i) {
-			g_free(uri);
-			uri = NULL;
-			filename = g_strdup_printf("%d%s", i, suggested_name);
-		}
-#ifdef __MINGW32__
-		/* XXX using urls doesn't work properly in windows? */
-		uri = g_strdup_printf("%s\\%s", download_dir, i ?
-		    filename : suggested_name);
-#else
-		path = g_strdup_printf("%s" PS "%s", download_dir, i ?
-		    filename : suggested_name);
-		if ((uri = g_filename_to_uri(path, NULL, NULL)) == NULL)
-			break;	/* XXX */
-#endif
-		i++;
-#ifdef __MINGW32__
-	} while (!stat(uri, &sb));
-#else
-	} while (!stat(path, &sb));
-#endif
-
-	DNPRINTF(XT_D_DOWNLOAD, "%s: tab %d filename %s "
-	    "local %s\n", __func__, t->tab_id, filename, uri);
-
-	/* if we're restarting the download, or starting
-	 * it after doing something else, we need to recreate
-	 * the download request.
-	 */
-	if (flag == XT_DL_RESTART) {
-		req = webkit_network_request_new(webkit_download_get_uri(d->download));
-		webkit_download_cancel(d->download);
-		g_object_unref(d->download);
-		d->download = webkit_download_new(req);
-		g_object_unref(req);
+	/* a download that ended can't start again, so get a new one */
+	if (d->status != XT_DLS_CREATED) {
+		uri = g_strdup(webkit_uri_request_get_uri(
+		    webkit_download_get_request(d->download)));
+		download_free(d);
+		webkit_web_view_download_uri(t->wv, uri);
+		g_free(uri);
+		return (TRUE);
 	}
 
-	webkit_download_set_destination_uri(d->download, uri);
+	/* the server picks the name, so do not trust it */
+	name = g_path_get_basename(d->name);
+	if (!strcmp(name, ".") || !strcmp(name, "..") || !strcmp(name, PS)) {
+		g_free(name);
+		name = g_strdup("download");
+	}
+	for (i = 0;; i++) {
+		if (i)
+			path = g_strdup_printf("%s" PS "%d%s", download_dir, i,
+			    name);
+		else
+			path = g_strdup_printf("%s" PS "%s", download_dir,
+			    name);
+		if (lstat(path, &sb) == -1)
+			break;
+		g_free(path);
+	}
+	g_free(name);
 
-	if (webkit_download_get_status(d->download) ==
-	    WEBKIT_DOWNLOAD_STATUS_ERROR) {
-		show_oops(t, "%s: download failed to start", __func__);
-		ret = FALSE;
+	if ((uri = g_filename_to_uri(path, NULL, NULL)) == NULL) {
 		show_oops(t, "Download Failed");
-	} else {
-		/* connect "download first" mime handler */
-		g_signal_connect(G_OBJECT(d->download), "notify::status",
-		    G_CALLBACK(download_status_changed_cb), NULL);
-
-		/* get from history */
-		g_object_ref(d->download);
-		/* because basename() takes a char * on linux */
-		destination = g_strdup(
-		    webkit_download_get_destination_uri(d->download));
-		show_oops(t, "Download of '%s' started...",
-		    basename(destination));
-		g_free(destination);
+		g_free(path);
+		return (FALSE);
 	}
+	d->path = path;
+	d->status = XT_DLS_STARTED;
+	webkit_download_set_destination(d->download, uri);
+	g_free(uri);
 
-	if (flag != XT_DL_START)
-		webkit_download_start(d->download);
-
-	DNPRINTF(XT_D_DOWNLOAD, "download status : %d",
-	    webkit_download_get_status(d->download));
+	name = g_path_get_basename(path);
+	show_oops(t, "Download of '%s' started...", name);
+	g_free(name);
 
 	/* sync other download manager tabs */
 	update_download_tabs(NULL);
 
-	if (uri)
-		g_free(uri);
-	if (path)
-		g_free(path);
-	if (filename)
-		g_free(filename);
-
-	return (ret);
+	return (TRUE);
 }
 
 int
 download_ask_cb(struct tab *t, GdkEventKey *e, gpointer data)
 {
-	struct download		*d = data;
+	struct download		find, *d;
 
 	/* unset mode */
 	t->mode_cb = NULL;
 	t->mode_cb_data = NULL;
 
-	if (d == NULL) {
-		if (e != NULL)
-			e->keyval = GDK_Escape;
-		return (XT_CB_PASSTHROUGH);
-	}
-
-	DPRINTF("download_ask_cb: User pressed %c\n", e->keyval);
-	if (e->keyval == 'y' || e->keyval == 'Y' || e->keyval == GDK_Return)
-		/* We need to do a RESTART, because we're not calling from
-		 * webview_download_cb
-		 */
-		download_start(t, d, XT_DL_RESTART);
+	/* the user can remove the download before they answer */
+	find.id = GPOINTER_TO_INT(data);
+	d = RB_FIND(download_list, &downloads, &find);
+	if (d && d->status == XT_DLS_CREATED &&
+	    (e->keyval == 'y' || e->keyval == 'Y' || e->keyval == GDK_Return))
+		download_start(t, d, XT_DL_START);
 
 	/* for all other keyvals, we just let the download be */
 	e->keyval = GDK_Escape;
@@ -5352,79 +4448,82 @@ download_ask_cb(struct tab *t, GdkEventKey *e, gpointer data)
 int
 download_ask(struct tab *t, struct download *d)
 {
-	const gchar		*suggested_name;
-
-	suggested_name = webkit_download_get_suggested_filename(d->download);
-	if (suggested_name == NULL)
-		return (FALSE); /* abort download */
-
-	show_oops(t, "download file %s [y/n] ?", suggested_name);
+	show_oops(t, "download file %s [y/n] ?", d->name);
 	t->mode_cb = download_ask_cb;
-	t->mode_cb_data = d;
+	t->mode_cb_data = GINT_TO_POINTER(d->id);
 
 	return (TRUE);
 }
 
-int
-webview_download_cb(WebKitWebView *wv, WebKitDownload *wk_download,
-    struct tab *t)
+gboolean
+download_destination_cb(WebKitDownload *wd, gchar *suggested, gpointer data)
 {
-	const gchar		*suggested_name;
-	struct download		*download_entry;
-	int			ret = TRUE;
+	struct download		*d;
+	struct tab		*t;
 
-	if (wk_download == NULL || t == NULL) {
-		show_oops(NULL, "%s invalid parameters", __func__);
+	if ((d = download_find(wd)) == NULL)
 		return (FALSE);
-	}
+	t = wk2_find_tab(webkit_download_get_web_view(wd));
+	if (t == NULL && (t = get_current_tab()) == NULL)
+		return (FALSE);
 
-	suggested_name = webkit_download_get_suggested_filename(wk_download);
-	if (suggested_name == NULL)
-		return (FALSE); /* abort download */
+	g_free(d->name);
+	d->name = g_strdup(suggested && strlen(suggested) ? suggested :
+	    "download");
 
-	download_entry = g_malloc(sizeof(struct download));
-	download_entry->download = wk_download;
-	download_entry->tab = t;
-	download_entry->id = next_download_id++;
-	RB_INSERT(download_list, &downloads, download_entry);
-	t->download_requested = 1;
-
+	/* the download waits until download_start() sets the destination */
 	if (download_mode == XT_DM_START)
-		ret = download_start(t, download_entry, XT_DL_START);
+		download_start(t, d, XT_DL_START);
 	else if (download_mode == XT_DM_ASK)
-		ret = download_ask(t, download_entry);
+		download_ask(t, d);
 	else if (download_mode == XT_DM_ADD)
-		show_oops(t, "added %s to download manager",
-		    suggested_name);
+		show_oops(t, "added %s to download manager", d->name);
 
 	/* sync other download manager tabs */
 	update_download_tabs(NULL);
 
-	/*
-	 * NOTE: never redirect/render the current tab before this
-	 * function returns. This will cause the download to never start.
-	 */
-	return (ret); /* start download */
+	return (TRUE);
 }
 
 void
-webview_hover_cb(WebKitWebView *wv, gchar *title, gchar *uri, struct tab *t)
+webview_download_cb(WebKitWebContext *c, WebKitDownload *wd, gpointer data)
 {
-	DNPRINTF(XT_D_KEY, "webview_hover_cb: %s %s\n", title, uri);
+	struct download		*d;
+	struct tab		*t;
 
-	if (t == NULL) {
-		show_oops(NULL, "webview_hover_cb");
-		return;
-	}
+	d = g_malloc0(sizeof *d);
+	d->download = g_object_ref(wd);
+	d->status = XT_DLS_CREATED;
+	d->id = next_download_id++;
+	RB_INSERT(download_list, &downloads, d);
 
-	if (uri)
-		set_status(t, "Link: %s", uri);
-	else {
+	if ((t = wk2_find_tab(webkit_download_get_web_view(wd))) != NULL)
+		t->download_requested = 1;
+
+	g_signal_connect(wd, "decide-destination",
+	    G_CALLBACK(download_destination_cb), NULL);
+	g_signal_connect(wd, "finished", G_CALLBACK(download_finished_cb),
+	    NULL);
+	g_signal_connect(wd, "failed", G_CALLBACK(download_failed_cb), NULL);
+}
+
+void
+mouse_target_cb(WebKitWebView *wv, WebKitHitTestResult *hit, guint mods,
+    struct tab *t)
+{
+	const gchar		*uri;
+	int			was_link;
+
+	was_link = t->hit_context & WEBKIT_HIT_TEST_RESULT_CONTEXT_LINK;
+	t->hit_context = webkit_hit_test_result_get_context(hit);
+
+	if (webkit_hit_test_result_context_is_link(hit))
+		set_status(t, "Link: %s",
+		    webkit_hit_test_result_get_link_uri(hit));
+	else if (was_link) {
 		if (statusbar_style == XT_STATUSBAR_URL) {
-			const gchar *page_uri;
-
-			if ((page_uri = get_uri(t)) != NULL)
-				set_status(t, "%s", page_uri);
+			if ((uri = get_uri(t)) != NULL)
+				set_status(t, "%s", uri);
 		} else
 			set_status(t, "%s", (char *)get_title(t, FALSE));
 	}
@@ -6032,7 +5131,8 @@ search_continue(struct tab *t)
 	if (c[0] == ':' || c[0] == '.' || c[0] == ',')
 		goto done;
 	if (strlen(c) == 1) {
-		webkit_web_view_unmark_text_matches(t->wv);
+		webkit_find_controller_search_finish(
+		    webkit_web_view_get_find_controller(t->wv));
 		goto done;
 	}
 
@@ -6052,39 +5152,11 @@ gboolean
 search_cb(struct tab *t)
 {
 	const gchar		*c = gtk_entry_get_text(GTK_ENTRY(t->cmd));
-#if !GTK_CHECK_VERSION(3, 0, 0)
-	GdkColor		color;
-#endif
 
-	if (search_continue(t) == FALSE)
-		goto done;
+	/* found_text_cb() and find_failed_cb() show the result */
+	if (search_continue(t))
+		find_text(t, &c[1], t->search_forward);
 
-	/* search */
-	if (webkit_web_view_search_text(t->wv, &c[1], FALSE, t->search_forward,
-	    TRUE) == FALSE) {
-		/* not found, mark red */
-#if GTK_CHECK_VERSION(3, 0, 0)
-		gtk_widget_set_name(t->cmd, XT_CSS_RED);
-#else
-		gdk_color_parse(XT_COLOR_RED, &color);
-		gtk_widget_modify_base(t->cmd, GTK_STATE_NORMAL, &color);
-#endif
-		/* unmark and remove selection */
-		webkit_web_view_unmark_text_matches(t->wv);
-		/* my kingdom for a way to unselect text in webview */
-	} else {
-		/* found, highlight all */
-		webkit_web_view_unmark_text_matches(t->wv);
-		webkit_web_view_mark_text_matches(t->wv, &c[1], FALSE, 0);
-		webkit_web_view_set_highlight_text_matches(t->wv, TRUE);
-#if GTK_CHECK_VERSION(3, 0, 0)
-		gtk_widget_set_name(t->cmd, XT_CSS_NORMAL);
-#else
-		gtk_widget_modify_base(t->cmd, GTK_STATE_NORMAL,
-		    &t->default_style->base[GTK_STATE_NORMAL]);
-#endif
-	}
-done:
 	t->search_id = 0;
 	return (FALSE);
 }
@@ -6664,7 +5736,8 @@ cmd_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 
 		/* cancel search */
 		if (c != NULL && (c[0] == '/' || c[0] == '?'))
-			webkit_web_view_unmark_text_matches(t->wv);
+			webkit_find_controller_search_finish(
+			    webkit_web_view_get_find_controller(t->wv));
 
 		/* no need to cancel hints */
 		goto done;
@@ -6675,65 +5748,59 @@ done:
 	return (rv);
 }
 
-void
-wv_popup_activ_cb(GtkMenuItem *menu, struct tab *t)
+static void
+copy_primary_cb(GSimpleAction *a, GVariant *v, gpointer uri)
 {
-	GtkClipboard		*clipboard, *primary;
-	const gchar		*name, *uri;
-#if !GTK_CHECK_VERSION(3, 4, 0)
-	GtkAction		*a;
+	gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_PRIMARY),
+	    uri, -1);
+}
 
-	a = gtk_activatable_get_related_action(GTK_ACTIVATABLE(menu));
-	if (a == NULL)
-		return;
-	name = gtk_action_get_name(a);
-#else
-	name = gtk_actionable_get_action_name(GTK_ACTIONABLE(menu));
-#endif
-	if (name == NULL)
-                return;
+static void
+copy_uri_free(gpointer uri, GClosure *c)
+{
+	g_free(uri);
+}
 
-	DNPRINTF(XT_D_CMD, "wv_popup_activ_cb: tab %d action %s\n",
-	    t->tab_id, name);
+/* make the copy actions also set the primary selection */
+gboolean
+wv_popup_cb(WebKitWebView *wv, WebKitContextMenu *menu, GdkEvent *e,
+    WebKitHitTestResult *hit, struct tab *t)
+{
+	GList			*l;
+	GAction			*a;
+	const gchar		*uri;
 
-	/*
-	 * context-menu-action-3    copy link location
-	 * context-menu-action-7    copy image address
-	 * context-menu-action-2030 copy video link location
-	 */
-
-	/* copy actions */
-	if ((g_strcmp0(name, "context-menu-action-3") == 0) ||
-	    (g_strcmp0(name, "context-menu-action-7") == 0) ||
-	    (g_strcmp0(name, "context-menu-action-2030") == 0)) {
-		clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-		primary = gtk_clipboard_get(GDK_SELECTION_PRIMARY);
-		uri = gtk_clipboard_wait_for_text(clipboard);
-		if (uri == NULL)
-			return;
-		gtk_clipboard_set_text(primary, uri, -1);
+	for (l = webkit_context_menu_get_items(menu); l; l = l->next) {
+		switch (webkit_context_menu_item_get_stock_action(l->data)) {
+		case WEBKIT_CONTEXT_MENU_ACTION_COPY_LINK_TO_CLIPBOARD:
+			uri = webkit_hit_test_result_get_link_uri(hit);
+			break;
+		case WEBKIT_CONTEXT_MENU_ACTION_COPY_IMAGE_URL_TO_CLIPBOARD:
+			uri = webkit_hit_test_result_get_image_uri(hit);
+			break;
+		case WEBKIT_CONTEXT_MENU_ACTION_COPY_VIDEO_LINK_TO_CLIPBOARD:
+		case WEBKIT_CONTEXT_MENU_ACTION_COPY_AUDIO_LINK_TO_CLIPBOARD:
+			uri = webkit_hit_test_result_get_media_uri(hit);
+			break;
+		default:
+			continue;
+		}
+		a = webkit_context_menu_item_get_gaction(l->data);
+		if (a && uri)
+			g_signal_connect_data(a, "activate",
+			    G_CALLBACK(copy_primary_cb), g_strdup(uri),
+			    copy_uri_free, 0);
 	}
+
+	return (FALSE);
 }
 
-void
-wv_popup_cb(WebKitWebView *wview, GtkMenu *menu, struct tab *t)
+/* deny location, camera, microphone and notifications */
+gboolean
+wv_permission_cb(WebKitWebView *wv, WebKitPermissionRequest *pr, struct tab *t)
 {
-	GList			*items, *l;
-
-	DNPRINTF(XT_D_CMD, "wv_popup_cb: tab %d\n", t->tab_id);
-
-	items = gtk_container_get_children(GTK_CONTAINER(menu));
-	for (l = items; l; l = l->next)
-		g_signal_connect(l->data, "activate",
-		    G_CALLBACK(wv_popup_activ_cb), t);
-	g_list_free(items);
-}
-
-void
-wv_deny_location_cb(WebKitWebView *wv, WebKitWebFrame *frame,
-    WebKitGeolocationPolicyDecision *pd, struct tab *t)
-{
-	webkit_geolocation_policy_deny(pd);
+	webkit_permission_request_deny(pr);
+	return (TRUE);
 }
 
 void
@@ -6887,8 +5954,6 @@ home_cb(GtkWidget *w, struct tab *t)
 void
 stop_cb(GtkWidget *w, struct tab *t)
 {
-	WebKitWebFrame		*frame;
-
 	if (t == NULL) {
 		show_oops(NULL, "stop_cb invalid parameters");
 		return;
@@ -6896,59 +5961,29 @@ stop_cb(GtkWidget *w, struct tab *t)
 
 	DNPRINTF(XT_D_NAV, "stop_cb: tab %d\n", t->tab_id);
 
-	frame = webkit_web_view_get_main_frame(t->wv);
-	if (frame == NULL) {
-		show_oops(t, "stop_cb: no frame");
-		return;
-	}
-
-	webkit_web_frame_stop_loading(frame);
+	webkit_web_view_stop_loading(t->wv);
 	abort_favicon_download(t);
 }
 
 void
 setup_webkit(struct tab *t)
 {
-	if (is_g_object_setting(G_OBJECT(t->settings), "enable-dns-prefetching"))
-		g_object_set(G_OBJECT(t->settings), "enable-dns-prefetching",
-		    FALSE, (char *)NULL);
-	else
-		warnx("webkit does not have \"enable-dns-prefetching\" property");
-	g_object_set(G_OBJECT(t->settings), "default-encoding", encoding,
+	/*
+	 * JavaScript itself stays on because hints, focus and scroll need it.
+	 * enable-javascript-markup controls the scripts of the page.
+	 */
+	g_object_set(G_OBJECT(t->settings),
+	    "default-charset", encoding,
+	    "enable-javascript", TRUE,
+	    "enable-javascript-markup", enable_scripts,
+	    "javascript-can-open-windows-automatically", js_auto_open_windows,
+	    "enable-html5-database", FALSE,
+	    "enable-html5-local-storage", enable_localstorage,
+	    "enable-developer-extras", TRUE,
+	    "enable-back-forward-navigation-gestures", FALSE,
+	    "zoom-text-only", FALSE,
+	    "auto-load-images", auto_load_images,
 	    (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-scripts", enable_scripts, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-plugins", enable_plugins, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "javascript-can-open-windows-automatically",
-	    js_auto_open_windows, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-html5-database", FALSE, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-html5-local-storage", enable_localstorage, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable_spell_checking", enable_spell_checking, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "spell_checking_languages", spell_check_languages, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "enable-developer-extras", TRUE, (char *)NULL);
-	g_object_set(G_OBJECT(t->wv),
-	    "full-content-zoom", TRUE, (char *)NULL);
-	g_object_set(G_OBJECT(t->settings),
-	    "auto-load-images", auto_load_images, (char *)NULL);
-	if (is_g_object_setting(G_OBJECT(t->settings),
-	    "enable-display-of-insecure-content"))
-		g_object_set(G_OBJECT(t->settings),
-		    "enable-display-of-insecure-content",
-		    allow_insecure_content, (char *)NULL);
-	if (is_g_object_setting(G_OBJECT(t->settings),
-	    "enable-running-of-insecure-content"))
-		g_object_set(G_OBJECT(t->settings),
-		    "enable-running-of-insecure-content",
-		    allow_insecure_scripts, (char *)NULL);
-
-	webkit_web_view_set_settings(t->wv, t->settings);
 }
 
 gboolean
@@ -6967,19 +6002,16 @@ update_statusbar_position(GtkAdjustment* adjustment, gpointer data)
 	if (t == NULL)
 		return FALSE;
 
-	if (adjustment == NULL)
-		adjustment = gtk_scrolled_window_get_vadjustment(
-		    GTK_SCROLLED_WINDOW(t->browser_win));
+	view_size = gtk_adjustment_get_page_size(t->adjust_v);
+	value = gtk_adjustment_get_value(t->adjust_v);
+	max = gtk_adjustment_get_upper(t->adjust_v) - view_size;
 
-	view_size = gtk_adjustment_get_page_size(adjustment);
-	value = gtk_adjustment_get_value(adjustment);
-	max = gtk_adjustment_get_upper(adjustment) - view_size;
-
-	if (max > -0.0001 && max < 0.0001)
+	/* the page can report fractions of a pixel */
+	if (max < 1.0)
 		position = g_strdup("All");
-	else if (value > (max - 0.0001) && value < (max + 0.0001))
+	else if (value > max - 1.0)
 		position = g_strdup("Bot");
-	else if (value > -0.0001 && value < 0.0001)
+	else if (value < 1.0)
 		position = g_strdup("Top");
 	else
 		position = g_strdup_printf("%d%%", (int) ((value / max) * 100));
@@ -7010,43 +6042,29 @@ create_window(const gchar *name)
 GtkWidget *
 create_browser(struct tab *t)
 {
-	GtkWidget		*w;
-	GtkAdjustment		*adjustment;
+	WebKitFindController	*fc;
 
 	if (t == NULL) {
 		show_oops(NULL, "create_browser invalid parameters");
 		return (NULL);
 	}
 
-	w = gtk_scrolled_window_new(NULL, NULL);
-	gtk_widget_set_can_focus(w, FALSE);
-	t->adjust_h = gtk_scrolled_window_get_hadjustment(
-	    GTK_SCROLLED_WINDOW(w));
-	t->adjust_v = gtk_scrolled_window_get_vadjustment(
-	    GTK_SCROLLED_WINDOW(w));
-#if !GTK_CHECK_VERSION(3, 0, 0)
-	gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(w),
-	    GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-#endif
-
-
-	t->wv = WEBKIT_WEB_VIEW(webkit_web_view_new());
-	gtk_container_add(GTK_CONTAINER(w), GTK_WIDGET(t->wv));
+	/* a WebKit2 view scrolls itself */
+	wk2_webview_new(t, related_wv);
 
 	/* set defaults */
-	t->settings = webkit_web_view_get_settings(t->wv);
 	t->stylesheet = g_strdup(stylesheet);
 	t->load_images = auto_load_images;
 
-	adjustment =
-	    gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w));
-	g_signal_connect(G_OBJECT(adjustment), "value-changed",
-	    G_CALLBACK(update_statusbar_position), NULL);
+	fc = webkit_web_view_get_find_controller(t->wv);
+	g_signal_connect(fc, "found-text", G_CALLBACK(found_text_cb), t);
+	g_signal_connect(fc, "failed-to-find-text", G_CALLBACK(find_failed_cb),
+	    t);
 
 	setup_webkit(t);
 	setup_inspector(t);
 
-	return (w);
+	return (GTK_WIDGET(t->wv));
 }
 
 GtkWidget *
@@ -7163,10 +6181,10 @@ create_toolbar(struct tab *t)
 	gtk_box_pack_start(b, t->js_toggle, FALSE, FALSE, 0);
 
 	/* toggle proxy button */
-	t->proxy_toggle = create_button("Proxy-Toggle", proxy_uri ?
+	t->proxy_toggle = create_button("Proxy-Toggle", http_proxy ?
 	    "gtk-connect" : "gtk-disconnect", 0);
 	/* override icons */
-	if (proxy_uri)
+	if (http_proxy)
 		button_set_file(t->proxy_toggle, "torenabled.ico");
 	else
 		button_set_file(t->proxy_toggle, "tordisabled.ico");
@@ -7327,47 +6345,17 @@ set_current_tab(int page_num)
 int
 undo_close_tab_save(struct tab *t)
 {
-	int			m, n;
 	const gchar		*uri;
 	struct undo		*u1, *u2;
-	GList			*items;
-	GList			*item;
-	WebKitWebHistoryItem	*el;
 
 	if ((uri = get_uri(t)) == NULL)
 		return (1);
 
 	u1 = g_malloc0(sizeof(struct undo));
 	u1->uri = g_strdup(uri);
-
-	t->bfl = webkit_web_view_get_back_forward_list(t->wv);
-
-	m = webkit_web_back_forward_list_get_forward_length(t->bfl);
-	n = webkit_web_back_forward_list_get_back_length(t->bfl);
-	u1->back = n;
-
-	/* forward history */
-	items = webkit_web_back_forward_list_get_forward_list_with_limit(t->bfl, m);
-	for (item = g_list_first(items); item; item = item->next) {
-		u1->history = g_list_prepend(u1->history,
-		    webkit_web_history_item_copy(item->data));
-	}
-	g_list_free(items);
-
-	/* current item */
-	if (m) {
-		el = webkit_web_back_forward_list_get_current_item(t->bfl);
-		u1->history = g_list_prepend(u1->history,
-		    webkit_web_history_item_copy(el));
-	}
-
-	/* back history */
-	items = webkit_web_back_forward_list_get_back_list_with_limit(t->bfl, n);
-	for (item = g_list_first(items); item; item = item->next) {
-		u1->history = g_list_prepend(u1->history,
-		    webkit_web_history_item_copy(item->data));
-	}
-	g_list_free(items);
+	/* an about page has no history entry, so only keep its address */
+	if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
+		u1->state = webkit_web_view_get_session_state(t->wv);
 
 	TAILQ_INSERT_HEAD(&undos, u1, entry);
 
@@ -7375,7 +6363,8 @@ undo_close_tab_save(struct tab *t)
 		u2 = TAILQ_LAST(&undos, undo_tailq);
 		TAILQ_REMOVE(&undos, u2, entry);
 		g_free(u2->uri);
-		g_list_free(u2->history);
+		if (u2->state)
+			webkit_web_view_session_state_unref(u2->state);
 		g_free(u2);
 	} else
 		undo_count++;
@@ -7434,9 +6423,23 @@ delete_tab(struct tab *t)
 	if (t->item)
 		g_object_unref(t->item);
 
+	/* a late signal must not see the freed tab */
+	g_signal_handlers_disconnect_by_data(t->ucm, t);
+	g_signal_handlers_disconnect_by_data(t->adjust_h, t);
+	g_signal_handlers_disconnect_by_data(t->adjust_v, t);
+	g_signal_handlers_disconnect_by_data(
+	    webkit_web_view_get_find_controller(t->wv), t);
+	g_signal_handlers_disconnect_by_data(t->wv, t);
+
 	gtk_widget_destroy(t->tab_elems.eventbox);
 	gtk_widget_destroy(t->vbox);
 
+	g_object_unref(t->adjust_h);
+	g_object_unref(t->adjust_v);
+	g_object_unref(t->ucm);
+	g_object_unref(t->settings);
+
+	g_free(t->pem);
 	g_free(t->stylesheet);
 	g_free(t->tmp_uri);
 	g_free(t->status);
@@ -7464,12 +6467,12 @@ delete_tab(struct tab *t)
 void
 update_statusbar_zoom(struct tab *t)
 {
-	gfloat			zoom;
+	gdouble			zoom;
 	char			s[16] = { '\0' };
 
-	g_object_get(G_OBJECT(t->wv), "zoom-level", &zoom, (char *)NULL);
+	zoom = webkit_web_view_get_zoom_level(t->wv);
 	if ((zoom <= 0.99 || zoom >= 1.01))
-		snprintf(s, sizeof s, "%d%%", (int)(zoom * 100));
+		snprintf(s, sizeof s, "%d%%", (int)(zoom * 100 + 0.5));
 	if (t->sbe.zoom != NULL)
 		gtk_label_set_text(GTK_LABEL(t->sbe.zoom), s);
 }
@@ -7479,14 +6482,14 @@ setzoom_webkit(struct tab *t, int adjust)
 {
 #define XT_ZOOMPERCENT		0.04
 
-	gfloat			zoom;
+	gdouble			zoom;
 
 	if (t == NULL) {
 		show_oops(NULL, "setzoom_webkit invalid parameters");
 		return;
 	}
 
-	g_object_get(G_OBJECT(t->wv), "zoom-level", &zoom, (char *)NULL);
+	zoom = webkit_web_view_get_zoom_level(t->wv);
 	if (adjust == XT_ZOOM_IN)
 		zoom += XT_ZOOMPERCENT;
 	else if (adjust == XT_ZOOM_OUT)
@@ -7500,7 +6503,7 @@ setzoom_webkit(struct tab *t, int adjust)
 
 	if (zoom < XT_ZOOMPERCENT)
 		zoom = XT_ZOOMPERCENT;
-	g_object_set(G_OBJECT(t->wv), "zoom-level", zoom, (char *)NULL);
+	webkit_web_view_set_zoom_level(t->wv, zoom);
 	update_statusbar_zoom(t);
 }
 
@@ -7640,7 +6643,7 @@ statusbar_create(struct tab *t)
 				t->sbe.proxy = create_sbe();
 				gtk_box_pack_start(b, t->sbe.proxy, FALSE,
 				    FALSE, 0);
-				if (proxy_uri)
+				if (http_proxy)
 					gtk_label_set_text(
 					    GTK_LABEL(t->sbe.proxy), "proxy");
 			}
@@ -7662,8 +6665,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	struct tab			*t;
 	int				load = 1, id;
 	GtkWidget			*b, *bb;
-	WebKitWebHistoryItem		*item;
-	GList				*items;
+	WebKitBackForwardListItem	*item;
 	char				*sv[3];
 #if !GTK_CHECK_VERSION(3, 0, 0)
 	GdkColor			color;
@@ -7707,13 +6709,6 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	/* label + button for tab */
 	t->tab_content = b;
 	gtk_widget_set_can_focus(t->tab_content, FALSE);
-
-	t->user_agent_id = 0;
-	t->http_accept_id = 0;
-
-#if WEBKIT_CHECK_VERSION(1, 5, 0)
-	t->active = NULL;
-#endif
 
 #if GTK_CHECK_VERSION(2, 20, 0)
 	t->spinner = gtk_spinner_new();
@@ -7904,27 +6899,23 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 
 	g_object_connect(G_OBJECT(t->wv),
 	    "signal::key-press-event", G_CALLBACK(wv_keypress_cb), t,
-	    "signal::hovering-over-link", G_CALLBACK(webview_hover_cb), t,
-	    "signal::download-requested", G_CALLBACK(webview_download_cb), t,
-	    "signal::mime-type-policy-decision-requested", G_CALLBACK(webview_mimetype_cb), t,
-	    "signal::navigation-policy-decision-requested", G_CALLBACK(webview_npd_cb), t,
-	    "signal::new-window-policy-decision-requested", G_CALLBACK(webview_npd_cb), t,
-	    "signal::resource-request-starting", G_CALLBACK(webview_rrs_cb), t,
-	    "signal::create-web-view", G_CALLBACK(webview_cwv_cb), t,
-	    "signal::close-web-view", G_CALLBACK(webview_closewv_cb), t,
-	    "signal::event", G_CALLBACK(webview_event_cb), t,
-	    "signal::icon-loaded", G_CALLBACK(notify_icon_loaded_cb), t,
+	    "signal::mouse-target-changed", G_CALLBACK(mouse_target_cb), t,
+	    "signal::decide-policy", G_CALLBACK(decide_policy_cb), t,
+	    "signal::create", G_CALLBACK(webview_cwv_cb), t,
+	    "signal::close", G_CALLBACK(webview_closewv_cb), t,
+	    "signal::load-changed", G_CALLBACK(load_changed_cb), t,
+	    "signal::load-failed", G_CALLBACK(load_failed_cb), t,
+	    "signal::web-process-terminated", G_CALLBACK(web_process_cb), t,
+	    "signal::notify::favicon", G_CALLBACK(notify_favicon_cb), t,
 	    "signal::button_press_event", G_CALLBACK(wv_button_cb), t,
 	    "signal::button_release_event", G_CALLBACK(wv_release_button_cb), t,
-	    "signal::populate-popup", G_CALLBACK(wv_popup_cb), t,
-	    "signal::geolocation-policy-decision-requested", G_CALLBACK(wv_deny_location_cb), t,
+	    "signal::context-menu", G_CALLBACK(wv_popup_cb), t,
+	    "signal::permission-request", G_CALLBACK(wv_permission_cb), t,
 	    (char *)NULL);
-	g_signal_connect(t->wv,
-	    "notify::load-status", G_CALLBACK(notify_load_status_cb), t);
 	g_signal_connect(t->wv,
 	    "notify::title", G_CALLBACK(notify_title_cb), t);
 	t->progress_handle = g_signal_connect(t->wv,
-	    "notify::progress", G_CALLBACK(webview_progress_changed_cb), t);
+	    "notify::estimated-load-progress", G_CALLBACK(webview_progress_changed_cb), t);
 
 	/* hijack the unused keys as if we were the browser */
 	//g_object_connect(G_OBJECT(t->toolbar),
@@ -7936,22 +6927,16 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	/* setup history */
 	t->bfl = webkit_web_view_get_back_forward_list(t->wv);
 	/* restore the tab's history */
-	if (u && u->history) {
-		items = u->history;
-		while (items) {
-			item = items->data;
-			webkit_web_back_forward_list_add_item(t->bfl, item);
-			items = g_list_next(items);
+	if (u && u->state) {
+		webkit_web_view_restore_session_state(t->wv, u->state);
+		webkit_web_view_session_state_unref(u->state);
+		u->state = NULL;
+		item = webkit_back_forward_list_get_current_item(t->bfl);
+		if (item) {
+			webkit_web_view_go_to_back_forward_list_item(t->wv, item);
+			load = 0;
 		}
-
-		item = g_list_nth_data(u->history, u->back);
-		if (item)
-			webkit_web_view_go_to_back_forward_item(t->wv, item);
-
-		g_list_free(items);
-		g_list_free(u->history);
-	} else
-		webkit_web_back_forward_list_clear(t->bfl);
+	}
 
 	/* check and show url and statusbar */
 	url_set_visibility();
@@ -8504,11 +7489,9 @@ main(int argc, char **argv)
 
 	RB_INIT(&hl);
 	RB_INIT(&downloads);
-	RB_INIT(&st_tree);
 	RB_INIT(&svl);
 	RB_INIT(&ua_list);
 	RB_INIT(&ha_list);
-	RB_INIT(&di_list);
 
 	TAILQ_INIT(&sessions);
 	TAILQ_INIT(&tabs);
@@ -8631,9 +7614,6 @@ main(int argc, char **argv)
 	if (strlen(ssl_ca_file) == 0)
 		expand_tilde(ssl_ca_file, sizeof ssl_ca_file,
 		    XT_DS_SSL_CA_FILE);
-
-	/* soup session */
-	session = webkit_get_default_session();
 
 	/* read config file */
 	if (strlen(conf) == 0)
@@ -8779,7 +7759,8 @@ main(int argc, char **argv)
 		history_read(&chl, command_file, &cmd_history_count);
 	}
 
-	/* cookies */
+	/* web engine and cookies */
+	wk2_init();
 	setup_cookies();
 
 	/* guess_search regex */
@@ -8815,16 +7796,6 @@ main(int argc, char **argv)
 #else
 	opte = opte; /* shut mingw up */
 #endif
-	/* set some connection parameters */
-	g_object_set(session, "max-conns", max_connections, (char *)NULL);
-	g_object_set(session, "max-conns-per-host", max_host_connections,
-	    (char *)NULL);
-	g_object_set(session, SOUP_SESSION_SSL_STRICT, ssl_strict_certs,
-	    (char *)NULL);
-
-	g_signal_connect(session, "request-queued", G_CALLBACK(session_rq_cb),
-	    NULL);
-
 #ifndef XT_SOCKET_DISABLE
 	/* see if there is already a xombrero running */
 	if (single_instance && is_running()) {
@@ -8849,15 +7820,6 @@ main(int argc, char **argv)
 #endif
 	/* tld list */
 	tld_tree_init();
-
-	/* cache mode */
-	if (enable_cache)
-		webkit_set_cache_model(WEBKIT_CACHE_MODEL_WEB_BROWSER);
-	else
-		webkit_set_cache_model(WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
-
-	if (enable_strict_transport)
-		strict_transport_init();
 
 	/* uri completion */
 	completion_model = gtk_list_store_new(1, G_TYPE_STRING);

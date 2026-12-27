@@ -162,7 +162,11 @@ function Hints() {
                     rect = elem.getBoundingClientRect();
                     if (!elem.contentWindow || !rect || rect.left > maxX || rect.right < minX || rect.top > maxY || rect.bottom < minY)
                         continue;
-                    helper(elem.contentWindow, offsetX + rect.left, offsetY + rect.top);
+                    try {
+                        helper(elem.contentWindow, offsetX + rect.left, offsetY + rect.top);
+                    } catch (e) {
+                        continue;
+                    }
                 }
             }
         }
@@ -288,10 +292,16 @@ function Hints() {
 
         this.clearHints();
 
-        if (tag == "iframe" || tag == "frame" || tag == "textarea" || tag == "input" && (el.type == "text" || el.type == "password" || el.type == "checkbox" || el.type == "radio") || tag == "select") {
+        if (tag == "iframe" || tag == "frame" || tag == "textarea" || tag == "input" && !/^(button|submit|reset|image|file)$/.test(el.type) || tag == "select" || el.isContentEditable) {
+            if (window.xt) {
+                window.xt.allow();
+            }
             el.focus();
-            if (tag == "input" || tag == "textarea") {
-                return "insert;"
+            if (tag == "input" && (el.type == "checkbox" || el.type == "radio")) {
+                return "done;";
+            }
+            if (tag == "input" || tag == "textarea" || el.isContentEditable) {
+                return "insert;";
             }
             return "done;";
         }
@@ -331,6 +341,9 @@ function Hints() {
                 }
             }
             if (j == 1 && elem.style.display != "none" && elem.style.visibility != "hidden") {
+                if (window.xt) {
+                    window.xt.allow();
+                }
                 elem.focus();
                 var tag = elem.nodeName.toLowerCase();
                 if (tag == "textarea" || tag == "input") {
@@ -423,7 +436,14 @@ function Hints() {
     /* opens given element into new window */
     function _openNewWindow(elem)
     {
-        var oldTarget = elem.target;
+        var oldTarget;
+
+        /* let the browser open a normal link */
+        if (/^(https?|file|ftp):/.test(elem.href)) {
+            return "newtab;" + elem.href;
+        }
+
+        oldTarget = elem.target;
 
         /* set target to open in new window */
         elem.target = "_blank";

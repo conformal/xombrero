@@ -1,0 +1,81 @@
+/*
+ * Copyright (c) 2010, 2011, 2026 Marco Peereboom <marco@peereboom.us>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+
+/*
+ * Glue for the WebKit2 API.  The page runs in a different process, so all DOM
+ * access goes through scripts in an isolated script world.
+ */
+
+#ifndef XT_WK2_H
+#define XT_WK2_H
+
+#include <webkit2/webkit2.h>
+#include <libsoup/soup.h>
+
+#define XT_WORLD		("xombrero")
+
+/* the page follows the light or dark theme of GTK */
+#define XT_SCHEME_STYLE	"<style>:root{color-scheme: light dark}</style>\n"
+
+/* load status; WebKit2 only reports events so the tab keeps the state */
+enum xt_load_status {
+	XT_LOAD_NONE,
+	XT_LOAD_PROVISIONAL,
+	XT_LOAD_COMMITTED,
+	XT_LOAD_FINISHED,
+	XT_LOAD_FAILED
+};
+
+enum xt_dl_status {
+	XT_DLS_CREATED,
+	XT_DLS_STARTED,
+	XT_DLS_CANCELLED,
+	XT_DLS_FINISHED,
+	XT_DLS_ERROR
+};
+
+struct xt_uri {
+	char			*scheme;
+	char			*host;
+	int			port;
+	char			*path;
+	char			*query;
+};
+
+struct xt_uri	*xt_uri_new(const char *);
+void		xt_uri_free(struct xt_uri *);
+int		xt_uri_valid_for_http(struct xt_uri *);
+char		*xt_uri_encode(const char *);
+
+struct tab;
+
+extern WebKitWebContext		*wctx;
+extern WebKitWebsiteDataManager	*wdm;
+
+void		wk2_init(void);
+void		wk2_set_proxy(void);
+void		wk2_set_cache_model(void);
+void		wk2_set_tls_policy(void);
+void		wk2_set_spelling(void);
+void		wk2_push_force_https(void);
+void		wk2_webview_new(struct tab *, WebKitWebView *);
+void		wk2_update_styles(struct tab *);
+void		wk2_set_canvas(struct tab *, int);
+struct tab	*wk2_find_tab(WebKitWebView *);
+int		run_page_js(struct tab *, const char *);
+char		*js_quote(const char *);
+
+#endif
