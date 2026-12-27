@@ -154,6 +154,36 @@ run_page_js(struct tab *t, const char *s)
 	return (0);
 }
 
+/* the message is "p host" for a permitted host or "b host" for a blocked one */
+static gboolean
+user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
+{
+	GVariant		*v;
+	const char		*s;
+	guint			i;
+	int			js;
+
+	if (strcmp(webkit_user_message_get_name(m), "js-host"))
+		return (FALSE);
+	v = webkit_user_message_get_parameters(m);
+	if (v == NULL || !g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
+		return (TRUE);
+	s = g_variant_get_string(v, NULL);
+
+	g_object_get(G_OBJECT(t->settings),
+	    "enable-javascript-markup", &js, (char *)NULL);
+	if (!js || (s[0] != 'p' && s[0] != 'b') || s[1] != ' ' ||
+	    s[2] == '\0' || s[2 + strspn(s + 2, XT_HOST_CHARS ":")] != '\0' ||
+	    t->js_seen->len >= XT_MAX_JS_SEEN)
+		return (TRUE);
+	for (i = 0; i < t->js_seen->len; i++)
+		if (!strcmp(g_ptr_array_index(t->js_seen, i), s))
+			return (TRUE);
+	g_ptr_array_add(t->js_seen, g_strdup(s));
+
+	return (TRUE);
+}
+
 static void
 script_message_cb(WebKitUserContentManager *ucm, WebKitJavascriptResult *r,
     struct tab *t)
@@ -297,8 +327,11 @@ wk2_webview_new(struct tab *t, WebKitWebView *related)
 		    "user-content-manager", ucm,
 		    "settings", t->settings, NULL);
 	t->ucm = ucm;
+	t->js_seen = g_ptr_array_new_with_free_func(g_free);
 	g_signal_connect(t->wv, "resource-load-started",
 	    G_CALLBACK(resource_started_cb), NULL);
+	g_signal_connect(t->wv, "user-message-received",
+	    G_CALLBACK(user_message_cb), t);
 
 	/*
 	 * No white flash before the first page with a dark theme.  A popup can

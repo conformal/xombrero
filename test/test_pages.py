@@ -36,6 +36,8 @@ TITLES = {
     "help": "xombrero",
     "history": "History",
     "https": None,
+    "jshosts": "JavaScript Hosts",
+    "jshostwl": "Script Host White List",
     "jswl": "JavaScript White List",
     "marco": "Marco Sez...",
     "plwl": None,
@@ -82,6 +84,7 @@ def test_all_pages(t):
     for command, title in (("about", "About"), ("history", "History"),
                            ("favorites", "Favorites"), ("dl", "Downloads"),
                            ("cookiejar", "Cookie Jar"), ("set", "Settings"),
+                           ("js hosts", "JavaScript Hosts"),
                            ("stats", "Statistics"), ("help", "xombrero")):
         b.open("/plain", f"Plain {title}", id=title)
         b.command(command)

@@ -271,6 +271,8 @@ wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 	g_free(body);
 	if (wl == &js_wl)
 		load_webkit_string(t, tmp, XT_URI_ABOUT_JSWL, 0);
+	else if (wl == &js_host_wl)
+		load_webkit_string(t, tmp, XT_URI_ABOUT_JSHOSTWL, 0);
 	else if (wl == &c_wl)
 		load_webkit_string(t, tmp, XT_URI_ABOUT_COOKIEWL, 0);
 	else if (wl == &pl_wl)
@@ -370,6 +372,25 @@ wl_remove_host(const gchar *uri, struct wl_list *wl)
 	while ((w = wl_find(host, wl)) != NULL)
 		wl_remove(w, wl);
 	g_free(host);
+}
+
+void
+js_host_save(struct tab *t, const char *host)
+{
+	struct wl_entry		*w;
+	char			*lt;
+	int			rv;
+
+	lt = g_strdup_printf("js_host_wl=%s", host);
+	rv = wl_save_line(t, lt);
+	g_free(lt);
+	if (rv == -1)
+		return;
+
+	if (wl_find(host, &js_host_wl) == NULL)
+		wl_add(host, &js_host_wl, 0);
+	if ((w = wl_find(host, &js_host_wl)) != NULL)
+		w->handy = 1;
 }
 
 int

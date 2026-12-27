@@ -563,6 +563,29 @@ The
 command is used to manipulate the JavaScript whitelist.
 Used by itself it expands to
 .Cm js show all .
+.It Cm js hosts
+Show the hosts that supply scripts to the current page, and the hosts that
+.Nm
+blocked.
+See
+.Cm enable_js_host_whitelist .
+.Pp
+Select
+.Pa Permit
+to add a host to the session list of
+.Cm js_host_wl .
+Select
+.Pa Save
+to add a host to the persistent list.
+Select
+.Pa Remove
+to remove a host until
+.Nm
+starts again.
+Then select the address at the top to load the page again.
+.It Cm js hosts show
+Show all persistent and session entries in
+.Cm js_host_wl .
 .It Cm js save, save fqdn
 Save the FQDN to the persistent whitelist.
 For example,
@@ -917,6 +940,10 @@ show the favorites screen
 show this manual
 .It Cm history
 show the history screen
+.It Cm jshosts
+show the hosts that supply scripts to the current page
+.It Cm jshostwl
+show the script host whitelist screen
 .It Cm jswl
 show the JavaScript whitelist screen
 .It Cm plwl
@@ -1365,6 +1392,9 @@ enable_js_host_whitelist = 1
 js_host_wl = github.githubassets.com
 .Ed
 .Pp
+Use the command
+.Cm js hosts
+to see the blocked hosts and to permit a host.
 The setting does not permit JavaScript on a page if
 .Cm enable_scripts
 or
@@ -1381,6 +1411,10 @@ only the same host is permitted.
 A script that can run can get data from each host, and can run this data.
 .It
 A worker of a permitted host can import scripts from each host.
+.It
+If a permitted host sends the browser to a blocked host, the command
+.Cm js hosts
+shows the permitted host as blocked.
 .El
 .It Cm enable_js_whitelist
 When enabled all domains must be in the js whitelist in order to run Java

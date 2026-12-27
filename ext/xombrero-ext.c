@@ -42,6 +42,7 @@ static int			referer_mode;
 static gboolean			dnt;
 static guint32			seed;
 static char			**js_hosts;	/* NULL: all hosts */
+static WebKitWebExtension	*extension;
 
 static void
 re_free(gpointer p)
@@ -203,6 +204,19 @@ js_hosts_cb(const char *host, gpointer data)
 	return ((char **)g_ptr_array_free(a, FALSE));
 }
 
+/* a tab can share its scripts with its opener, so name the page */
+static void
+js_report_cb(const char *s, gpointer id)
+{
+	WebKitWebPage		*page;
+
+	page = webkit_web_extension_get_page(extension, GPOINTER_TO_SIZE(id));
+	if (page)
+		webkit_web_page_send_message_to_view(page,
+		    webkit_user_message_new("js-host", g_variant_new_string(s)),
+		    NULL, NULL, NULL);
+}
+
 /* this runs for each new document, before all scripts */
 static void
 window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
@@ -210,11 +224,17 @@ window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
 {
 	JSCContext		*c;
 	JSCValue		*v;
+	gpointer		id;
 
+	id = GSIZE_TO_POINTER(webkit_web_page_get_id(page));
 	c = webkit_frame_get_js_context_for_script_world(f, w);
 	v = jsc_value_new_function(c, "xt_hosts", G_CALLBACK(js_hosts_cb),
 	    NULL, NULL, G_TYPE_STRV, 1, G_TYPE_STRING);
 	jsc_context_set_value(c, "xt_hosts", v);
+	g_object_unref(v);
+	v = jsc_value_new_function(c, "xt_report", G_CALLBACK(js_report_cb),
+	    id, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
+	jsc_context_set_value(c, "xt_report", v);
 	g_object_unref(v);
 	g_object_unref(c);
 }
@@ -264,6 +284,7 @@ G_MODULE_EXPORT void
 webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
     GVariant *v)
 {
+	extension = ext;
 	https_re = g_ptr_array_new_with_free_func(re_free);
 	set_state(v);
 

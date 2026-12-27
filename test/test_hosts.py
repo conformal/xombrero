@@ -13,7 +13,7 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-"""The hosts that can supply scripts: enable_js_host_whitelist."""
+"""The hosts that can supply scripts: enable_js_host_whitelist, js hosts."""
 
 from server import OTHER
 from timing import stays, wait_for
@@ -26,6 +26,12 @@ GOOD = "good.test"
 # The ways to run a script of another host (the page /script-ways).
 WAYS = ("frame-inline", "frame-source", "import", "module", "redirect",
         "source", "srcdoc", "written")
+
+# The rows of about:jshosts: the host, the state and the links.
+ROWS = ("[...document.querySelectorAll('tr')].slice(1).map(r=>"
+        "[...r.cells].map(c=>c.textContent.replace(/[^\\w.:]+/g,' ').trim())"
+        ".join(' ')).sort().join(', ')")
+
 
 def start(t, config, url):
     """Start a browser with the test server as its proxy.
@@ -65,11 +71,33 @@ def check_ran(t, ident, wanted, message):
             t.server.requests(id=ident))
 
 
+def click(browser, host, link):
+    """Use a link in the row of a host on about:jshosts."""
+    browser.run_script(
+        "[...[...document.querySelectorAll('tr')].find(r=>"
+        f"r.cells[0].textContent=='{host}').querySelectorAll('a')]"
+        f".find(a=>a.textContent.includes('{link}')).click()")
+
+
+def rows(browser, wanted, message):
+    """Check the table of about:jshosts."""
+    browser.test.check(
+        wait_for(lambda: browser.value(ROWS) == wanted, 5), message,
+        browser.value(ROWS))
+    browser.command("js hosts")
+    browser.shows("JavaScript Hosts", "the page of the hosts opens")
+
+
 def test_default(t):
     """Without the setting, js_host_wl has no effect on the hosts."""
     b = start(t, f"js_host_wl={GOOD}\n", t.url("/form"))
     b.shows("Form", "a page loads")
     ways(t, b, "off", OTHER, WAYS, "the scripts of all hosts run")
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    b.is_value("document.body.textContent.includes('is off')+' '+"
+               "document.querySelectorAll('td').length", "true 0",
+               "it says that the setting is off")
 
 
 def test_ways(t):
@@ -110,6 +138,17 @@ def test_names(t):
     t.check({request.query["name"]
              for request in t.server.requests("/ran.js", id="n")} == set(good),
             "there is no request to another host")
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    wanted = sorted(
+        [f"{name.lower()} permitted Permit Save" for name in good[:2]]
+        + [f"{name} permitted Remove" for name in good[2:]]
+        + [f"{name} blocked Permit Save" for name in bad])
+    b.is_value(ROWS, ", ".join(wanted), "it lists each host")
+    b.command("js hosts show")
+    b.shows("Script Host White List", "the list opens")
+    b.is_value("document.body.innerText.includes('.wide.test')", "true",
+               "it has the entries")
 
 
 def test_domain(t):
@@ -149,6 +188,78 @@ def test_whitelist_mode(t):
     b.open("/script-names", "Names cdn without scripts",
            "js_host_wl does not permit scripts on the pages of the host",
            host=GOOD, id="cdn", of=GOOD)
+    b.command("open about:jshosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    b.is_value("document.querySelectorAll('td').length", "0",
+               "a page without scripts has no hosts")
+
+
+def test_permit(t):
+    """js hosts permits a host, saves it and removes it."""
+    b = start(t, ON, t.url("/script-names", host=WWW, id="p", of=OTHER))
+    b.shows("Names p", "a page uses a blocked host")
+    check_ran(t, "p", (), "the host runs no script")
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    rows(b, f"{OTHER} blocked Permit Save, {WWW} permitted Permit Save",
+         "it shows the hosts of the page")
+    click(b, OTHER, "Permit")
+    rows(b, f"{OTHER} blocked Save Remove, {WWW} permitted Permit Save",
+         "Permit adds the host to the white list")
+    b.run_script("document.querySelector('p a').click()")
+    b.shows("Names p", "the address at the top loads the page again")
+    check_ran(t, "p", [OTHER], "the host runs its script")
+    t.check("js_host_wl" not in b.read(".xombrero/runtime"),
+            "the permission is only for this session")
+
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    click(b, OTHER, "Remove")
+    rows(b, f"{OTHER} permitted Permit Save, {WWW} permitted Permit Save",
+         "Remove removes it")
+    t.server.log.clear()
+    b.key("BackSpace")
+    ways(t, b, "removed", OTHER, (), "the host runs no script again")
+
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    b.chmod(".xombrero/runtime", 0)
+    click(b, OTHER, "Save")
+    # the page sends its own redirect to the blocked host
+    rows(b, f"{OTHER} blocked Permit Save, {WWW} blocked Permit Save, "
+         f"{WWW} permitted Permit Save",
+         "Save has no effect if it cannot write the file")
+    b.chmod(".xombrero/runtime", 0o600)
+    click(b, OTHER, "Save")
+    t.check(wait_for(lambda: f"js_host_wl={OTHER}\n" in
+                     b.read(".xombrero/runtime")), "Save writes the entry",
+            b.read(".xombrero/runtime"))
+    b.stop()
+    b.start(t.url("/script-names", host=WWW, id="new", of=OTHER))
+    b.shows("Names new", "the page loads after a new start")
+    check_ran(t, "new", [OTHER], "the saved host runs its script")
+
+
+def test_protection(t):
+    """A page cannot use the links of about:jshosts or forge an entry."""
+    b = start(t, ON, t.url("/script-names", host=WWW, id="p", of=OTHER))
+    b.shows("Names p", "a page uses a blocked host")
+    b.run_script("location='xxxt://9/0123456789abcdef/1/1'")
+    b.open("/form", "Form", "a page cannot use the links", host=WWW)
+    b.run_script("document.dispatchEvent(new SecurityPolicyViolationEvent("
+                 "'securitypolicyviolation',{blockedURI:'http://forged.test/',"
+                 "bubbles:true}));document.title=typeof window.webkit?."
+                 "messageHandlers?.xt")
+    b.shows("undefined", "a page cannot send a report")
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    b.is_value(ROWS, f"{WWW} permitted Permit Save",
+               "it shows only the hosts of the last page")
+    b.command("js hosts")
+    b.shows("JavaScript Hosts", "the page of the hosts opens")
+    b.run_script("location=document.querySelector('td a').href"
+                 ".replace(/[0-9]+$/,'99999')")
+    ways(t, b, "end", OTHER, (), "a wrong number does no harm")
 
 
 def test_run_time(t):
@@ -196,7 +307,16 @@ def test_popup_site(t):
         check_ran(t, how, [OTHER], f"{how}: it runs the scripts of its site")
         t.check(len(t.server.requests("/ran.js", id=how)) == 1,
                 f"{how}: there is no request to the site of the opener")
+        b.command("js hosts")
+        b.shows("JavaScript Hosts", "the page of the hosts opens")
+        b.is_value(ROWS, f"{OTHER} permitted Permit Save, "
+                   f"{WWW} blocked Permit Save", f"{how}: its tab has its "
+                   "hosts")
         ways(t, b, how + "2", WWW, WAYS, f"{how}: the next page in the tab "
              "has its own hosts")
         b.command("tabclose")
         b.shows(f"Opener {how}", "the tab of the opener is shown")
+        b.command("js hosts")
+        b.shows("JavaScript Hosts", "the page of the hosts opens")
+        b.is_value(ROWS, f"{WWW} permitted Permit Save",
+                   f"{how}: the tab of the opener has only its host")
