@@ -64,6 +64,22 @@ purge_history(void)
 	return (0);
 }
 
+/* the title can come after the load, until then the address is the title */
+void
+set_history_title(const gchar *uri, const gchar *title)
+{
+	struct history		*h, find;
+
+	find.uri = (gchar *)uri;
+	h = RB_FIND(history_list, &hl, &find);
+	if (h == NULL || strcmp(h->title, uri) || !strcmp(title, uri))
+		return;
+
+	g_free(h->title);
+	h->title = g_strdup(title);
+	update_history_tabs(NULL);
+}
+
 int
 insert_history_item(const gchar *uri, const gchar *title, time_t time)
 {
