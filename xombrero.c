@@ -7426,7 +7426,9 @@ done:
 gboolean
 socket_watcher(GIOChannel *source, GIOCondition condition, gpointer data)
 {
-	int			s, n;
+	int			s;
+	ssize_t			n;
+	size_t			len = 0;
 	char			str[XT_MAX_URL_LENGTH];
 	socklen_t		t = sizeof(struct sockaddr_un);
 	struct sockaddr_un	sa;
@@ -7438,30 +7440,44 @@ socket_watcher(GIOChannel *source, GIOCondition condition, gpointer data)
 
 	if ((s = accept(fd, (struct sockaddr *)&sa, &t)) == -1) {
 		warn("accept");
-		return (FALSE);
+		return (TRUE);
 	}
 
 	if (getpeereid(s, &uid, &gid) == -1) {
 		warn("getpeereid");
-		return (FALSE);
+		goto done;
 	}
 	if (uid != getuid() || gid != getgid()) {
 		warnx("unauthorized user");
-		return (FALSE);
+		goto done;
 	}
 
 	p = getpwuid(uid);
 	if (p == NULL) {
 		warnx("not a valid user");
-		return (FALSE);
+		goto done;
 	}
 
-	n = recv(s, str, sizeof(str), 0);
-	if (n <= 0)
-		return (TRUE);
+	/* the command ends with a NUL, and can arrive in parts */
+	while ((n = recv(s, str + len, sizeof(str) - len, 0)) > 0) {
+		len += n;
+		if (str[len - 1] == '\0' || len == sizeof(str))
+			break;
+	}
+	if (len == 0)
+		goto done;
+	if (str[len - 1] != '\0') {
+		warnx("invalid command on the socket");
+		goto done;
+	}
 
+	/* the command can be a restart */
+	close(s);
 	tt = get_current_tab();
 	cmd_execute(tt, str);
+	return (TRUE);
+done:
+	close(s);
 	return (TRUE);
 }
 
@@ -7502,6 +7518,10 @@ build_socket(void)
 		warn("build_socket: socket");
 		return (-1);
 	}
+
+	/* a restart must not find the socket of the old process */
+	if (fcntl(s, F_SETFD, FD_CLOEXEC) == -1)
+		warn("build_socket: fcntl");
 
 	sa.sun_family = AF_UNIX;
 	snprintf(sa.sun_path, sizeof(sa.sun_path), "%s" PS "%s",
@@ -7562,7 +7582,8 @@ void
 usage(void)
 {
 	fprintf(stderr,
-	    "%s [-nSTVt][-f file][-s session] url ...\n", __progname);
+	    "%s [-nSTVt][-e command][-f file][-s session] url ...\n",
+	    __progname);
 	exit(0);
 }
 
@@ -7938,6 +7959,8 @@ main(int argc, char **argv)
 
 #ifndef XT_SOCKET_DISABLE
 	if (opte) {
+		if (argc < 1)
+			usage();
 		send_cmd_to_socket(argv[0]);
 		exit(0);
 	}
