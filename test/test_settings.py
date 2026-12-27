@@ -110,6 +110,29 @@ def test_empty(t):
             "editsrc without an editor causes no error in GLib", output)
 
 
+def test_locale(t):
+    """A number in a page has a point, also if the locale has a comma."""
+    b = t.browser("default_zoom_level=1.25\n", t.url("/form"),
+                  env=t.comma_locale())
+    b.shows("Form", "a page loads")
+    value = runtime(b, "default_zoom_level")
+    t.check(value == "1.250000", "about:runtime shows the zoom level", value)
+    save(b, "default_zoom_level=1.5")
+    start_again(t, b)
+    value = runtime(b, "default_zoom_level")
+    t.check(value == "1.500000",
+            "the new zoom level stays after a new start", value)
+
+    b.command(f"open {t.url('/endless.bin')}")
+    # a new page before this time stops the download
+    t.check(wait_for(lambda: b.files("dl")), "a download starts")
+    b.command("dl")
+    b.shows("Downloads", "the list of downloads opens")
+    width = b.value("document.querySelector('.progress-inner').style.width")
+    t.check(re.fullmatch(r"[0-9.]+%", width),
+            "the progress bar of the download has a width", width)
+
+
 def test_fonts(t):
     """A font can be changed and removed many times."""
     b = t.browser(url=t.url("/form"), env={"MALLOC_PERTURB_": "165"})

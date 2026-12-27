@@ -20,8 +20,8 @@ The directory `test` holds browser tests. They start the browser that you built
 and use it with the keyboard and the mouse.
 
 The tests need Python 3.9 or later, a C compiler, `openssl`, `xdotool` and
-`Xvfb`. The colour tests also need ImageMagick. Without ImageMagick the runner
-skips them.
+`Xvfb`. The colour tests also need ImageMagick, and the test of the locale
+needs `localedef`. Without these tools the runner skips the tests.
 
 Build the browser first. Then run all tests:
 
