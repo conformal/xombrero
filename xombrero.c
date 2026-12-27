@@ -2063,6 +2063,14 @@ go_forward_for_real(struct tab *t)
 		webkit_web_view_go_forward(t->wv);
 }
 
+/* the user wants to load the page again */
+void
+reload_page(struct tab *t)
+{
+	t->load_next = XT_LO_USER;
+	webkit_web_view_reload(t->wv);
+}
+
 int
 navaction(struct tab *t, struct karg *args)
 {
@@ -2095,6 +2103,7 @@ navaction(struct tab *t, struct karg *args)
 			if (item == NULL)
 				return (XT_CB_PASSTHROUGH);
 			set_normal_tab_meaning(t);
+			focus_webview(t);
 			webkit_web_view_go_to_back_forward_list_item(t->wv, item);
 			g_object_unref(t->item);
 			t->item = NULL;
@@ -2104,6 +2113,7 @@ navaction(struct tab *t, struct karg *args)
 		    !can_go_forward_for_real(t))
 			break;
 		set_normal_tab_meaning(t);
+		focus_webview(t);
 		marks_clear(t);
 		if (args->i == XT_NAV_BACK)
 			go_back_for_real(t);
@@ -2111,8 +2121,7 @@ navaction(struct tab *t, struct karg *args)
 			go_forward_for_real(t);
 		break;
 	case XT_NAV_RELOAD:
-		t->load_next = XT_LO_USER;
-		webkit_web_view_reload(t->wv);
+		reload_page(t);
 		break;
 	case XT_NAV_STOP:
 		webkit_web_view_stop_loading(t->wv);
@@ -2447,7 +2456,7 @@ tabaction(struct tab *t, struct karg *args)
 			    "auto-load-images", TRUE, (char *)NULL);
 			webkit_web_view_set_settings(t->wv, t->settings);
 
-			webkit_web_view_reload(t->wv);
+			reload_page(t);
 
 			/* Webkit triggers an event when we change the setting,
 			 * so we can't disable the auto-loading at once.
@@ -3785,12 +3794,37 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 	return (TRUE);
 }
 
+/* do not replace an address that the user types */
+static void
+uri_entry_set(struct tab *t, const gchar *uri)
+{
+	GtkEntry		*e = GTK_ENTRY(t->uri_entry);
+
+	t->uri_late = gtk_widget_is_focus(t->uri_entry) &&
+	    strcmp(gtk_entry_get_text(e), t->uri_shown ? t->uri_shown : "");
+	g_free(t->uri_shown);
+	t->uri_shown = g_strdup(uri);
+	if (!t->uri_late)
+		gtk_entry_set_text(e, uri);
+}
+
+/* there is no focus-out-event when the window does not have the focus */
+static void
+uri_entry_focus_cb(GtkWidget *w, GParamSpec *p, struct tab *t)
+{
+	if (t->uri_late && !gtk_widget_is_focus(w)) {
+		t->uri_late = 0;
+		gtk_entry_set_text(GTK_ENTRY(w), t->uri_shown);
+	}
+}
+
 void
 load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 {
 	const gchar		*uri = NULL;
 	struct history		*h, find;
 	struct karg		a;
+	GtkWidget		*w;
 	GTlsCertificate		*cert = NULL;
 	GTlsCertificateFlags	flags = 0;
 	GError			*gerr;
@@ -3819,8 +3853,16 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 			statusbar_modify_attr(t, XT_CSS_NORMAL);
 		}
 
-		/* take focus if we are visible */
-		focus_webview(t);
+		/*
+		 * Take focus if we are visible, but not from a command.  A
+		 * load that the user did not start also does not take it from
+		 * the toolbar.
+		 */
+		w = gtk_window_get_focus(GTK_WINDOW(main_window));
+		if (w != t->cmd && (!GTK_IS_ENTRY(w) || !t->focus_wv ||
+		    t->load_by == XT_LO_USER || t->load_by == XT_LO_ABOUT ||
+		    t->load_by == XT_LO_SOURCE))
+			focus_webview(t);
 		t->focus_wv = 1;
 
 		marks_clear(t);
@@ -3850,8 +3892,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 
 		/* keep the failed state when webkit shows the error page */
 		if (t->error_page) {
-			gtk_entry_set_text(GTK_ENTRY(t->uri_entry),
-			    uri ? uri : "");
+			uri_entry_set(t, uri ? uri : "");
 			show_ca_status(t, uri);
 			break;
 		}
@@ -3879,7 +3920,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 			g_error_free(gerr);
 			break;
 		}
-		gtk_entry_set_text(GTK_ENTRY(t->uri_entry), uri);
+		uri_entry_set(t, uri);
 
 		if (t->status) {
 			g_free(t->status);
@@ -4224,7 +4265,6 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	    (t->load_by == XT_LO_USER || t->load_by == XT_LO_CLICK);
 	if (mime && run_mimehandler(t, (char *)mime, uri, user) == 0) {
 		webkit_policy_decision_ignore(d);
-		focus_webview(t);
 		return (TRUE);
 	}
 
@@ -6342,6 +6382,8 @@ create_toolbar(struct tab *t)
 	    G_CALLBACK(entry_key_cb), t);
 	g_signal_connect(G_OBJECT(t->uri_entry), "focus-in-event",
 	    G_CALLBACK(entry_focus_cb), t);
+	g_signal_connect(G_OBJECT(t->uri_entry), "notify::is-focus",
+	    G_CALLBACK(uri_entry_focus_cb), t);
 	completion_add(t);
 	gtk_box_pack_start(b, t->uri_entry, TRUE, TRUE, 0);
 
@@ -6586,6 +6628,7 @@ delete_tab(struct tab *t)
 	g_free(t->tmp_uri);
 	g_free(t->status);
 	g_free(t->page_uri);
+	g_free(t->uri_shown);
 	g_free(t->search_text);
 	g_free(t->about_cert_host);
 	g_free(t);
@@ -7101,7 +7144,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 		    t->tab_id);
 
 		if (load) {
-			gtk_entry_set_text(GTK_ENTRY(t->uri_entry), title);
+			uri_entry_set(t, title);
 			load_uri(t, title);
 		} else {
 			if (show_url == 1)
