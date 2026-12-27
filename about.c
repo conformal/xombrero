@@ -901,6 +901,10 @@ xtp_handle_sl(struct tab *t, uint8_t cmd, int arg, const char *query)
 
 	switch (cmd) {
 	case XT_XTP_SL_SET:
+		if (arg < 0 || arg >= LENGTH(search_list)) {
+			show_oops(t, "%s: unknown search engine", __func__);
+			return;
+		}
 		set_search_string((char *)search_list[arg].url);
 		if (save_runtime_setting("search_string", search_list[arg].url))
 			show_oops(t, "could not set search_string in runtime");
@@ -994,6 +998,8 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 				continue;
 			val = (char *)g_hash_table_lookup(new_settings,
 			    rs[i].name);
+			if (val == NULL)
+				continue;
 			modify = 0;
 			switch (rs[i].type) {
 			case XT_S_INT: /* FALLTHROUGH */
@@ -1140,6 +1146,8 @@ parse_xtp_url(struct tab *t, const char *uri_str)
 	if (strncmp(uri->scheme, XT_XTP_SCHEME, strlen(XT_XTP_SCHEME)))
 		goto clean;
 	if (uri->host == NULL || strlen(uri->host) == 0)
+		goto clean;
+	if (uri->path[0] != '/')
 		goto clean;
 	if ((sv = g_strsplit(uri->path + 1, "/", 3)) == NULL)
 		goto clean;
