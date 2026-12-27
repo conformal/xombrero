@@ -267,6 +267,9 @@ struct tab {
 	int			error_page; /* the tab shows our error page */
 	char			*page_uri; /* gives the rights of the page */
 	int			scripts; /* used without a js white list */
+	GPtrArray		*js_seen; /* script hosts of js_page */
+#define XT_MAX_JS_SEEN		(256)
+	char			*js_page;
 	int			src_mode;
 	gchar			*status;
 	int			xtp_meaning; /* identifies dls/favorites */
@@ -475,6 +478,8 @@ char			*tld_get_suffix(const char *);
 #define XT_URI_ABOUT_FAVORITES	("favorites")
 #define XT_URI_ABOUT_HELP	("help")
 #define XT_URI_ABOUT_HISTORY	("history")
+#define XT_URI_ABOUT_JSHOSTS	("jshosts")
+#define XT_URI_ABOUT_JSHOSTWL	("jshostwl")
 #define XT_URI_ABOUT_JSWL	("jswl")
 #define XT_URI_ABOUT_PLUGINWL	("plwl")
 #define XT_URI_ABOUT_HTTPS	("https")
@@ -510,6 +515,8 @@ int			xtp_page_cl(struct tab *, struct karg *);
 int			xtp_page_dl(struct tab *, struct karg *);
 int			xtp_page_fl(struct tab *, struct karg *);
 int			xtp_page_hl(struct tab *, struct karg *);
+int			xtp_page_jh(struct tab *, struct karg *);
+int			js_host_show_wl(struct tab *, struct karg *);
 int			xtp_page_sl(struct tab *, struct karg *);
 int			xtp_page_sv(struct tab *, struct karg *);
 int			parse_xtp_url(struct tab *, const char *);
@@ -539,6 +546,7 @@ void			startpage_add(const char *, ...);
 #define XT_XTP_TAB_MEANING_SL		(18) 	/* search engine chooser */
 #define XT_XTP_TAB_MEANING_RT		(19)	/* about:runtime in this tab */
 #define XT_XTP_TAB_MEANING_SV		(20)	/* about:secviolation in tab */
+#define XT_XTP_TAB_MEANING_JH		(21)	/* about:jshosts in this tab */
 
 /* whitelists */
 #define XT_WL_TOGGLE		(1<<0)
@@ -596,6 +604,7 @@ struct wl_entry * wl_find(const gchar *, struct wl_list *);
 struct wl_entry * wl_find_uri(const gchar *, struct wl_list *);
 int		wl_save(struct tab *, struct karg *, int);
 #define XT_HOST_CHARS	"abcdefghijklmnopqrstuvwxyz0123456789.-_"
+void		js_host_save(struct tab *, const char *);
 int		toggle_cwl(struct tab *, struct karg *);
 int		toggle_js(struct tab *, struct karg *);
 int		toggle_pl(struct tab *, struct karg *);
@@ -727,6 +736,7 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_XTP_AB		(6)	/* about */
 #define XT_XTP_SV		(7)	/* security violation */
 #define XT_XTP_RT		(8)	/* set */
+#define XT_XTP_JH		(9)	/* script hosts */
 
 /* XTP download actions */
 #define XT_XTP_DL_LIST		(1)
@@ -764,6 +774,11 @@ int		command_mode(struct tab *, struct karg *);
 
 /* XTP set actions */
 #define XT_XTP_RT_SAVE		(1)
+
+/* XTP script host actions */
+#define XT_XTP_JH_PERMIT	(1)
+#define XT_XTP_JH_SAVE		(2)
+#define XT_XTP_JH_REMOVE	(3)
 
 /* needed for xtp_page_rt in settings.c */
 void			generate_xtp_session_key(char **);
