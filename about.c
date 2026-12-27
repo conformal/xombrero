@@ -322,7 +322,7 @@ show_certs(struct tab *t, gnutls_x509_crt_t *certs,
     size_t cert_count, char *title)
 {
 	gnutls_datum_t		*cinfo;
-	char			*tmp, *body;
+	char			*tmp, *body, *text;
 	int			i;
 
 	body = g_strdup("");
@@ -337,8 +337,11 @@ show_certs(struct tab *t, gnutls_x509_crt_t *certs,
 		}
 
 		tmp = body;
+		text = html_escape((char *)cinfo->data);
 		body = g_strdup_printf("%s<h2>Cert #%d</h2><pre>%s</pre>",
-		    body, i, cinfo->data);
+		    body, i, text);
+		g_free(text);
+		gnutls_free(cinfo->data);
 		gnutls_free(cinfo);
 		g_free(tmp);
 	}
@@ -603,6 +606,9 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 	xtp_page_hl(t, NULL);
 }
 
+/* titles and addresses are raw text: no escape, continuation or comment */
+static const char	favs_delim[3] = { '\0', '\0', '\0' };
+
 /* remove a favorite */
 void
 remove_favorite(struct tab *t, int index)
@@ -626,7 +632,7 @@ remove_favorite(struct tab *t, int index)
 	new_favs = g_strdup("");
 
 	for (i = 1;;) {
-		if ((title = fparseln(f, &len, &lineno, NULL, 0)) == NULL)
+		if ((title = fparseln(f, &len, &lineno, favs_delim, 0)) == NULL)
 			if (feof(f) || ferror(f))
 				break;
 		/* XXX THIS IS NOT THE RIGHT HEURISTIC */
@@ -636,7 +642,7 @@ remove_favorite(struct tab *t, int index)
 			continue;
 		}
 
-		if ((uri = fparseln(f, &len, &lineno, NULL, 0)) == NULL) {
+		if ((uri = fparseln(f, &len, &lineno, favs_delim, 0)) == NULL) {
 			if (feof(f) || ferror(f)) {
 				show_oops(t, "%s: can't parse favorites %s",
 				    __func__, strerror(errno));
@@ -706,7 +712,7 @@ add_favorite(struct tab *t, struct karg *args)
 	}
 
 	if (args->s && strlen(g_strstrip(args->s)))
-		argtitle = html_escape(g_strstrip(args->s));
+		argtitle = g_strdup(g_strstrip(args->s));
 
 	title = argtitle ? argtitle : get_title(t, FALSE);
 	uri = get_uri(t);
@@ -719,7 +725,8 @@ add_favorite(struct tab *t, struct karg *args)
 	urilen = strlen(uri);
 
 	for (;;) {
-		if ((line = fparseln(f, &linelen, NULL, NULL, 0)) == NULL) {
+		if ((line = fparseln(f, &linelen, NULL, favs_delim,
+		    0)) == NULL) {
 			if (feof(f))
 				break;
 			else {
@@ -1232,7 +1239,7 @@ update_search_tabs(struct tab *apart_from)
 int
 xtp_page_ab(struct tab *t, struct karg *args)
 {
-	char			*page, *body;
+	char			*page, *body, *dir;
 
 	if (t == NULL) {
 		show_oops(NULL, "about invalid parameters");
@@ -1241,6 +1248,7 @@ xtp_page_ab(struct tab *t, struct karg *args)
 
 	generate_xtp_session_key(&t->session_key);
 
+	dir = html_escape(pwd->pw_dir);
 	body = g_strdup_printf("<b>Version: %s</b>"
 #ifdef XOMBRERO_BUILDSTR
 	    "<br><b>Build: %s</b>"
@@ -1270,13 +1278,14 @@ xtp_page_ab(struct tab *t, struct karg *args)
 #endif
 	    webkit_get_major_version(), webkit_get_minor_version(),
 	    webkit_get_micro_version(),
-	    pwd->pw_dir,
+	    dir,
 	    XT_XTP_STR,
 	    XT_XTP_AB,
 	    t->session_key ? t->session_key : "",
 	    XT_XTP_AB_EDIT_CONF,
 	    XT_CONF_FILE
 	    );
+	g_free(dir);
 
 	page = get_html_page("About", body, "", 0);
 	g_free(body);
@@ -1297,8 +1306,7 @@ xtp_page_fl(struct tab *t, struct karg *args)
 	char			*uri = NULL, *title = NULL;
 	size_t			len, lineno = 0;
 	int			i, failed = 0;
-	char			*body, *tmp, *page = NULL;
-	const char		delim[3] = {'\\', '\\', '\0'};
+	char			*body, *tmp, *page = NULL, *u, *ti;
 
 	DNPRINTF(XT_D_FAVORITE, "%s:", __func__);
 
@@ -1326,7 +1334,7 @@ xtp_page_fl(struct tab *t, struct karg *args)
 		    "<th style='width: 40px'>&#35;</th><th>Link</th></tr>\n");
 
 	for (i = 1;;) {
-		if ((title = fparseln(f, &len, &lineno, delim, 0)) == NULL)
+		if ((title = fparseln(f, &len, &lineno, favs_delim, 0)) == NULL)
 			break;
 		if (strlen(title) == 0) {
 			free(title);
@@ -1334,13 +1342,15 @@ xtp_page_fl(struct tab *t, struct karg *args)
 			continue;
 		}
 
-		if ((uri = fparseln(f, &len, &lineno, delim, 0)) == NULL)
+		if ((uri = fparseln(f, &len, &lineno, favs_delim, 0)) == NULL)
 			if (feof(f) || ferror(f)) {
 				show_oops(t, "favorites file corrupt");
 				failed = 1;
 				break;
 			}
 
+		u = html_escape(uri);
+		ti = html_escape(title);
 		tmp = body;
 		if (args && args->i & XT_DELETE)
 			body = g_strdup_printf("%s<tr>"
@@ -1349,7 +1359,7 @@ xtp_page_fl(struct tab *t, struct karg *args)
 			    "<td style='text-align: center'>"
 			    "<a href='%s%d/%s/%d/%d'>X</a></td>"
 			    "</tr>\n",
-			    body, i, uri, title,
+			    body, i, u, ti,
 			    XT_XTP_STR, XT_XTP_FL,
 			    t->session_key ? t->session_key : "",
 			    XT_XTP_FL_REMOVE, i);
@@ -1358,8 +1368,10 @@ xtp_page_fl(struct tab *t, struct karg *args)
 			    "<td>%d</td>"
 			    "<td><a href='%s'>%s</a></td>"
 			    "</tr>\n",
-			    body, i, uri, title);
+			    body, i, u, ti);
 		g_free(tmp);
+		g_free(u);
+		g_free(ti);
 
 		free(uri);
 		uri = NULL;
@@ -1854,7 +1866,7 @@ xtp_page_sv(struct tab *t, struct karg *args)
 	struct xt_uri			*soupuri;
 	static int		arg = 0;
 	struct secviolation	find, *sv;
-	char			*page, *body;
+	char			*page, *body, *uri, *host;
 
 	if (t == NULL) {
 		show_oops(NULL, "secviolation invalid parameters");
@@ -1880,6 +1892,8 @@ xtp_page_sv(struct tab *t, struct karg *args)
 	if (sv->uri == NULL || (soupuri = xt_uri_new(sv->uri)) == NULL)
 		return (-1);
 
+	uri = html_escape(sv->uri);
+	host = html_escape(soupuri->host);
 	body = g_strdup_printf(
 	    "<p><b>You tried to access %s</b>."
 	    "<p><b>The site's security certificate has been modified.</b>"
@@ -1895,8 +1909,8 @@ xtp_page_sv(struct tab *t, struct karg *args)
 	    "<br><a href='%s%d/%s/%d/%d'>Cache new certificate</a>"
 	    "<br><a href='%s%d/%s/%d/%d'>Show cached certificate</a>"
 	    "<br><a href='%s%d/%s/%d/%d'>Show new certificate</a>",
-	    sv->uri,
-	    soupuri->host,
+	    uri,
+	    host,
 	    XT_XTP_STR, XT_XTP_SV, t->session_key, XT_XTP_SV_ALLOW_SESSION,
 		sv->xtp_arg,
 	    XT_XTP_STR, XT_XTP_SV, t->session_key, XT_XTP_SV_CACHE,
@@ -1905,6 +1919,9 @@ xtp_page_sv(struct tab *t, struct karg *args)
 		sv->xtp_arg,
 	    XT_XTP_STR, XT_XTP_SV, t->session_key, XT_XTP_SV_SHOW_NEW_CERT,
 		sv->xtp_arg);
+
+	g_free(uri);
+	g_free(host);
 
 	page = get_html_page("Security Violation", body, "", 0);
 	g_free(body);
@@ -1944,6 +1961,7 @@ startpage(struct tab *t, struct karg *args)
 	return (0);
 }
 
+/* the format is HTML; the arguments are text */
 void
 startpage_add(const char *fmt, ...)
 {
@@ -1955,7 +1973,7 @@ startpage_add(const char *fmt, ...)
 		return;
 
 	va_start(ap, fmt);
-	if ((msg = g_strdup_vprintf(fmt, ap)) == NULL)
+	if ((msg = g_markup_vprintf_escaped(fmt, ap)) == NULL)
 		errx(1, "startpage_add failed");
 	va_end(ap);
 
@@ -2167,11 +2185,13 @@ xt_append_settings(char *str, GObject *object, char *name, int recurse)
 int
 about_webkit(struct tab *t, struct karg *arg)
 {
-	char			*page, *body, *settingstr;
+	char			*page, *body, *settingstr, *esc;
 
 	settingstr = xt_append_settings(NULL, G_OBJECT(t->settings),
 	    "t->settings", 0);
-	body = g_strdup_printf("<pre>%s</pre>\n", settingstr);
+	esc = html_escape(settingstr);
+	body = g_strdup_printf("<pre>%s</pre>\n", esc);
+	g_free(esc);
 	g_free(settingstr);
 
 	page = get_html_page("About Webkit", body, "", 0);
@@ -2199,7 +2219,7 @@ int
 allthethings(struct tab *t, struct karg *arg)
 {
 	GList			*list;
-	char			*page, *body, *b;
+	char			*page, *body, *esc;
 
 	body = xt_append_settings(NULL, G_OBJECT(t->wv), "t->wv", 1);
 	body = xt_append_settings(body, G_OBJECT(t->inspector),
@@ -2215,9 +2235,10 @@ allthethings(struct tab *t, struct karg *arg)
 	g_list_foreach(list, (GFunc)g_object_unref, NULL);
 	g_list_free(list);
 		
-	b = body;
-	body = g_strdup_printf("<pre>%s</pre>", body);
-	g_free(b);
+	esc = html_escape(body);
+	g_free(body);
+	body = g_strdup_printf("<pre>%s</pre>", esc);
+	g_free(esc);
 
 	page = get_html_page("About All The Things _o/", body, "", 0);
 	g_free(body);

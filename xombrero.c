@@ -946,28 +946,14 @@ find_mime_type(char *mime_type)
 	return (rv);
 }
 
-/*
- * This only escapes the & and < characters, as per the discussion found here:
- * http://lists.apple.com/archives/Webkitsdk-dev/2007/May/msg00056.html
- */
+/* the result is safe as text and as the value of a quoted attribute */
 gchar *
 html_escape(const char *val)
 {
-	char			*s, *sp;
-	char			**sv;
-
 	if (val == NULL)
-		return NULL;
+		return (NULL);
 
-	sv = g_strsplit(val, "&", -1);
-	s = g_strjoinv("&amp;", sv);
-	g_strfreev(sv);
-	sp = s;
-	sv = g_strsplit(val, "<", -1);
-	s = g_strjoinv("&lt;", sv);
-	g_strfreev(sv);
-	g_free(sp);
-	return (s);
+	return (g_markup_escape_text(val, -1));
 }
 
 struct wl_entry *
