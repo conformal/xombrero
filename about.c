@@ -1011,6 +1011,7 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 	GHashTable		*new_settings = NULL;
 	int			modify;
 	char			*val, *curval, *s;
+	double			dval;
 	int			i = 0;
 
 	switch (cmd) {
@@ -1033,8 +1034,10 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 					modify = 1;
 				break;
 			case XT_S_DOUBLE:
-				if (atof(val) < (*rs[i].dval - 0.0001) ||
-				    atof(val) > (*rs[i].dval + 0.0001))
+				/* a page never uses the locale for a number */
+				dval = g_ascii_strtod(val, NULL);
+				if (dval < (*rs[i].dval - 0.0001) ||
+				    dval > (*rs[i].dval + 0.0001))
 					modify = 1;
 				break;
 			case XT_S_STR:
@@ -1551,6 +1554,7 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 	gdouble			progress;
 	char			cur_sz[FMT_SCALED_STRSIZE];
 	char			tot_sz[FMT_SCALED_STRSIZE];
+	char			width[G_ASCII_DTOSTR_BUF_SIZE];
 	char			*xtp_prefix;
 
 	DNPRINTF(XT_D_DOWNLOAD, "%s: dl->id %d\n", __func__, dl->id);
@@ -1580,13 +1584,15 @@ xtp_page_dl_row(struct tab *t, char *html, struct download *dl)
 		fmt_scaled(resp ? webkit_uri_response_get_content_length(resp) :
 		    0, tot_sz);
 
+		/* CSS needs a decimal point in all locales */
+		g_ascii_formatd(width, sizeof width, "%.2f", progress);
 		status_html = g_strdup_printf(
 		    "<div style='width: 100%%' align='center'>"
 		    "<div class='progress-outer'>"
-		    "<div class='progress-inner' style='width: %.2f%%'>"
+		    "<div class='progress-inner' style='width: %s%%'>"
 		    "</div></div></div>"
 		    "<div class='dlstatus'>%s of %s (%.2f%%)</div>",
-		    progress, cur_sz, tot_sz, progress);
+		    width, cur_sz, tot_sz, progress);
 
 		cmd_html = g_strdup_printf("<a href='%s%d/%d'>Cancel</a>",
 		    xtp_prefix, XT_XTP_DL_CANCEL, dl->id);
