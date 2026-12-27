@@ -3553,7 +3553,7 @@ show_ca_status(struct tab *t, const char *uri)
 		goto done;
 	}
 
-	/* ssl_ca_file replaces the trust store of the system */
+	/* ssl_ca_file decides the colour, not the trust store of the system */
 	if (strlen(ssl_ca_file) ? !wk2_ca_check(cert, uri) : flags == 0)
 		col_str = XT_COLOR_GREEN;
 	else
