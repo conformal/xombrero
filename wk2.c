@@ -577,6 +577,30 @@ init_ext_cb(WebKitWebContext *c, gpointer data)
 	    g_variant_builder_end(&b));
 }
 
+/*
+ * WebKit shares GPU buffers between its processes.  With the vmwgfx driver
+ * the page stays grey or never changes, so do not use them there.
+ */
+static void
+check_gpu_driver(void)
+{
+	GDir			*d;
+	const char		*name;
+	char			*path, *drv;
+
+	if ((d = g_dir_open("/sys/class/drm", 0, NULL)) == NULL)
+		return;
+	while ((name = g_dir_read_name(d))) {
+		path = g_strdup_printf("/sys/class/drm/%s/device/driver", name);
+		drv = g_file_read_link(path, NULL);
+		if (drv && g_str_has_suffix(drv, "/vmwgfx"))
+			g_setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", FALSE);
+		g_free(drv);
+		g_free(path);
+	}
+	g_dir_close(d);
+}
+
 /* the settings must be known before this runs */
 void
 wk2_init(void)
@@ -585,6 +609,7 @@ wk2_init(void)
 	char			icons_dir[PATH_MAX];
 
 	set_tls_priority();
+	check_gpu_driver();
 
 	snprintf(data, sizeof data, "%s" PS "webkit", work_dir);
 	snprintf(cache, sizeof cache, "%s" PS "cache" PS "webkit", work_dir);
