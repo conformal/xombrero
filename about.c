@@ -836,6 +836,40 @@ xtp_handle_fl(struct tab *t, uint8_t cmd, int arg, const char *query)
 	xtp_page_fl(t, &args);
 }
 
+/*
+ * The jar can change after the page was made, so a link names its cookie.  A
+ * link without a name stands for all cookies of the domain.
+ */
+static void
+remove_named_cookies(const char *query)
+{
+	GHashTable		*id;
+	GList			*l, *next;
+	SoupCookie		*c;
+	const char		*domain, *name, *path;
+	int			i = 1; /* all ids start 1 */
+
+	if (query == NULL)
+		return;
+
+	id = soup_form_decode(query);
+	domain = g_hash_table_lookup(id, "domain");
+	name = g_hash_table_lookup(id, "name");
+	path = g_hash_table_lookup(id, "path");
+	for (l = cookies; l; l = next) {
+		next = l->next;
+		c = l->data;
+		if (g_strcmp0(soup_cookie_get_domain(c), domain) == 0 &&
+		    (name == NULL ||
+		    (g_strcmp0(soup_cookie_get_name(c), name) == 0 &&
+		    g_strcmp0(soup_cookie_get_path(c), path) == 0)))
+			remove_cookie(i);
+		else
+			i++;
+	}
+	g_hash_table_destroy(id);
+}
+
 void
 xtp_handle_cl(struct tab *t, uint8_t cmd, int arg, const char *query)
 {
@@ -843,11 +877,9 @@ xtp_handle_cl(struct tab *t, uint8_t cmd, int arg, const char *query)
 	case XT_XTP_CL_LIST:
 		/* nothing, just xtp_page_cl() */
 		break;
-	case XT_XTP_CL_REMOVE:
-		remove_cookie(arg);
-		break;
+	case XT_XTP_CL_REMOVE:	/* FALLTHROUGH */
 	case XT_XTP_CL_REMOVE_DOMAIN:
-		remove_cookie_domain(arg);
+		remove_named_cookies(query);
 		break;
 	case XT_XTP_CL_REMOVE_ALL:
 		remove_cookie_all();
@@ -1535,14 +1567,13 @@ int
 xtp_page_cl(struct tab *t, struct karg *args)
 {
 	char			*body, *page, *tmp;
-	int			i = 1; /* all ids start 1 */
-	int			domain_id = 0;
+	int			n = 0;
 	GList			*l;
 	SoupCookie		*c;
 	GDateTime		*exp;
 	const char		*domain;
 	char			*table_headers, *last_domain;
-	char			*name, *value, *cpath, *date;
+	char			*name, *value, *cpath, *date, *dom, *id, *link;
 
 	DNPRINTF(XT_D_CMD, "%s", __func__);
 
@@ -1575,32 +1606,37 @@ xtp_page_cl(struct tab *t, struct karg *args)
 
 		if (strcmp(last_domain, domain) != 0) {
 			/* new domain */
-			domain_id ++;
 			g_free(last_domain);
 			last_domain = g_strdup(domain);
+			dom = html_escape(domain);
+			id = soup_form_encode("domain", domain, NULL);
+			link = html_escape(id);
 
 			if (body != NULL) {
 				tmp = body;
 				body = g_strdup_printf("%s</table>"
 				    "<h2>%s</h2><div align=\"center\">"
-				    "<a href='%s%d/%s/%d/%d'>"
+				    "<a href='%s%d/%s/%d?%s'>"
 				    "[ Remove All From This Domain ]"
 				    "</a></div>%s\n",
-				    body, domain,
+				    body, dom,
 				    XT_XTP_STR, XT_XTP_CL, t->session_key,
-				    XT_XTP_CL_REMOVE_DOMAIN, domain_id,
+				    XT_XTP_CL_REMOVE_DOMAIN, link,
 				    table_headers);
 				g_free(tmp);
 			} else {
 				/* first domain */
 				body = g_strdup_printf("<h2>%s</h2>"
 				    "<div align=\"center\">"
-				    "<a href='%s%d/%s/%d/%d'>"
+				    "<a href='%s%d/%s/%d?%s'>"
 				    "[ Remove All From This Domain ]</a></div>%s\n",
-				    domain, XT_XTP_STR, XT_XTP_CL,
+				    dom, XT_XTP_STR, XT_XTP_CL,
 				    t->session_key, XT_XTP_CL_REMOVE_DOMAIN,
-				    domain_id, table_headers);
+				    link, table_headers);
 			}
+			g_free(dom);
+			g_free(id);
+			g_free(link);
 		}
 
 		exp = soup_cookie_get_expires(c);
@@ -1609,6 +1645,10 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		name = html_escape(soup_cookie_get_name(c));
 		value = html_escape(soup_cookie_get_value(c));
 		cpath = html_escape(soup_cookie_get_path(c));
+		id = soup_form_encode("domain", domain,
+		    "name", soup_cookie_get_name(c),
+		    "path", soup_cookie_get_path(c), NULL);
+		link = html_escape(id);
 
 		tmp = body;
 		body = g_strdup_printf(
@@ -1623,7 +1663,7 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		    "<td>%d</td>"
 		    "<td>%d</td>"
 		    "<td style='text-align:center'>"
-		    "<a href='%s%d/%s/%d/%d'>X</a></td></tr>\n",
+		    "<a href='%s%d/%s/%d?%s'>X</a></td></tr>\n",
 		    body,
 		    exp ? "Persistent" : "Session",
 		    name,
@@ -1637,7 +1677,7 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		    XT_XTP_CL,
 		    t->session_key,
 		    XT_XTP_CL_REMOVE,
-		    i
+		    link
 		    );
 
 		g_free(tmp);
@@ -1645,11 +1685,13 @@ xtp_page_cl(struct tab *t, struct karg *args)
 		g_free(value);
 		g_free(cpath);
 		g_free(date);
-		i++;
+		g_free(id);
+		g_free(link);
+		n++;
 	}
 
 	/* small message if there are none */
-	if (i == 1) {
+	if (n == 0) {
 		body = g_strdup_printf("%s\n<tr><td style='text-align:center'"
 		    "colspan='8'>No Cookies</td></tr>\n", table_headers);
 	}
