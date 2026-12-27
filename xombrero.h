@@ -854,6 +854,7 @@ struct special {
 
 int		set(struct tab *, struct karg *);
 int		xtp_page_rt(struct tab *, struct karg *);
+char		*get_as_string(struct settings *);
 size_t		get_settings_size(void);
 int		settings_add(char *, char *);
 int		setup_proxy(const char *);

@@ -1043,8 +1043,9 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 				if (rs[i].sval && g_strcmp0(val, s))
 					modify = 1;
 				else if (rs[i].s && rs[i].s->get) {
+					/* NULL: the setting is not set */
 					curval = rs[i].s->get(NULL);
-					if (g_strcmp0(val, curval))
+					if (strcmp(val, curval ? curval : ""))
 						modify = 1;
 					g_free(curval);
 				}
@@ -1060,9 +1061,22 @@ xtp_handle_rt(struct tab *t, uint8_t cmd, int id, const char *query)
 				TAILQ_INSERT_TAIL(&srl, sr, entry);
 				continue;
 			}
-			if (modify)
-				if (save_runtime_setting(rs[i].name, val))
-					show_oops(t, "error");
+			if (modify) {
+				/*
+				 * An empty value sets the default.  Save the
+				 * default if the file cannot have an empty
+				 * value for this setting.
+				 */
+				curval = NULL;
+				if (*val == '\0' && (rs[i].s == NULL ||
+				    rs[i].s->set(&rs[i], val)))
+					curval = get_as_string(&rs[i]);
+				if (save_runtime_setting(rs[i].name,
+				    curval ? curval : val))
+					show_oops(t, "can't save %s",
+					    rs[i].name);
+				g_free(curval);
+			}
 		}
 		break;
 	default:
