@@ -1231,6 +1231,12 @@ The URI is passed as a single argument to
 .Pa command
 to be parsed and executed.
 .Pp
+A page cannot start the command without an action of the user.
+An action is a click, a key, or an address that the user types.
+Each action starts at most one program.
+WebKit does not tell which frame of a page asks for the address.
+Thus a frame can also use the action.
+.Pp
 For example, to add the ability to use custom
 .Pa mailto
 URIs, add the setting
@@ -1583,6 +1589,15 @@ before the MIME handler is called.
 The special binary name "donothing" may be used to ignore a MIME type
 without displaying any warnings from being unable to execute the
 binary.
+.Pp
+The action starts only for the page itself, not for a frame in the page.
+It also needs a click, a key, or an address that the user types.
+Without this,
+.Nm
+ignores the file and shows a message.
+An action with
+.Pa @
+starts when the download is complete.
 .It Cm oops_font
 Set the font used to display error messages.
 E.g.
