@@ -3895,7 +3895,9 @@ config_parse(char *filename, int runtime)
 	}
 
 	for (;;) {
-		if ((line = fparseln(config, &len, &lineno, NULL, 0)) == NULL)
+		/* change only an escaped '#', all other backslashes stay */
+		if ((line = fparseln(config, &len, &lineno, NULL,
+		    FPARSELN_UNESCCOMM)) == NULL)
 			if (feof(config) || ferror(config))
 				break;
 

@@ -5763,14 +5763,34 @@ save_runtime_setting(const char *name, const char *val)
 	char			delim[3] = { '\0', '\0', '\0' };
 	char			*line, *lt, *start;
 	char			*contents, *tmp;
+	const char		*p;
+	GString			*esc;
+	int			escaped = 0;
 
 	if (runtime_settings == NULL || strlen(runtime_settings) == 0)
 		return (-1);
 
+	/* the file cannot hold an odd number of backslashes before a '#' */
+	for (p = val; *p != '\0'; p++) {
+		if (*p == '#' && escaped)
+			return (-1);
+		escaped = *p == '\\' && !escaped;
+	}
+
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, runtime_settings);
 	if (stat(file, &sb) || (f = fopen(file, "r+")) == NULL)
 		return (-1);
-	lt = g_strdup_printf("%s=%s", name, val);
+
+	/* config_parse() reads a '#' without a backslash as a comment */
+	esc = g_string_new(NULL);
+	for (p = val; *p != '\0'; p++) {
+		if (*p == '#')
+			g_string_append_c(esc, '\\');
+		g_string_append_c(esc, *p);
+	}
+	lt = g_strdup_printf("%s=%s", name, esc->str);
+	g_string_free(esc, TRUE);
+
 	contents = g_strdup("");
 	while (!feof(f)) {
 		line = fparseln(f, &linelen, NULL, delim, 0);
