@@ -1525,10 +1525,15 @@ proxy_toggle_cb(GtkWidget *w, struct tab *t)
 	proxy_cmd(t, &args);
 }
 
+struct src_args {
+	WebKitWebView		*wv;
+	char			*uri;
+};
+
 static void
 toggle_src_cb(GObject *o, GAsyncResult *res, gpointer data)
 {
-	WebKitWebView		*wv = data;
+	struct src_args		*a = data;
 	struct tab		*t;
 	guchar			*buf;
 	gsize			len;
@@ -1536,53 +1541,59 @@ toggle_src_cb(GObject *o, GAsyncResult *res, gpointer data)
 
 	buf = webkit_web_resource_get_data_finish(WEBKIT_WEB_RESOURCE(o), res,
 	    &len, NULL);
-	t = wk2_find_tab(wv);
+	t = wk2_find_tab(a->wv);
 	if (buf == NULL) {
 		if (t)
 			show_oops(t, "can't read the page source");
 		goto done;
 	}
-	if (t) {
+	/* the tab can show a different page by now */
+	if (t && !g_strcmp0(get_uri(t), a->uri)) {
 		s = g_utf8_make_valid((char *)buf, len);
 		esc = g_markup_escape_text(s, -1);
 		html = g_strdup_printf("<html><head><title>Source</title>"
 		    XT_SCHEME_STYLE
 		    "</head><body><pre style='white-space: pre-wrap'>%s</pre>"
 		    "</body></html>", esc);
-		t->src_mode = 1;
-		webkit_web_view_load_alternate_html(wv, html,
-		    webkit_web_view_get_uri(wv), NULL);
+		t->load_next = XT_LO_SOURCE;
+		webkit_web_view_load_alternate_html(a->wv, html,
+		    webkit_web_view_get_uri(a->wv), NULL);
 		g_free(html);
 		g_free(esc);
 		g_free(s);
 	}
 	g_free(buf);
 done:
-	g_object_unref(wv);
+	g_object_unref(a->wv);
+	g_free(a->uri);
+	g_free(a);
 }
 
 int
 toggle_src(struct tab *t, struct karg *args)
 {
 	WebKitWebResource	*r;
+	struct src_args		*a;
 	const gchar		*uri;
 
 	if (t == NULL)
 		return (0);
 
+	uri = get_uri(t);
 	if (t->src_mode) {
-		t->src_mode = 0;
-		if ((uri = get_uri(t)))
-			webkit_web_view_load_uri(t->wv, uri);
+		load_uri(t, uri);
 		return (0);
 	}
 
-	if ((r = webkit_web_view_get_main_resource(t->wv)) == NULL) {
+	if (uri == NULL ||
+	    (r = webkit_web_view_get_main_resource(t->wv)) == NULL) {
 		show_oops(t, "no page source");
 		return (0);
 	}
-	webkit_web_resource_get_data(r, NULL, toggle_src_cb,
-	    g_object_ref(t->wv));
+	a = g_malloc(sizeof *a);
+	a->wv = g_object_ref(t->wv);
+	a->uri = g_strdup(uri);
+	webkit_web_resource_get_data(r, NULL, toggle_src_cb, a);
 
 	return (0);
 }
@@ -2039,7 +2050,6 @@ navaction(struct tab *t, struct karg *args)
 	    t->tab_id, args->i);
 
 	hide_oops(t);
-	t->src_mode = 0;
 
 	/* an about page is not in the list; make it again */
 	if (args->i == XT_NAV_RELOAD &&
@@ -3780,6 +3790,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		t->dom_input = 0;
 		t->focus_frame[0] = '\0';
 		t->load_used = 0;
+		t->src_mode = t->load_by == XT_LO_SOURCE;
 		t->error_page = t->load_by == XT_LO_ERROR;
 
 		/* about:blank has the rights of the page that opened it */
@@ -3838,7 +3849,9 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 			save_tabs(t, &a);
 		}
 
-		show_ca_status(t, uri);
+		/* the source view keeps the colour of the page */
+		if (t->load_by != XT_LO_SOURCE)
+			show_ca_status(t, uri);
 		break;
 
 	case WEBKIT_LOAD_FINISHED:
@@ -3866,13 +3879,15 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		}
 
 		/* autorun some js if enabled */
-		js_autorun(t);
+		if (t->load_by != XT_LO_SOURCE)
+			js_autorun(t);
 
 		input_autofocus(t);
 
-		if (!strncmp(uri, "http://", strlen("http://")) ||
+		if (t->load_by != XT_LO_SOURCE &&
+		    (!strncmp(uri, "http://", strlen("http://")) ||
 		    !strncmp(uri, "https://", strlen("https://")) ||
-		    !strncmp(uri, "file://", strlen("file://"))) {
+		    !strncmp(uri, "file://", strlen("file://")))) {
 			find.uri = (gchar *)uri;
 			h = RB_FIND(history_list, &hl, &find);
 			if (!h)
