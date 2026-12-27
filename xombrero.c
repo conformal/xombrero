@@ -5213,7 +5213,7 @@ gboolean
 hint_continue(struct tab *t)
 {
 	const gchar		*c = gtk_entry_get_text(GTK_ENTRY(t->cmd));
-	char			*s;
+	char			*s, *q;
 	const gchar		*errstr = NULL;
 	gboolean		rv = TRUE;
 	int			i;
@@ -5238,10 +5238,12 @@ hint_continue(struct tab *t)
 		g_free(s);
 	} else {
 		/* alphanumeric input */
-		s = g_strdup_printf("hints.createHints('%s', '%c');",
-		    &c[1], c[0] == '.' ? 'f' : 'F');
+		q = js_quote(&c[1]);
+		s = g_strdup_printf("hints.createHints(%s, '%c');",
+		    q, c[0] == '.' ? 'f' : 'F');
 		run_script(t, s);
 		g_free(s);
+		g_free(q);
 	}
 
 	rv = FALSE;

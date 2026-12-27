@@ -78,7 +78,7 @@ function Hints() {
             if (typeof(inputText) == "undefined" || inputText == "") {
                 xpath_expr = "//*[@onclick or @onmouseover or @onmousedown or @onmouseup or @oncommand or @class='lk' or @role='link' or @href] | //input[not(@type='hidden')] | //a[href] | //area | //textarea | //button | //select";
             } else {
-                xpath_expr = _caseInsensitiveExpr("//*[(@onclick or @onmouseover or @onmousedown or @onmouseup or @oncommand or @class='lk' or @role='link' or @href) and contains(translate(., '$u', '$l'), '$l')] | //input[not(@type='hidden') and contains(translate(., '$u', '$l'), '$l')] | //a[@href and contains(translate(., '$u', '$l'), '$l')] | //area[contains(translate(., '$u', '$l'), '$l')] | //textarea[contains(translate(., '$u', '$l'), '$l')] | //button[contains(translate(@value, '$u', '$l'), '$l')] | //select[contains(translate(., '$u', '$l'), '$l')]", inputText);
+                xpath_expr = _caseInsensitiveExpr("//*[(@onclick or @onmouseover or @onmousedown or @onmouseup or @oncommand or @class='lk' or @role='link' or @href) and contains(translate(., $u, $l), $l)] | //input[not(@type='hidden') and contains(translate(., $u, $l), $l)] | //a[@href and contains(translate(., $u, $l), $l)] | //area[contains(translate(., $u, $l), $l)] | //textarea[contains(translate(., $u, $l), $l)] | //button[contains(translate(@value, $u, $l), $l)] | //select[contains(translate(., $u, $l), $l)]", inputText);
             }
 
             var res = doc.evaluate(xpath_expr, doc,
@@ -478,8 +478,20 @@ function Hints() {
     /* returns a case-insensitive version of the XPath expression */
     function _caseInsensitiveExpr(xpath, searchString)
     {
-        return xpath.split("$u").join(searchString.toUpperCase())
-                    .split("$l").join(searchString.toLowerCase());
+        var upper = _xpathString(searchString.toUpperCase());
+        var lower = _xpathString(searchString.toLowerCase());
+        return xpath.replace(/\$[ul]/g, function(v) {
+            return v == "$u" ? upper : lower;
+        });
+    }
+
+    /* an XPath string has no escape for its quote character */
+    function _xpathString(s)
+    {
+        if (s.indexOf("'") < 0) {
+            return "'" + s + "'";
+        }
+        return "concat('" + s.split("'").join("', \"'\", '") + "')";
     }
 }
 hints = new Hints();
