@@ -17,7 +17,7 @@
 
 import re
 
-from timing import wait_for
+from timing import stays, wait_for
 
 NAME = "evil.bin"       # the server sends "../../evil.bin"
 
@@ -45,6 +45,12 @@ def test_download(t):
     t.check(NAME in text, "the list has the name of the file", text)
 
 
+def message(browser):
+    """Is a message on the screen?"""
+    return any(pixel[0] > 200 and max(pixel[1:]) < 60
+               for pixel in browser.pixels(y=700, height=68))
+
+
 def test_ask(t):
     """download_mode=ask does not write a file before the answer."""
     b = t.browser("download_mode=ask\n", t.url("/download"))
@@ -57,6 +63,50 @@ def test_ask(t):
             b.files("dl"))
     b.key("y")
     t.check(complete(b), "y starts the download", b.files("dl"))
+
+
+def test_message_while_typing(t):
+    """The message about a download does not close the command bar."""
+    b = t.browser(url=t.url("/follow", to="/file.bin"))
+    b.shows("Follow", "a page waits")
+    b.type(f":open {t.url('/sin')}")
+    t.server.go.set()
+    t.check(complete(b), "the page starts a download", b.files("dl"))
+    b.type("gle")
+    b.key("Return")
+    b.shows("Single", "the text in the command bar is complete")
+
+
+def test_ask_while_typing(t):
+    """The question about a download waits until the command bar closes."""
+    b = t.browser("download_mode=ask\n", t.url("/follow", to="/file.bin"))
+    b.shows("Follow", "a page waits")
+    t.check(not message(b), "there is no message")
+    b.type(":open y")
+    t.server.go.set()
+    t.check(wait_for(lambda: message(b)),
+            "the question is above or below the command bar")
+    b.type("yy")
+    b.key("Escape")
+    t.check(stays(lambda: message(b)),
+            "the question stays after the command bar closes")
+    t.check(not b.files("dl"), "the text of the command is not the answer",
+            b.files("dl"))
+    b.key("y")
+    t.check(complete(b), "y starts the download", b.files("dl"))
+
+
+def test_ask_replaced(t):
+    """A key does not answer a question that is not on the screen."""
+    b = t.browser("download_mode=ask\n", t.url("/follow", to="/file.bin"))
+    b.shows("Follow", "a page waits")
+    b.type(":set none")
+    t.server.go.set()
+    t.check(wait_for(lambda: message(b)), "the question is on the screen")
+    # the message about the bad command replaces the question
+    b.key("Return", "Return")
+    t.check(stays(lambda: not b.files("dl")), "Return starts no download",
+            b.files("dl"))
 
 
 def test_actions(t):

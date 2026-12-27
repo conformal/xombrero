@@ -255,6 +255,7 @@ void			find_failed_cb(WebKitFindController *, struct tab *);
 int			run_mimehandler(struct tab *, char *, const char *,
 			    int);
 void			hide_cmd(struct tab *);
+void			hide_oops(struct tab *);
 
 void
 history_delete(struct command_list *l, int *counter)
@@ -465,7 +466,7 @@ show_cmd(struct tab *t, const char *s)
 
 	history_at = NULL;
 	search_at = NULL;
-	gtk_widget_hide(t->oops);
+	hide_oops(t);
 	gtk_widget_set_can_focus(t->cmd, TRUE);
 	gtk_widget_show(t->cmd);
 
@@ -591,7 +592,9 @@ set_scrollbar_visibility(struct tab *t, int visible)
 void
 hide_oops(struct tab *t)
 {
-	gtk_widget_hide(t->oops);
+	/* a question stays until the user answers it */
+	if (t->mode_cb == NULL)
+		gtk_widget_hide(t->oops);
 }
 
 void
@@ -615,8 +618,12 @@ show_oops(struct tab *at, const char *fmt, ...)
 		errx(1, "show_oops failed");
 	va_end(ap);
 
+	/* the message replaces a question, so no key is the answer now */
+	t->mode_cb = NULL;
+	t->mode_cb_data = NULL;
+
+	/* the command bar stays: the user can type a command at this time */
 	gtk_entry_set_text(GTK_ENTRY(t->oops), msg);
-	gtk_widget_hide(t->cmd);
 	gtk_widget_show(t->oops);
 
 	if (msg)
@@ -4605,6 +4612,7 @@ download_ask_cb(struct tab *t, GdkEventKey *e, gpointer data)
 	/* unset mode */
 	t->mode_cb = NULL;
 	t->mode_cb_data = NULL;
+	hide_oops(t);
 
 	/* the user can remove the download before they answer */
 	find.id = GPOINTER_TO_INT(data);
@@ -5276,6 +5284,7 @@ hint_continue(struct tab *t)
 		/* numeric input */
 		i = strtonum(&c[1], 1, 4096, &errstr);
 		if (errstr) {
+			hide_cmd(t);
 			show_oops(t, "invalid numerical hint %s", &c[1]);
 			goto done;
 		}
