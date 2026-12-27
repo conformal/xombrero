@@ -116,7 +116,6 @@ int		allow_insecure_content = XT_DS_ALLOW_INSECURE_CONTENT;
 int		allow_insecure_scripts = XT_DS_ALLOW_INSECURE_SCRIPTS;
 int		do_not_track = XT_DS_DO_NOT_TRACK;
 int		preload_strict_transport = XT_DS_PRELOAD_STRICT_TRANSPORT;
-char		*gnutls_priority_string = XT_DS_GNUTLS_PRIORITY_STRING;
 int		js_auto_open_windows = XT_DS_JS_AUTO_OPEN_WINDOWS;
 char		*cmd_font_name = NULL;	/* these are all set at startup */
 char		*oops_font_name = NULL;
@@ -2515,13 +2514,20 @@ int
 check_gnutls_search_string(char **tt)
 {
 	*tt = g_strdup("Default: (empty)");
-	return (g_strcmp0(gnutls_priority_string,
-	    XT_DS_GNUTLS_PRIORITY_STRING));
+	return (g_getenv("G_TLS_GNUTLS_PRIORITY") != NULL);
 }
 
+/* glib-networking reads this variable; the network process inherits it */
 int
 set_gnutls_priority_string(struct settings *s, char *value)
 {
+	gnutls_priority_t	p;
+
+	if (*value == '\0')
+		return (0);
+	if (gnutls_priority_init(&p, value, NULL) != GNUTLS_E_SUCCESS)
+		return (1);
+	gnutls_priority_deinit(p);
 	return (!g_setenv("G_TLS_GNUTLS_PRIORITY", value, FALSE));
 }
 

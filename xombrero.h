@@ -677,7 +677,6 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_WARN_CERT_CHANGES	(0)
 #define XT_DS_DO_NOT_TRACK	(0)
 #define XT_DS_PRELOAD_STRICT_TRANSPORT	(1)
-#define XT_DS_GNUTLS_PRIORITY_STRING	(NULL)
 #define XT_DS_JS_AUTO_OPEN_WINDOWS	(1)
 
 /* actions */
@@ -940,7 +939,6 @@ extern int	allow_insecure_content;
 extern int	allow_insecure_scripts;
 extern int	do_not_track;
 extern int	preload_strict_transport;
-extern char	*gnutls_priority_string;
 extern int	anonymize_headers;
 extern int	js_auto_open_windows;
 
