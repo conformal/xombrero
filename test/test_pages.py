@@ -1,0 +1,385 @@
+#
+# Copyright (c) 2026 Marco Peereboom <marco@peereboom.us>
+#
+# Permission to use, copy, modify, and distribute this software for any
+# purpose with or without fee is hereby granted, provided that the above
+# copyright notice and this permission notice appear in all copies.
+#
+# THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+# WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+# MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+# ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+# WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+# ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+# OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+"""The internal pages (about:): content, escaped text and the session key.
+
+An internal page shows text that comes from the web and from files.  This text
+must never become markup.  The tests use the unknown element <xi>: a page with
+an xi element did not escape its text.
+"""
+
+import os
+import re
+
+from timing import stays, wait_for
+
+TITLES = {
+    "about": "About",
+    "allthethings": "About All The Things _o/",
+    "certs": None,
+    "cookiejar": "Cookie Jar",
+    "cookiewl": None,
+    "downloads": "Downloads",
+    "favorites": "Favorites",
+    "help": "xombrero",
+    "history": "History",
+    "https": None,
+    "jswl": "JavaScript White List",
+    "marco": "Marco Sez...",
+    "plwl": None,
+    "runtime": "Runtime Settings",
+    "search": "Choose a search engine",
+    "set": "Settings",
+    "startpage": None,
+    "stats": "Statistics",
+    "webkit": "About Webkit",
+}
+
+# The number of xi elements, and if the text <xi> is in the page or an entry.
+MARKUP = ("document.querySelectorAll('xi').length+' '+"
+          "(document.documentElement.textContent.includes('<xi>')||"
+          "[...document.querySelectorAll('input')]"
+          ".some(i=>i.value.includes('<xi>')))")
+
+# The session key of the shown internal page.
+KEY = ("const key=document.documentElement.innerHTML"
+       ".match(/xxxt:\\/\\/[0-9]+\\/([0-9a-f]+)/)[1];")
+
+# The title of the page /title-script.
+SCRIPT = "<img src=x onerror=\"document.title='ESCAPED'\">"
+
+FAVORITES = ".xombrero/favorites"
+
+
+def is_escaped(browser, page):
+    browser.is_value(MARKUP, "0 true",
+                     f"{page} shows <xi> as text, not as markup")
+
+
+def test_all_pages(t):
+    """Each internal page opens, and the back command leaves it."""
+    b = t.browser(f"ssl_ca_file={t.certificate('ca')}\n", t.url("/form"))
+    b.shows("Form", "a web page loads")
+    for name, title in TITLES.items():
+        b.open("/plain", f"Plain {name}", id=name)
+        b.command(f"open about:{name}")
+        if title:
+            b.shows(title, f"about:{name} opens")
+        else:
+            b.shows(re.compile(f"(?!Plain {name}$)."), f"about:{name} opens")
+    for command, title in (("about", "About"), ("history", "History"),
+                           ("favorites", "Favorites"), ("dl", "Downloads"),
+                           ("cookiejar", "Cookie Jar"), ("set", "Settings"),
+                           ("stats", "Statistics"), ("help", "xombrero")):
+        b.open("/plain", f"Plain {title}", id=title)
+        b.command(command)
+        b.shows(title, f"the command {command} opens its page")
+        b.key("BackSpace")
+        b.shows(f"Plain {title}", "back leaves the internal page")
+
+
+def test_help(t):
+    """about:help holds the manual."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a web page loads")
+    b.command("help")
+    b.shows("xombrero", "the help page opens")
+    # a page that is not complete has the same title
+    b.keeps("xombrero", "the help page stays")
+    b.is_value("['NAME','COMMAND MODE','allow_volatile_cookies']"
+               ".every(x=>document.body.textContent.includes(x))", "true",
+               "the help page has the text of the manual")
+    b.is_value("document.body.textContent.length>50000", "true",
+               "the help page has the complete manual")
+
+
+def test_source_view(t):
+    """ctrl and s changes between the page and its source."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "the page loads")
+    for path, title in ((t.url("/form"), "Form"),
+                        ("about:stats", "Statistics")):
+        b.open(path, title)
+        b.key("ctrl+s")
+        b.shows("Source", f"the source of {title} is shown")
+        b.is_value("document.body.textContent.includes('</title>')", "true",
+                   "the source has the markup as text")
+        b.key("ctrl+s")
+        b.shows(title, f"the page {title} is shown again")
+
+    b.key("ctrl+s")
+    b.shows("Source", "the source is shown")
+    b.open("/single", "Single", message="a new address leaves the source view")
+    b.key("ctrl+s")
+    b.shows("Source", "one key shows the source of the new page")
+
+    # the source arrives after the next page started to load
+    b.open("/plain", "Plain")
+    b.key("ctrl+s")
+    b.command(f"open {t.url('/single', id='late')}")
+    b.shows("Single late", "a page loads directly after the source key")
+    b.keeps("Single late", "a late source does not replace the new page")
+
+
+def test_escape_settings(t):
+    """Text of the configuration file is escaped."""
+    b = t.browser("search_string=http://x.test/?q=%s'\"<xi>&amp;\n"
+                  "js_wl=re:<xi>'\nbogus<xi>=1\n")
+    b.shows("Startup Exception", "a bad line in the configuration file is "
+            "reported on the start page")
+    is_escaped(b, "about:startpage")
+    b.open("about:set", "Settings")
+    is_escaped(b, "about:set")
+    b.open("about:runtime", "Runtime Settings")
+    is_escaped(b, "about:runtime")
+    b.is_value("document.getElementsByName('search_string')[0].value=="
+               "'http://x.test/?q=%s\\'\"<xi>&amp;'", "true",
+               "an entry on about:runtime has the complete value")
+    b.open("about:runtime", "Runtime Settings")
+    b.run_script(KEY + "document.title='wait';location="
+                 "'xxxt://8/'+key+'/1?cookie_policy=%3Cxi%3E'")
+    b.shows("Runtime Settings", "about:runtime rejects a bad value")
+    is_escaped(b, "the list of rejected values")
+    b.open("about:jswl", "JavaScript White List")
+    is_escaped(b, "about:jswl")
+
+
+def test_escape_history(t):
+    """The title and the address of a web page are escaped in the history."""
+    b = t.browser(url=t.url("/title-script"))
+    b.shows(SCRIPT, "a page has a script in its title")
+    b.open(t.url("/quote'onmouseover='document.title=/ESCAPED/.source'x='"),
+           "Quote", "the address of a page has a script")
+    b.command("history")
+    b.shows("History", "the history opens")
+    b.is_value("['onmouseover=','onerror='].every("
+               "x=>document.body.innerHTML.includes(x))", "true",
+               "the history lists both pages (control)")
+    b.command("history")
+    b.shows("History", "the history opens")
+    b.is_value("document.querySelectorAll('img[src=x],[onmouseover]').length",
+               "0", "the history has no markup of a web page")
+    b.command("history")
+    b.shows("History", "the history opens again")
+    b.run_script("for(const a of document.links)"
+                 "a.dispatchEvent(new MouseEvent('mouseover'))")
+    b.keeps("History", "the mouse over a link starts no script of an address")
+    b.command("open about:allthethings")
+    b.shows(TITLES["allthethings"], "the page with all lists opens")
+    b.is_value("document.querySelectorAll('img[src=x],[onmouseover]').length",
+               "0", "the page with all lists has no markup of a web page")
+
+
+def test_escape_favorites(t):
+    """The title of a web page is escaped in the favorites."""
+    b = t.browser(url=t.url("/title-script"))
+    b.shows(SCRIPT, "a page has a script in its title")
+    b.command("favadd")
+    t.check(wait_for(lambda: "<img src=x" in b.read(FAVORITES)),
+            "favadd saves the title", b.read(FAVORITES))
+    b.command("favorites")
+    b.shows("Favorites", "the favorites open")
+    b.keeps("Favorites", "a title in the favorites starts no script")
+    b.is_value("document.querySelectorAll('img[src=x]').length", "0",
+               "the favorites have no markup of a web page")
+
+
+def test_favorites(t):
+    """The file of the favorites holds raw text, also from old versions."""
+    def prepare(browser):
+        browser.write(FAVORITES, f"\nOld # title\n{t.url('/old')}#frag\n"
+                      f"&lt;b>x\n{t.url('/old2')}")
+
+    markup, own = t.url("/title-markup"), t.url("/title-hash") + "?a#b"
+    b = t.browser(url=markup, prepare=prepare)
+    b.shows(re.compile("<xi>"), "a page with markup in the title loads")
+    b.command("favadd")
+    t.check(wait_for(lambda: f"<xi>&amp;'\" #1 C\\\n{markup}"
+                     in b.read(FAVORITES)),
+            "the file holds the title as it is", b.read(FAVORITES))
+    b.open(own, re.compile("Two"), "a page with # in the title loads")
+    b.command("favadd <i>own</i> # name")
+    t.check(wait_for(lambda: f"<i>own</i> # name\n{own}"
+                     in b.read(FAVORITES)),
+            "favadd accepts an own title", b.read(FAVORITES))
+    b.open("/title-lines", "line two")
+    b.command("favadd")
+    t.check(wait_for(lambda: f"\nline two\n{t.url('/title-lines')}"
+                     in b.read(FAVORITES)),
+            "a title of two lines becomes one line", b.read(FAVORITES))
+
+    b.open("about:favorites", "Favorites")
+    is_escaped(b, "about:favorites")
+    start = len(t.url())
+    wanted = ("Old # title=/old#frag|&lt;b>x=/old2|"
+              "<xi>&amp;'\" #1 C\\=/title-markup|"
+              "<i>own</i> # name=/title-hash?a#b|line two=/title-lines")
+    b.is_value("[...document.links].map(a=>a.textContent+'='+"
+               f"a.href.slice({start})).join('|')", wanted,
+               "the page lists the old and the new entries")
+    b.command("favedit")
+    b.shows("Favorites", "favedit opens the favorites")
+    b.run_script("[...document.links].filter(a=>a.textContent=='X')[1]"
+                 ".click()")
+    t.check(wait_for(lambda: "old2" not in b.read(FAVORITES)),
+            "a click on X removes the entry")
+    t.check(b.read(FAVORITES) == (
+        f"Old # title\n{t.url('/old')}#frag\n<xi>&amp;'\" #1 C\\\n{markup}\n"
+        f"<i>own</i> # name\n{own}\nline two\n{t.url('/title-lines')}\n"),
+            "the other entries do not change", b.read(FAVORITES))
+
+
+def row_click(name):
+    """Return a script that uses the first link in the row of a cookie."""
+    return ("[...document.querySelectorAll('tr')].find(r=>r.cells[1]&&"
+            f"r.cells[1].textContent=={name}).querySelector('a').click()")
+
+
+def test_cookie_jar(t):
+    """The links in the cookie jar remove the correct cookies."""
+    b = t.browser(url=t.url("/cookie-names"))
+    b.shows("Cookie names", "a page sets cookies with special characters")
+    b.open("about:cookiejar", "Cookie Jar")
+    is_escaped(b, "about:cookiejar")
+    b.open("about:cookiejar", "Cookie Jar")
+    name = "\"z&'<xi>\""
+    b.is_value("[...document.querySelectorAll('td')]"
+               f".filter(x=>x.textContent=={name}).length", "1",
+               "the cookie jar has the correct name")
+    b.run_script(row_click(name))
+    t.check(wait_for(lambda: "<xi>" not in b.read(".xombrero/cookies.txt")),
+            "the link removes a cookie with special characters",
+            b.read(".xombrero/cookies.txt"))
+    b.open("/cookie-list", "Sent m=1", "the other cookie stays")
+
+    # another tab changes the cookies after the page was made
+    b.open("about:cookiejar", "Cookie Jar")
+    b.command(f"tabnew {t.url('/cookie-a')}")
+    b.shows("Cookie a", "another tab sets a cookie")
+    b.key("ctrl+Left")
+    b.shows("Cookie Jar", "the first tab is shown")
+    b.run_script(row_click('"m"'))
+    t.check(wait_for(lambda: "\tm\t" not in b.read(".xombrero/cookies.txt")),
+            "the link removes the cookie of its row")
+    b.command(f"tabnew {t.url('/cookie-list')}")
+    b.shows("Sent a=1", "the cookie of the other tab stays")
+    b.command("tabclose")
+
+    b.command(f"tabnew {t.url('/cookie-a', host='127.0.0.1')}")
+    b.shows("Cookie a", "another site sets a cookie")
+    b.command("tabnew about:cookiejar")
+    b.shows("Cookie Jar", "the cookie jar opens")
+    # the link follows the heading with the name of the domain
+    b.run_script("[...document.querySelectorAll('h2')].find("
+                 "h=>h.textContent=='localhost').nextElementSibling"
+                 ".querySelector('a').click()")
+    t.check(wait_for(lambda: "localhost" not in
+                     b.read(".xombrero/cookies.txt")),
+            "a link removes all cookies of its domain",
+            b.read(".xombrero/cookies.txt"))
+    b.command(f"tabnew {t.url('/cookie-list', host='127.0.0.1')}")
+    b.shows("Sent a=1", "the cookies of the other domain stay")
+
+
+def test_session_key(t):
+    """The key of one page does not permit the commands of another page."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "a page loads")
+    b.command("history")
+    b.shows("History", "the history opens")
+    b.run_script(KEY + "location='xxxt://8/'+key+'/1?external_editor=PWN'")
+    t.check(stays(lambda: "PWN" not in b.read(".xombrero/runtime")),
+            "the key of the history cannot change a setting",
+            b.read(".xombrero/runtime"))
+    b.open("about:runtime", "Runtime Settings")
+    b.run_script(KEY + "location='xxxt://8/'+key+'/1?external_editor=GOOD'")
+    t.check(wait_for(lambda: "GOOD" in b.read(".xombrero/runtime")),
+            "the key of about:runtime can change a setting, "
+            "also without the other settings", b.read(".xombrero/runtime"))
+    b.open("about:search", "Choose a search engine")
+    b.run_script(KEY + "location='xxxt://5/'+key+'/1/99999999'")
+    b.open("/internal-frames", "Internal frames",
+           "a number that is not in the list of search engines does no harm")
+    b.open("/form", "Form end", "frames with an incomplete internal address "
+           "do no harm", id="end")
+
+
+def test_no_scripts(t):
+    """An internal page never runs scripts of its content."""
+    b = t.browser(url=t.url("/form"))
+    b.shows("Form", "scripts run in a web page")
+    b.command("history")
+    b.shows("History", "the history opens")
+    b.run_script("document.body.insertAdjacentHTML('beforeend',"
+                 "'<img src=x onerror=\"document.title=1111\">"
+                 "<a id=q href=\"javascript:document.title=2222\">x</a>');"
+                 "document.body.dataset.added=1;"
+                 "document.getElementById('q').click()")
+    b.keeps("History", "added markup in an internal page starts no script")
+    b.is_value("document.body.dataset.added", "1",
+               "the markup was added (control)")
+    b.is_value("document.querySelector('table').offsetWidth>innerWidth*.95",
+               "true", "the table has the full width")
+    b.key("BackSpace")
+    b.shows("Form", "scripts run in the web page after back")
+    b.command("history")
+    b.shows("History", "the history opens again")
+    b.key("F5")
+    b.keeps("History", "a reload shows the internal page again")
+    b.open("/single", "Single",
+           "scripts run in a web page after an internal page")
+
+
+def test_certificate_pages(t):
+    """The page about a changed certificate: its links and its text."""
+    b = t.browser("warn_cert_changes=1\nssl_strict_certs=0\n",
+                  t.url("/form", tls="markup"))
+    b.shows("Form", "a page with a bad certificate loads")
+    cache = ".xombrero/certs_cache/localhost"
+    t.check(wait_for(lambda: b.read(cache)), "the browser keeps the "
+            "certificate")
+    b.command("cert show")
+    b.shows("Certificate Chain", "cert show opens the certificate")
+    is_escaped(b, "the page of the certificate")
+
+    with open(t.certificate("signed"), encoding="utf-8") as file:
+        b.write(cache, file.read())
+    b.open("/plain", "Security Violation",
+           "a changed certificate gives a warning", tls="markup")
+    # the link to the kept certificate cannot work without the file
+    os.unlink(b.path(cache))
+    for attempt in ("first", "second"):
+        b.run_script("document.title='wait';document.links[2].click()")
+        b.shows("Security Violation",
+                f"the warning comes back after the {attempt} failure")
+    b.run_script("document.links[3].click()")
+    b.shows("Certificate Chain", "the link shows the new certificate")
+    is_escaped(b, "the page of the new certificate")
+
+
+def test_popup_address(t):
+    """An internal page in a popup window keeps its own address."""
+    b = t.browser(url=t.url("/move-popup"))
+    b.shows("Opener", "the page loads")
+    b.click()
+    b.shows("Form popup", "a click opens a window as a tab")
+    b.command("stats")
+    b.shows("Statistics", "an internal page opens in this tab")
+    t.server.go.set()
+    b.shows("Single moved", "the opener loads a web page in the tab")
+    b.command("session save popup")
+    saved = wait_for(lambda: b.read(".xombrero/sessions/popup"))
+    t.check("/single" in saved and "about:" not in saved,
+            "the tab has the address of the web page", saved)
