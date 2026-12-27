@@ -29,7 +29,8 @@ struct external_editor_args {
 		time_t		mtime;
 		struct tab	*tab;
 		int		(*callback)(const char *,gpointer);
-		gpointer	cb_data;
+		gpointer	cb_data;	/* struct edit_cb_args */
+		guint		timer;
 };
 
 int
@@ -60,7 +61,7 @@ update_contents(struct external_editor_args *args)
 			nb = read(fd, buf, XT_EE_BUFSZ);
 			if (nb < 0) {
 				g_string_free(contents, TRUE);
-				show_oops(args->tab, strerror(errno));
+				show_oops(args->tab, "%s", strerror(errno));
 				goto done;
 			}
 
@@ -87,69 +88,61 @@ done:
 	return (0);
 }
 
+static void
+edit_args_free(struct edit_cb_args *args)
+{
+	g_free(args->uri);
+	g_free(args);
+}
+
+static int
+editor_tab_exists(struct external_editor_args *args)
+{
+	struct tab			*t;
+
+	TAILQ_FOREACH(t, &tabs, entry)
+		if (t == args->tab)
+			return (1);
+	return (0);
+}
+
+/* the child watch owns args, so only this function frees them */
 void
 external_editor_closed(GPid pid, gint status, gpointer data)
 {
-	struct external_editor_args	*args;
-	struct tab			*t;
-	int				found_tab = 0;
+	struct external_editor_args	*args = data;
 
-	args = (struct external_editor_args *)data;
-
-	TAILQ_FOREACH(t, &tabs, entry)
-		if (t == args->tab) {
-			found_tab = 1;
-			break;
-		}
-
-	/* Tab was deleted */
-	if (!found_tab)
-		goto done;
+	if (args->timer)
+		g_source_remove(args->timer);
 
 	/*
 	 * unfortunately we can't check the exit status in glib < 2.34,
 	 * otherwise a check and warning would be nice here
 	 */
-	update_contents(args);
+	if (editor_tab_exists(args))
+		update_contents(args);
 
-done:
 	unlink(args->path);
-	g_spawn_close_pid(pid);	
+	g_spawn_close_pid(pid);
+	g_free(args->path);
+	edit_args_free(args->cb_data);
+	g_free(args);
 }
 
 int
 open_external_editor_cb(gpointer data)
 {
-	struct external_editor_args	*args;
-	struct tab			*t;
-	int				found_tab = 0;
+	struct external_editor_args	*args = data;
 
-	args = (struct external_editor_args*)data;
+	if (editor_tab_exists(args) && update_contents(args) == 0)
+		return (1);
 
-	/* Check if tab is still open */
-	TAILQ_FOREACH(t, &tabs, entry)
-		if (t == args->tab) {
-			found_tab = 1;
-			break;
-		}
-
-	/* Tab was deleted */
-	if (!found_tab)
-		goto done;
-
-	if (update_contents(args))
-		goto done;
-
-	return (1);
-done:
-	/* cleanup and remove from event loop */
-	g_free(args->path);
-	g_free(args->cb_data);
-	g_free(args);
-
+	/* the tab or the file is gone; remove from event loop */
+	args->timer = 0;
 	return (0);
 }
 
+/* takes ownership of cb_data */
 int
 open_external_editor(struct tab *t, const char *contents,
     int (*callback)(const char *, gpointer), gpointer cb_data)
@@ -164,8 +157,10 @@ open_external_editor(struct tab *t, const char *contents,
 	int				nb, rv;
 	int				cnt;
 
-	if (external_editor == NULL)
+	if (external_editor == NULL) {
+		edit_args_free(cb_data);
 		return (0);
+	}
 
 	snprintf(filename, sizeof filename, "%s" PS "xombreroXXXXXX", temp_dir);
 
@@ -173,6 +168,7 @@ open_external_editor(struct tab *t, const char *contents,
 	fd = g_mkstemp(filename);
 	if (fd == -1) {
 		show_oops(t, "Cannot create temporary file");
+		edit_args_free(cb_data);
 		return (1);
 	}
 
@@ -185,9 +181,9 @@ open_external_editor(struct tab *t, const char *contents,
 
 		rv = write(fd, contents+nb, cnt);
 		if (rv < 0) {
+			show_oops(t, "%s", strerror(errno));
 			close(fd);
-			show_oops(t,strerror(errno));
-			return (1);
+			goto fail;
 		}
 
 		nb += rv;
@@ -195,9 +191,9 @@ open_external_editor(struct tab *t, const char *contents,
 
 	rv = fstat(fd, &st);
 	if (rv == -1) {
+		show_oops(t, "Cannot stat file: %s", strerror(errno));
 		close(fd);
-		show_oops(t,"Cannot stat file: %s\n", strerror(errno));
-		return (1);
+		goto fail;
 	}
 	close(fd);
 
@@ -210,10 +206,10 @@ open_external_editor(struct tab *t, const char *contents,
 	if (!g_spawn_async(NULL, sv, NULL,
 	    (G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), NULL, NULL, &pid,
 	    NULL)) {
-		show_oops(t, "%s: could not spawn process");
+		show_oops(t, "%s: could not spawn process", __func__);
 		g_strfreev(sv);
 		g_free(cmdstr);
-		return (1);
+		goto fail;
 	}
 
 	g_strfreev(sv);
@@ -228,13 +224,18 @@ open_external_editor(struct tab *t, const char *contents,
 	a->cb_data = cb_data;
 
 	/* Check every 100 ms if file has changed */
-	g_timeout_add(100, (GSourceFunc)open_external_editor_cb,
+	a->timer = g_timeout_add(100, (GSourceFunc)open_external_editor_cb,
 	    (gpointer)a);
 
 	/* Stop loop  child has terminated */
 	g_child_watch_add(pid, external_editor_closed, (gpointer)a);
 
 	return (0);
+
+fail:
+	unlink(filename);
+	edit_args_free(cb_data);
+	return (1);
 }
 
 static struct tab *
@@ -287,8 +288,7 @@ edit_src_data_cb(GObject *o, GAsyncResult *res, gpointer data)
 	    &len, NULL);
 	if ((t = edit_find_tab(args)) == NULL) {
 		g_free(buf);
-		g_free(args->uri);
-		g_free(args);
+		edit_args_free(args);
 		return;
 	}
 	if (buf == NULL)
