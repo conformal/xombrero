@@ -94,6 +94,12 @@ beforeinstall: ${EXT}
 	install -m 644 ${.CURDIR}/torenabled.ico ${DESTDIR}${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/tordisabled.ico ${DESTDIR}${PREFIX}/share/xombrero
 
+# TESTFLAGS: options for the runner, for example TESTFLAGS="-k cookies"
+test: all
+	python3 ${.CURDIR}/test/run.py --browser ${.OBJDIR}/${PROG} ${TESTFLAGS}
+
+.PHONY: test
+
 ${PROG} ${OBJS} beforedepend: javascript.h tooltip.h help.h
 
 .include <bsd.prog.mk>

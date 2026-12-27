@@ -17,3 +17,4 @@ linux/help.h
 linux/ext/
 obj/
 *.so
+__pycache__/
