@@ -1852,10 +1852,10 @@ add_force_https(struct settings *s, char *value)
 {
 	if (g_str_has_prefix(value, "re:")) {
 		value = &value[3];
-		wl_add(value, &force_https, XT_WL_PERSISTENT | XT_WL_REGEX);
-	} else
-		wl_add(value, &force_https, XT_WL_PERSISTENT);
-	return (0);
+		return (wl_add(value, &force_https,
+		    XT_WL_PERSISTENT | XT_WL_REGEX));
+	}
+	return (wl_add(value, &force_https, XT_WL_PERSISTENT));
 }
 
 int

@@ -431,13 +431,14 @@ tld_get_suffix(const char *domain)
 	 * In any case - in order not to break stuff while surfing
 	 * new TLD's, we return the public suffix as the top 2 labels
 	 *
-	 * www.abc.xyz therefore has public suffix 'abc.xyz'
+	 * www.abc.xyz therefore has public suffix 'abc.xyz'.  A host with one
+	 * label, for example localhost, is its own suffix.
 	 */
 	if (!suffix) {
 		saveptr = NULL;
 		strrchr2(domain, &saveptr, '.');
 		lbl = strrchr2(domain, &saveptr, '.');
-		suffix = lbl;
+		suffix = lbl ? lbl : domain;
 	}
 
 	return ((char*)suffix);

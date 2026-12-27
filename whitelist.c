@@ -267,34 +267,34 @@ wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 	return (0);
 }
 
-void
+/* returns 0 on success and 1 if the pattern is not valid */
+int
 wl_add(const char *str, struct wl_list *wl, int flags)
 {
 	struct wl_entry		*w;
 	int			add_dot = 0, chopped = 0;
-	const char		*s = str;
-	char			*escstr, *p, *pat;
+	const char		*s;
+	char			*escstr, *host, *p;
 	char			**sv;
 
 	if (str == NULL || wl == NULL || strlen(str) < 2)
-		return;
+		return (0);
 
 	DNPRINTF(XT_D_COOKIE, "wl_add in: %s\n", str);
-
-	/* slice off port number */
-	p = g_strrstr(str, ":");
-	if (p)
-		*p = '\0';
 
 	w = g_malloc(sizeof *w);
 	w->re = g_malloc(sizeof *w->re);
 	if (flags & XT_WL_REGEX) {
 		w->pat = g_strdup_printf("re:%s", str);
 		w->rx = g_strdup(str);
-		regcomp(w->re, str, REG_EXTENDED | REG_NOSUB);
-		DNPRINTF(XT_D_COOKIE, "wl_add: %s\n", str);
 	} else {
+		/* slice off port number, but keep an IPv6 address */
+		host = g_strdup(str);
+		if ((p = strchr(host, ':')) && strchr(p + 1, ':') == NULL)
+			*p = '\0';
+
 		/* treat *.moo.com the same as .moo.com */
+		s = host;
 		if (s[0] == '*' && s[1] == '.')
 			s = &s[1];
 		else if (s[0] != '.' && (flags & XT_WL_TOPLEVEL))
@@ -308,28 +308,54 @@ wl_add(const char *str, struct wl_list *wl, int flags)
 		escstr = g_strjoinv("\\.", sv);
 		g_strfreev(sv);
 
-		if (add_dot) {
-			w->pat = g_strdup_printf(".%s", str);
-			pat = g_strdup_printf("^(.*\\.)*%s$", escstr);
-			regcomp(w->re, pat, REG_EXTENDED | REG_NOSUB);
-		} else {
-			w->pat = g_strdup(str);
-			if (chopped)
-				pat = g_strdup_printf("^(.*\\.)*%s$", escstr);
-			else
-				pat = g_strdup_printf("^%s$", escstr);
-			regcomp(w->re, pat, REG_EXTENDED | REG_NOSUB);
-		}
-		DNPRINTF(XT_D_COOKIE, "wl_add: %s\n", pat);
+		w->pat = g_strdup_printf("%s%s", add_dot ? "." : "", host);
+		w->rx = g_strdup_printf(add_dot || chopped ?
+		    "^(.*\\.)*%s$" : "^%s$", escstr);
 		g_free(escstr);
-		w->rx = pat;
+		g_free(host);
+	}
+	DNPRINTF(XT_D_COOKIE, "wl_add: %s\n", w->rx);
+
+	if (regcomp(w->re, w->rx, REG_EXTENDED | REG_NOSUB)) {
+		g_free(w->re);
+		g_free(w->pat);
+		g_free(w->rx);
+		g_free(w);
+		return (1);
 	}
 
 	w->handy = (flags & XT_WL_PERSISTENT) ? 1 : 0;
 
 	TAILQ_INSERT_HEAD(wl, w, entry);
 
-	return;
+	return (0);
+}
+
+void
+wl_remove(struct wl_entry *w, struct wl_list *wl)
+{
+	TAILQ_REMOVE(wl, w, entry);
+	regfree(w->re);
+	g_free(w->re);
+	g_free(w->pat);
+	g_free(w->rx);
+	g_free(w);
+}
+
+/*
+ * More than one entry can permit a host, for example www.moo.com and
+ * .moo.com.  Remove all of them.
+ */
+static void
+wl_remove_host(const gchar *uri, struct wl_list *wl)
+{
+	struct wl_entry		*w;
+	char			*host;
+
+	host = find_domain(uri, 0);
+	while ((w = wl_find(host, wl)) != NULL)
+		wl_remove(w, wl);
+	g_free(host);
 }
 
 int
@@ -337,10 +363,10 @@ add_cookie_wl(struct settings *s, char *entry)
 {
 	if (g_str_has_prefix(entry, "re:")) {
 		entry = &entry[3];
-		wl_add(entry, &c_wl, XT_WL_PERSISTENT | XT_WL_REGEX);
-	} else
-		wl_add(entry, &c_wl, XT_WL_PERSISTENT);
-	return (0);
+		return (wl_add(entry, &c_wl,
+		    XT_WL_PERSISTENT | XT_WL_REGEX));
+	}
+	return (wl_add(entry, &c_wl, XT_WL_PERSISTENT));
 }
 
 int
@@ -348,10 +374,10 @@ add_js_wl(struct settings *s, char *entry)
 {
 	if (g_str_has_prefix(entry, "re:")) {
 		entry = &entry[3];
-		wl_add(entry, &js_wl, XT_WL_PERSISTENT | XT_WL_REGEX);
-	} else
-		wl_add(entry, &js_wl, XT_WL_PERSISTENT);
-	return (0);
+		return (wl_add(entry, &js_wl,
+		    XT_WL_PERSISTENT | XT_WL_REGEX));
+	}
+	return (wl_add(entry, &js_wl, XT_WL_PERSISTENT));
 }
 
 int
@@ -359,16 +385,15 @@ add_pl_wl(struct settings *s, char *entry)
 {
 	if (g_str_has_prefix(entry, "re:")) {
 		entry = &entry[3];
-		wl_add(entry, &pl_wl, XT_WL_PERSISTENT | XT_WL_REGEX);
-	} else
-		wl_add(entry, &pl_wl, XT_WL_PERSISTENT);
-	return (0);
+		return (wl_add(entry, &pl_wl,
+		    XT_WL_PERSISTENT | XT_WL_REGEX));
+	}
+	return (wl_add(entry, &pl_wl, XT_WL_PERSISTENT));
 }
 
 int
 toggle_cwl(struct tab *t, struct karg *args)
 {
-	struct wl_entry		*w;
 	const gchar		*uri;
 	char			*dom = NULL;
 	int			es;
@@ -384,12 +409,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 		show_oops(t, "Can't toggle domain in cookie white list");
 		goto done;
 	}
-	w = wl_find(dom, &c_wl);
-
-	if (w == NULL)
-		es = 0;
-	else
-		es = 1;
+	es = wl_find_uri(uri, &c_wl) != NULL;
 
 	if (args->i & XT_WL_TOGGLE)
 		es = !es;
@@ -404,13 +424,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 		wl_add(dom, &c_wl, args->i);
 	} else {
 		/* disable cookies for domain */
-		if (w != NULL) {
-			TAILQ_REMOVE(&c_wl, w, entry);
-			g_free(w->re);
-			g_free(w->pat);
-			g_free(w->rx);
-			g_free(w);
-		}
+		wl_remove_host(uri, &c_wl);
 	}
 
 	if (args->i & XT_WL_RELOAD)
@@ -426,7 +440,6 @@ toggle_js(struct tab *t, struct karg *args)
 {
 	int			es;
 	const gchar		*uri;
-	struct wl_entry		*w;
 	char			*dom = NULL;
 
 	if (args == NULL)
@@ -457,14 +470,7 @@ toggle_js(struct tab *t, struct karg *args)
 		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &js_wl, args->i);
 	} else {
-		w = wl_find(dom, &js_wl);
-		if (w != NULL) {
-			TAILQ_REMOVE(&js_wl, w, entry);
-			g_free(w->re);
-			g_free(w->pat);
-			g_free(w->rx);
-			g_free(w);
-		}
+		wl_remove_host(uri, &js_wl);
 		button_set_icon_name(t->js_toggle, "media-playback-pause");
 	}
 	g_object_set(G_OBJECT(t->settings),
@@ -485,7 +491,6 @@ toggle_pl(struct tab *t, struct karg *args)
 {
 	int			es;
 	const gchar		*uri;
-	struct wl_entry		*w;
 	char			*dom = NULL;
 
 	if (args == NULL)
@@ -515,14 +520,7 @@ toggle_pl(struct tab *t, struct karg *args)
 		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &pl_wl, args->i);
 	} else {
-		w = wl_find(dom, &pl_wl);
-		if (w != NULL) {
-			TAILQ_REMOVE(&pl_wl, w, entry);
-			g_free(w->re);
-			g_free(w->pat);
-			g_free(w->rx);
-			g_free(w);
-		}
+		wl_remove_host(uri, &pl_wl);
 	}
 
 	if (args->i & XT_WL_RELOAD)
@@ -538,7 +536,6 @@ toggle_force_https(struct tab *t, struct karg *args)
 {
 	int			es;
 	const gchar		*uri;
-	struct wl_entry		*w;
 	char			*dom = NULL;
 
 	if (args == NULL)
@@ -552,12 +549,7 @@ toggle_force_https(struct tab *t, struct karg *args)
 		show_oops(t, "Can't toggle domain in https force list");
 		goto done;
 	}
-	w = wl_find(dom, &force_https);
-
-	if (w == NULL)
-		es = 0;
-	else
-		es = 1;
+	es = wl_find_uri(uri, &force_https) != NULL;
 
 	if (args->i & XT_WL_TOGGLE)
 		es = !es;
@@ -569,13 +561,8 @@ toggle_force_https(struct tab *t, struct karg *args)
 	if (es) {
 		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &force_https, args->i);
-	} else if (w != NULL) {
-		TAILQ_REMOVE(&force_https, w, entry);
-		g_free(w->re);
-		g_free(w->pat);
-		g_free(w->rx);
-		g_free(w);
-	}
+	} else
+		wl_remove_host(uri, &force_https);
 
 	wk2_push_ext_state();
 
