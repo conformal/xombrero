@@ -26,7 +26,7 @@ struct edit_cb_args {
 struct external_editor_args {
 		GPid		child_pid;
 		char		*path;
-		time_t		mtime;
+		struct timespec	mtime;
 		struct tab	*tab;
 		int		(*callback)(const char *,gpointer);
 		gpointer	cb_data;	/* struct edit_cb_args */
@@ -45,9 +45,10 @@ update_contents(struct external_editor_args *args)
 	rv = stat(args->path, &st);
 	if (rv == -1 && errno == ENOENT)
 		return (1);
-	else if (rv == 0 && st.st_mtime > args->mtime) {
+	else if (rv == 0 && (st.st_mtim.tv_sec != args->mtime.tv_sec ||
+	    st.st_mtim.tv_nsec != args->mtime.tv_nsec)) {
 		DPRINTF("File %s has been modified\n", args->path);
-		args->mtime = st.st_mtime;
+		args->mtime = st.st_mtim;
 
 		contents = g_string_sized_new(XT_EE_BUFSZ);
 		fd = open(args->path, O_RDONLY);
@@ -219,7 +220,7 @@ open_external_editor(struct tab *t, const char *contents,
 	a->child_pid = pid;
 	a->path = g_strdup(filename);
 	a->tab = t;
-	a->mtime = st.st_mtime;
+	a->mtime = st.st_mtim;
 	a->callback = callback;
 	a->cb_data = cb_data;
 
