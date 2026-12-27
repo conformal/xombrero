@@ -1080,6 +1080,13 @@ For example:
 .Pp
 .Dl http_proxy = http://127.0.0.1:8080
 .Pp
+The character # starts a comment.
+To use this character in a setting, write a backslash before it.
+A setting cannot have an odd number of backslashes before this character.
+For example:
+.Pp
+.Dl home = https://www.example.com/page.html\e#top
+.Pp
 Enabling or disabling an option is done by using 1 or 0 respectively.
 .Pp
 The file supports the following keywords:
