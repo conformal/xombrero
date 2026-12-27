@@ -74,13 +74,45 @@ wl_find(const gchar *s, struct wl_list *wl)
 	return (NULL);
 }
 
+/* returns 0 for a new line, 1 if the file has it already, -1 on failure */
+static int
+wl_save_line(struct tab *t, const char *lt)
+{
+	char			file[PATH_MAX], *line;
+	size_t			linelen;
+	int			rv = 1;
+	FILE			*f;
+
+	snprintf(file, sizeof file, "%s" PS "%s", work_dir, runtime_settings);
+	if ((f = fopen(file, "r+")) == NULL) {
+		show_oops(t, "can't open file %s: %s", file,
+		    strerror(errno));
+		return (-1);
+	}
+
+	while (!feof(f)) {
+		line = fparseln(f, &linelen, NULL, NULL, 0);
+		if (line == NULL)
+			continue;
+		if (!strcmp(line, lt)) {
+			free(line);
+			goto done;
+		}
+		free(line);
+	}
+
+	fprintf(f, "%s\n", lt);
+	rv = 0;
+done:
+	fclose(f);
+
+	return (rv);
+}
+
 int
 wl_save(struct tab *t, struct karg *args, int list)
 {
-	char			file[PATH_MAX], *lst_str = NULL;
-	FILE			*f = NULL;
-	char			*line = NULL, *lt = NULL, *dom;
-	size_t			linelen;
+	char			*lst_str = NULL, *lt = NULL, *dom;
 	const gchar		*uri;
 	struct karg		a;
 	struct wl_entry		*w;
@@ -136,24 +168,8 @@ wl_save(struct tab *t, struct karg *args, int list)
 		goto done;
 	}
 
-	snprintf(file, sizeof file, "%s" PS "%s", work_dir, runtime_settings);
-	if ((f = fopen(file, "r+")) == NULL) {
-		show_oops(t, "can't open file %s: %s", file,
-		    strerror(errno));
+	if (wl_save_line(t, lt))
 		goto done;
-	}
-
-	while (!feof(f)) {
-		line = fparseln(f, &linelen, NULL, NULL, 0);
-		if (line == NULL)
-			continue;
-		if (!strcmp(line, lt))
-			goto done;
-		free(line);
-		line = NULL;
-	}
-
-	fprintf(f, "%s\n", lt);
 
 	a.i = XT_WL_ENABLE;
 	a.i |= args->i;
@@ -203,14 +219,10 @@ wl_save(struct tab *t, struct karg *args, int list)
 		cookies_wl_changed();
 
 done:
-	if (line)
-		free(line);
 	if (dom)
 		g_free(dom);
 	if (lt)
 		g_free(lt);
-	if (f)
-		fclose(f);
 
 	return (0);
 }
