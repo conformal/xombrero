@@ -50,7 +50,8 @@ while(<STDIN>) {
 			showtip($tipname,@tipinfo);
 			$tiplines = 1;
 			$tipname = $1;
-			@tipinfo = ($2);
+			# a long name has its text on the next line
+			@tipinfo = length($2) ? ($2) : ();
 			next;
 		}
 		if ($line =~ /^ {39,39}(.*)$/) {

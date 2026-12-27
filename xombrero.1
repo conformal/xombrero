@@ -1267,6 +1267,12 @@ A change at runtime applies to all tabs.
 It also ends the cookies that are not in the cookie file.
 .It Cm ctrl_click_focus
 Give focus in newly created tab instead of opening it in the background.
+.It Cm cursive_font_family
+Set the font family that web pages use for the generic family
+.Dq cursive .
+See
+.Cm default_font_family
+for the permitted values.
 .It Cm custom_uri
 This setting provides the ability to run custom executables for
 special URIs.
@@ -1291,6 +1297,30 @@ where
 is a program that will parse the
 .Pa mailto
 URI and open your mail client.
+.It Cm default_font_family
+Set the font family for the text of web pages that do not select a font.
+The value is the name of one installed font, for example
+.Pa default_font_family = DejaVu Serif .
+Do not add a style or a size.
+A list with commas is not valid.
+If the font is not installed, WebKit uses a different font.
+.Pp
+If this setting is empty or not set, WebKit selects the font.
+The same is true for the other font settings of web pages.
+A change at runtime applies to all tabs.
+The internal pages also use these fonts.
+.It Cm default_font_size
+Set the default font size of web pages in pixels.
+The permitted values are 9 to 72.
+A page can select a different size.
+If this setting is not set, WebKit selects the size, usually 16.
+This setting does not change the size of monospace text.
+See
+.Cm default_monospace_font_size .
+.It Cm default_monospace_font_size
+Set the default size of monospace text in web pages in pixels.
+The permitted values are 9 to 72.
+If this setting is not set, WebKit selects the size, usually 13.
 .It Cm default_script
 Path to the script used as the default value for the run_script
 command.
@@ -1491,6 +1521,12 @@ Enables a backward, forward, and stop button to the toolbar.
 Additionally if
 .Cm search_string
 is set it'll enable an entry box for searches.
+.It Cm fantasy_font_family
+Set the font family that web pages use for the generic family
+.Dq fantasy .
+See
+.Cm default_font_family
+for the permitted values.
 .It Cm force_https
 This setting is used to define the domains of sites that should be
 only accessed over the HTTPS scheme.
@@ -1695,6 +1731,18 @@ ignores the file and shows a message.
 An action with
 .Pa @
 starts when the download is complete.
+.It Cm minimum_font_size
+Set the smallest font size of web pages in pixels.
+WebKit makes smaller text larger, also if the page selects the size.
+The permitted values are 0 to 72.
+The value 0 sets no minimum.
+A large value can damage the layout of a page and of the hints.
+.It Cm monospace_font_family
+Set the font family that web pages use for the generic family
+.Dq monospace .
+See
+.Cm default_font_family
+for the permitted values.
 .It Cm oops_font
 Set the font used to display error messages.
 E.g.
@@ -1744,6 +1792,12 @@ Directory that contains various
 .Nm
 resources such as icons.
 This is OS-specific and should be handled by the porter.
+.It Cm sans_serif_font_family
+Set the font family that web pages use for the generic family
+.Dq sans-serif .
+See
+.Cm default_font_family
+for the permitted values.
 .It Cm save_global_history
 If set the global history will be saved to
 .Pa ~/.xombrero/history
@@ -1765,6 +1819,12 @@ Default search engine string.
 See the
 .Pa xombrero.conf
 file for details.
+.It Cm serif_font_family
+Set the font family that web pages use for the generic family
+.Dq serif .
+See
+.Cm default_font_family
+for the permitted values.
 .It Cm session_autosave
 Enable session auto-saving when changing state (e.g. adding or removing a tab).
 The session name is what is currently in use and is described in the

@@ -6223,6 +6223,7 @@ setup_webkit(struct tab *t)
 	    "zoom-text-only", FALSE,
 	    "auto-load-images", auto_load_images,
 	    (char *)NULL);
+	setup_page_fonts(t);
 	t->scripts = enable_scripts;
 	apply_page_state(t, t->page_uri);
 	wk2_set_insecure(t);
@@ -7902,6 +7903,7 @@ main(int argc, char **argv)
 	statusbar_elems = g_strdup("BP");
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	encoding = g_strdup(XT_DS_ENCODING);
+	init_page_fonts();
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	path = g_strdup_printf("%s" PS "style.css", resource_dir);
 	userstyle = g_filename_to_uri(path, NULL, NULL);

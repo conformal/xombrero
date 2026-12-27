@@ -705,6 +705,10 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_PRELOAD_STRICT_TRANSPORT	(1)
 #define XT_DS_JS_AUTO_OPEN_WINDOWS	(1)
 
+/* the defaults for the fonts of web pages come from WebKit */
+#define XT_MIN_FONT_SIZE	(9)	/* first row of the webkit size table */
+#define XT_MAX_FONT_SIZE	(72)
+
 /* actions */
 #define XT_STYLE_CURRENT_TAB	(0)
 #define XT_STYLE_GLOBAL		(1)
@@ -850,6 +854,8 @@ int		xtp_page_rt(struct tab *, struct karg *);
 size_t		get_settings_size(void);
 int		settings_add(char *, char *);
 int		setup_proxy(const char *);
+void		init_page_fonts(void);
+void		setup_page_fonts(struct tab *);
 int		proxy_cmd(struct tab *, struct karg *);
 int		set_browser_mode(struct settings *, char *);
 int		set_encoding(struct tab *, struct karg *);
