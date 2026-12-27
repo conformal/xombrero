@@ -100,6 +100,7 @@ void		wk2_forget_styles(struct tab *);
 void		wk2_set_canvas(struct tab *, int);
 struct tab	*wk2_find_tab(WebKitWebView *);
 int		run_page_js(struct tab *, const char *);
+char		*uri_hide_login(const char *);
 char		*js_quote(const char *);
 
 #endif

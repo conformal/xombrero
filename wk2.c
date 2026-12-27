@@ -79,6 +79,29 @@ xt_uri_encode(const char *s)
 	return (g_uri_escape_string(s, NULL, FALSE));
 }
 
+/* return a copy of the address without the user name and the password */
+char *
+uri_hide_login(const char *uri)
+{
+	const char		*p, *at = NULL;
+
+	if (uri == NULL)
+		return (NULL);
+
+	/* no parser: webkit also accepts addresses that glib refuses */
+	p = uri + strcspn(uri, ":/?#");
+	if (g_str_has_prefix(p, "://")) {
+		p += strlen("://");
+		if (!g_ascii_strncasecmp(uri, "http", strlen("http")))
+			p += strspn(p, "/\\\t\r\n");
+		at = g_strrstr_len(p, strcspn(p, "/\\?#"), "@");
+	}
+	if (at == NULL)
+		return (g_strdup(uri));
+
+	return (g_strdup_printf("%.*s%s", (int)(p - uri), uri, at + 1));
+}
+
 /* make a double quoted javascript string literal */
 char *
 js_quote(const char *s)
@@ -581,12 +604,16 @@ resource_tls_cb(WebKitWebResource *r, GTlsCertificate *cert,
 {
 	const char		*uri = webkit_web_resource_get_uri(r);
 	struct tab		*t;
+	char			*s;
 
 	/* wk2_tls_failed_cb() loads the page itself again */
 	if (r == webkit_web_view_get_main_resource(wv) || !ca_allow(cert, uri))
 		return;
-	if ((t = wk2_find_tab(wv)) != NULL)
-		show_oops(t, "ssl_ca_file trusts %s now; reload the page", uri);
+	if ((t = wk2_find_tab(wv)) != NULL) {
+		s = uri_hide_login(uri);
+		show_oops(t, "ssl_ca_file trusts %s now; reload the page", s);
+		g_free(s);
+	}
 }
 
 static void
