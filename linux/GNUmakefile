@@ -29,7 +29,7 @@ endif
 all: xombrero ext/xombrero-ext.so
 
 # the generated headers must exist before the first compile
-$(OBJS): javascript.h tooltip.h
+$(OBJS): javascript.h tooltip.h help.h
 
 ext/xombrero-ext.so: ../ext/xombrero-ext.c
 	mkdir -p ext
@@ -44,6 +44,10 @@ tooltip.h: ../ascii2txt.pl ../txt2tooltip.pl ../xombrero.1
 	$(MANFMT) ../xombrero.1 | \
 	perl ../ascii2txt.pl | \
 	perl ../txt2tooltip.pl > tooltip.h
+
+help.h: ../man2help.pl ../xombrero.1
+	$(MANFMT) ../xombrero.1 | \
+	perl ../man2help.pl > help.h
 
 xombrero: $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $+ $(LDADD)
@@ -105,6 +109,7 @@ clean:
 	rm -f xombrero ext/xombrero-ext.so $(OBJS) $(DEPS)
 	rm -f javascript.h
 	rm -f tooltip.h
+	rm -f help.h
 
 
 -include $(DEPS)

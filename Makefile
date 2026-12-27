@@ -38,7 +38,7 @@ MANDIR= ${PREFIX}/man/man
 
 EXT= xombrero-ext.so
 
-CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h xombrero.cat1 xombrero.core ${EXT}
+CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h help.h xombrero.cat1 xombrero.core ${EXT}
 
 JSFILES += hinting.js
 JSFILES += input-focus.js
@@ -57,6 +57,10 @@ tooltip.h: ${MAN} ascii2txt.pl txt2tooltip.pl
 	mandoc -Tascii ${.CURDIR}/${MAN} | \
 		perl ${.CURDIR}/ascii2txt.pl | \
 		perl ${.CURDIR}/txt2tooltip.pl > tooltip.h
+
+help.h: ${MAN} man2help.pl
+	mandoc -Tascii ${.CURDIR}/${MAN} | \
+		perl ${.CURDIR}/man2help.pl > help.h
 
 all: ${EXT}
 
@@ -88,6 +92,6 @@ beforeinstall: ${EXT}
 	install -m 644 ${.CURDIR}/torenabled.ico ${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/tordisabled.ico ${PREFIX}/share/xombrero
 
-${PROG} ${OBJS} beforedepend: javascript.h tooltip.h
+${PROG} ${OBJS} beforedepend: javascript.h tooltip.h help.h
 
 .include <bsd.prog.mk>

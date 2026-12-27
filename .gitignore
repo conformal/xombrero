@@ -10,8 +10,10 @@ xombrero.cat1
 xombrero.1.manlint
 tags
 tooltip.h
+help.h
 osx/tooltip.h
 linux/tooltip.h
+linux/help.h
 linux/ext/
 obj/
 *.so
