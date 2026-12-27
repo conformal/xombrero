@@ -35,6 +35,10 @@ find_domain(const gchar *s, int flags)
 
 	if (uri == NULL)
 		return (NULL);
+	if (!strcmp(uri->scheme, "file")) {
+		xt_uri_free(uri);
+		return (g_strdup(XT_WL_LOCAL));
+	}
 	if (!xt_uri_valid_for_http(uri)) {
 		xt_uri_free(uri);
 		return (NULL);
@@ -60,12 +64,18 @@ struct wl_entry *
 wl_find(const gchar *s, struct wl_list *wl)
 {
 	struct wl_entry		*w;
+	int			local;
 
 	if (s == NULL || strlen(s) == 0 || wl == NULL)
 		return (NULL);
 
+	local = !strcmp(s, XT_WL_LOCAL);
+
 	TAILQ_FOREACH(w, wl, entry) {
 		if (w->re == NULL)
+			continue;
+		/* a pattern for hosts must not permit the local files */
+		if (local && strcmp(w->pat + (w->pat[0] == '.'), XT_WL_LOCAL))
 			continue;
 		if (!regexec(w->re, s, 0, 0, 0))
 			return (w);
@@ -144,6 +154,7 @@ wl_save(struct tab *t, struct karg *args, int list)
 	uri = get_uri(t);
 	dom = find_domain(uri, args->i);
 	if (uri == NULL || dom == NULL ||
+	    (list == XT_WL_HTTPS && !strcmp(dom, XT_WL_LOCAL)) ||
 	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't add domain to %s white list", lst_str);
 		goto done;
@@ -594,7 +605,7 @@ toggle_force_https(struct tab *t, struct karg *args)
 	uri = get_uri(t);
 	dom = find_domain(uri, args->i);
 
-	if (uri == NULL || dom == NULL ||
+	if (uri == NULL || dom == NULL || !strcmp(dom, XT_WL_LOCAL) ||
 	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't toggle domain in https force list");
 		goto done;

@@ -984,7 +984,8 @@ wl_find_uri(const gchar *s, struct wl_list *wl)
 	ss = g_strdup_printf("%s%s", strstr(s, "://") ? "" : "http://", s);
 	u = xt_uri_new(ss);
 	g_free(ss);
-	w = u ? wl_find(u->host, wl) : NULL;
+	w = u ? wl_find(strcmp(u->scheme, "file") ? u->host : XT_WL_LOCAL,
+	    wl) : NULL;
 	xt_uri_free(u);
 
 	return (w);

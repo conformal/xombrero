@@ -68,6 +68,55 @@ def test_toggle_domain(t):
     b.shows("Script", "js toggle domain gives the permission again")
 
 
+def test_local_file(t):
+    """The list has one entry for all local files, and only the user adds it.
+    """
+    def prepare(browser):
+        browser.write("local.html", "<title>off</title><script>"
+                      "document.title='on '+!!window.localStorage</script>")
+
+    b = t.browser("browser_mode=whitelist\njs_wl=re:.*\ncookie_wl=re:.*\n",
+                  t.url("/form"), prepare=prepare)
+    b.shows("Form", "a regular expression permits a web page")
+    local = f"file://{b.home}/local.html"
+    b.open(local, "off", "it does not permit a local file")
+    b.keeps("off", "the script of the file does not run")
+    b.command("js toggle")
+    b.shows("on false", "js toggle permits the scripts of the file")
+    b.command("cookie toggle")
+    b.key("F5")
+    b.shows("on true", "cookie toggle permits its storage")
+    for name in ("js", "cookie"):
+        b.command(f"{name} toggle domain")
+    b.key("F5")
+    b.shows("off", "a second toggle removes the permission")
+    b.command("https save")
+    b.command("js save")
+    b.shows("on false", "js save permits the scripts")
+    b.command("quit")
+    b.ended()
+    saved = b.read(".xombrero.conf") + b.read(".xombrero/runtime")
+    t.check("js_wl=file/\n" in saved, "the entry is in a file", saved)
+    t.check("force_https" not in saved, "TLS is not possible for a file",
+            saved)
+
+    # a plain entry can also have the characters of a regular expression
+    b.write(".xombrero/runtime", "")
+    b.configure("browser_mode=whitelist\njs_wl=[a-z/]+\njs_wl=[^.]+\n")
+    b.start(local)
+    b.shows("off", "a plain entry for hosts does not permit the file")
+    b.keeps("off", "its script really does not run")
+    b.command("quit")
+    b.ended()
+    b.write(".xombrero/runtime", "js_wl=file/\n")
+
+    # the entry of js save alone
+    b.configure("browser_mode=whitelist\n")
+    b.start(local)
+    b.shows("on false", "the entry permits the file after a new start")
+    b.open("/form", "Form without scripts", "it permits no web page")
+
+
 def test_patterns(t):
     """A list entry can be a regular expression, or can have a port."""
     b = t.browser("enable_scripts=0\nenable_js_whitelist=1\n"
