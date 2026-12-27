@@ -87,6 +87,10 @@ install: all
 	install -m 644 ../torenabled.ico $(DESTDIR)$(RESDIR)
 	install -m 644 ../tordisabled.ico $(DESTDIR)$(RESDIR)
 
+# TESTFLAGS: options for the runner, for example TESTFLAGS="-k cookies"
+test: all
+	python3 ../test/run.py --browser ./xombrero $(TESTFLAGS)
+
 uninstall:
 	rm -f $(DESTDIR)$(EXTDIR)/xombrero-ext.so
 	rm -f $(DESTDIR)$(BINDIR)/xombrero
@@ -120,4 +124,4 @@ clean:
 # do not keep a header that is not complete
 .DELETE_ON_ERROR:
 
-.PHONY: all install clean
+.PHONY: all install test clean
