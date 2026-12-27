@@ -118,6 +118,7 @@ int		allow_insecure_scripts = XT_DS_ALLOW_INSECURE_SCRIPTS;
 int		do_not_track = XT_DS_DO_NOT_TRACK;
 int		preload_strict_transport = XT_DS_PRELOAD_STRICT_TRANSPORT;
 int		js_auto_open_windows = XT_DS_JS_AUTO_OPEN_WINDOWS;
+int		hinting_font_size = XT_DS_HINTING_FONT_SIZE; /* pixels */
 char		*cmd_font_name = NULL;	/* these are all set at startup */
 char		*oops_font_name = NULL;
 char		*statusbar_font_name = NULL;
@@ -200,6 +201,8 @@ int		set_enable_favicon_tabs(char *);
 int		set_guess_search(char *);
 int		set_download_mode(struct settings *, char *);
 int		set_download_mode_rt(char *);
+int		set_hinting_font_size(struct settings *, char *);
+int		set_hinting_font_size_rt(char *);
 int		set_js_auto_open_windows(char *);
 int		set_oops_font(char *);
 int		set_page_font(struct settings *, char *);
@@ -270,6 +273,7 @@ int		check_fancy_bar(char **);
 int		check_gnutls_search_string(char **);
 int		check_guess_search(char **);
 int		check_gui_mode(char **);
+int		check_hinting_font_size(char **);
 int		check_history_autosave(char **);
 int		check_home(char **);
 int		check_http_proxy(char **);
@@ -479,6 +483,13 @@ struct special		s_download_mode = {
 	{ "add", "ask", "start", NULL }
 };
 
+struct special		s_hinting_font_size = {
+	set_hinting_font_size,
+	NULL,
+	NULL,
+	{ NULL }
+};
+
 struct special		s_ua = {
 	add_ua,
 	NULL,
@@ -599,6 +610,7 @@ struct settings		rs[] = {
 	{ "gnutls_priority_string",	XT_S_STR, 0, NULL, NULL,&s_gnutls_priority_string, NULL, NULL, check_gnutls_search_string, TT_GNUTLS_PRIORITY_STRING },
 	{ "guess_search",		XT_S_BOOL, 0,		&guess_search, NULL, NULL, NULL, set_guess_search, check_guess_search, TT_GUESS_SEARCH },
 	{ "gui_mode",			XT_S_STR, 0, NULL, NULL,&s_gui_mode, NULL, NULL, check_gui_mode, TT_GUI_MODE },
+	{ "hinting_font_size",		XT_S_INT, 0,		&hinting_font_size, NULL, &s_hinting_font_size, NULL, set_hinting_font_size_rt, check_hinting_font_size, TT_HINTING_FONT_SIZE },
 	{ "history_autosave",		XT_S_BOOL, 0,		&history_autosave, NULL, NULL, NULL, NULL, check_history_autosave, TT_HISTORY_AUTOSAVE },
 	{ "home",			XT_S_STR, 0, NULL,	&home, NULL, NULL, set_home, check_home, TT_HOME },
 	{ "http_proxy",			XT_S_STR, 0, NULL,	&http_proxy, NULL, NULL, set_http_proxy, check_http_proxy, TT_HTTP_PROXY },
@@ -1325,6 +1337,37 @@ check_gui_mode(char **tt)
 {
 	*tt = g_strdup("Default: classic");
 	return (gui_mode != XT_GM_CLASSIC);
+}
+
+int
+set_hinting_font_size(struct settings *s, char *value)
+{
+	int			tmp;
+	const char		*errstr;
+
+	if (value == NULL || strlen(value) == 0)
+		hinting_font_size = XT_DS_HINTING_FONT_SIZE;
+	else {
+		tmp = strtonum(value, XT_HINTING_FONT_SIZE_MIN,
+		    XT_HINTING_FONT_SIZE_MAX, &errstr);
+		if (errstr)
+			return (-1);
+		hinting_font_size = tmp;
+	}
+	return (0);
+}
+
+int
+set_hinting_font_size_rt(char *value)
+{
+	return (set_hinting_font_size(NULL, value));
+}
+
+int
+check_hinting_font_size(char **tt)
+{
+	*tt = g_strdup_printf("Default: %d", XT_DS_HINTING_FONT_SIZE);
+	return (hinting_font_size != XT_DS_HINTING_FONT_SIZE);
 }
 
 int
