@@ -116,6 +116,16 @@ if (!window.xt) {
             }
         }
 
+        /* webkit does not open a local file from an internal page */
+        function local(e) {
+            var a = location.protocol == 'xxxt:' && e.target.closest('a');
+            var tab = e.button == 1 || (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey);
+            if (a && e.button < 2 && /^file:/.test(a.href)) {
+                e.preventDefault();
+                post((tab ? 'newtab;' : 'open;') + a.href);
+            }
+        }
+
         function find(doc) {
             var l = doc.querySelectorAll('input,textarea,[contenteditable]');
             var i;
@@ -148,6 +158,8 @@ if (!window.xt) {
         window.addEventListener('focusout', function () {
             setTimeout(report, 0);
         }, true);
+        window.addEventListener('click', local, true);
+        window.addEventListener('auxclick', local, true);
         window.addEventListener('keydown', touched, true);
         window.addEventListener('mousedown', function (e) {
             touched(e);
