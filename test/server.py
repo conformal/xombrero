@@ -23,6 +23,7 @@ Each page accepts "id=TEXT" in its address and appends TEXT to its title.  With
 different ids, a test can tell a new page from the page before it.
 """
 
+import base64
 import contextlib
 import dataclasses
 import html
@@ -77,6 +78,7 @@ class Reply:
 
 
 PAGES = {}
+FREE = set()        # the pages /login?late=1 that were sent without a login
 
 
 def page(path):
@@ -228,6 +230,23 @@ def follow_page(request):
     return document(request, "Follow", "<p>follow",
                     'fetch("/go").then(()=>location='
                     f'{quote(request.query["to"])})')
+
+
+@page("/login")
+def login_page(request):
+    """A page for the user "me" with the password "pa55word".
+
+    The browser knows the title before the load is complete.  With late=1 the
+    first request needs no login.
+    """
+    login = base64.b64encode(b"me:pa55word").decode()
+    if "late" in request.query and request.id not in FREE:
+        FREE.add(request.id)
+        return document(request, "Login")
+    if request.headers.get("Authorization") != f"Basic {login}":
+        return Reply(status=401, headers=(
+            ("WWW-Authenticate", 'Basic realm="test"'),))
+    return document(request, "Login", '<img src="/slow-image">')
 
 
 # Links and windows

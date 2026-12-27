@@ -171,6 +171,14 @@ Keybindings which open the command prompt may also include the string
 For example, "keybinding = :open <uri>,F10" will open the command
 prompt with <uri> replaced with the current URI.
 .Pp
+A URI can contain a login, for example http://user:password@host/.
+.Nm
+uses the login to load the page, but removes it from the current URI.
+The screen, the clipboard, scripts, the global history, favorites,
+quickmarks and sessions get the URI without the user name and the password.
+A session that is opened again can therefore ask for the password.
+The command history keeps each command as it was typed.
+.Pp
 GTK has some default keybindings for manipulating text inside input
 fields, such as the URI or search entry widget, for example
 .Cm C-w
@@ -1596,6 +1604,7 @@ will save all command and search history.
 Upon restarting
 .Nm
 the saved command and search history will be restored.
+The file gets each command as it was typed, also a password in a URI.
 .It Cm home
 Homepage in URL format.
 The default is

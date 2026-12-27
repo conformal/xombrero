@@ -265,7 +265,9 @@ color_visited(struct tab *t, char *visited)
 	    "    var a = [], i, l, c;",
 	    "    for (i = 0; i < document.links.length; i++) {",
 	    "        l = document.links[i];",
-	    "        if (!visitedUris[l.href]) continue;",
+	    /* the history has no user names and passwords */
+	    "        if (!visitedUris[l.href.replace(/^(https?:..)[^/]*@/,",
+	    "            '$1')]) continue;",
 	    /* light text around the link means a dark page */
 	    "        c = getComputedStyle(l.parentNode).color.match(/[0-9.]+/g);",
 	    "        a.push([l, c && c.length >= 3 && +c[0] * 0.3 + c[1] * 0.59",

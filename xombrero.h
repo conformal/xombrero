@@ -276,6 +276,7 @@ struct tab {
 	int			xtp_arg;
 	char			*session_key;
 	gchar			*tmp_uri;
+	char			*shown_uri; /* the address without a login */
 	int			popup; /* 1 if cmd_entry has popup visible */
 	int			download_requested;
 

@@ -809,6 +809,28 @@ done:
 	return (url_out);
 }
 
+/* the text of a new tab: what the user typed, but without a login */
+static char *
+new_tab_label(const char *title)
+{
+	const char		*uri = title;
+	char			*guess = NULL, *shown;
+
+	/* load_uri() finds the address in the same way */
+	while (isspace((unsigned char)*uri))
+		uri++;
+	if (valid_url_type(uri))
+		uri = guess = guess_url_type(uri);
+	shown = uri_hide_login(uri);
+	if (g_strcmp0(shown, uri) == 0) {
+		g_free(shown);
+		shown = g_strdup(title);
+	}
+	g_free(guess);
+
+	return (shown);
+}
+
 void
 set_normal_tab_meaning(struct tab *t)
 {
@@ -823,6 +845,7 @@ load_uri(struct tab *t, const gchar *uri)
 {
 	struct karg	args;
 	gchar		*newuri = NULL;
+	char		*shown;
 	int		i;
 
 	if (uri == NULL)
@@ -872,29 +895,42 @@ load_uri(struct tab *t, const gchar *uri)
 		t->pem = NULL;
 	}
 
-	set_status(t, "Loading: %s", (char *)uri);
+	shown = uri_hide_login(uri);
+	set_status(t, "Loading: %s", shown);
 	marks_clear(t);
 	t->load_next = XT_LO_USER;
 	t->user_act = 1;
 	webkit_web_view_load_uri(t->wv, uri);
+	/* last, because uri can be the text of the entry */
+	if (strcmp(shown, uri))
+		gtk_entry_set_text(GTK_ENTRY(t->uri_entry), shown);
+	g_free(shown);
 done:
 	if (newuri)
 		g_free(newuri);
 }
 
+/* for the screen, for files and for programs; webkit knows the login */
 const gchar *
 get_uri(struct tab *t)
 {
-	const gchar		*uri;
+	char			*uri;
 
 	if (t->load_status == XT_LOAD_FAILED &&
 	    !t->download_requested)
 		return (NULL);
-	if (t->xtp_meaning == XT_XTP_TAB_MEANING_NORMAL)
-		uri = webkit_web_view_get_uri(t->wv);
-	else
-		uri = t->tmp_uri;
-	return (uri);
+	if (t->xtp_meaning != XT_XTP_TAB_MEANING_NORMAL)
+		return (t->tmp_uri);
+
+	/* keep the text while it is the same, because callers use it */
+	uri = uri_hide_login(webkit_web_view_get_uri(t->wv));
+	if (g_strcmp0(uri, t->shown_uri)) {
+		g_free(t->shown_uri);
+		t->shown_uri = uri;
+	} else
+		g_free(uri);
+
+	return (t->shown_uri);
 }
 
 void
@@ -3915,8 +3951,10 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 
 		/* keep the failed state when webkit shows the error page */
 		if (t->error_page) {
-			uri_entry_set(t, uri ? uri : "");
-			show_ca_status(t, uri);
+			u = uri_hide_login(uri);
+			uri_entry_set(t, u ? u : "");
+			show_ca_status(t, u);
+			g_free(u);
 			break;
 		}
 		t->load_status = XT_LOAD_COMMITTED;
@@ -3937,7 +3975,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 			gerr = g_error_new_literal(WEBKIT_NETWORK_ERROR,
 			    WEBKIT_NETWORK_ERROR_FAILED,
 			    "ssl_ca_file does not trust the certificate");
-			u = g_strdup(uri);
+			u = g_strdup(webkit_web_view_get_uri(wview));
 			load_failed_cb(wview, ev, u, gerr, t);
 			g_free(u);
 			g_error_free(gerr);
@@ -4709,15 +4747,18 @@ mouse_target_cb(WebKitWebView *wv, WebKitHitTestResult *hit, guint mods,
     struct tab *t)
 {
 	const gchar		*uri;
+	char			*link;
 	int			was_link;
 
 	was_link = t->hit_context & WEBKIT_HIT_TEST_RESULT_CONTEXT_LINK;
 	t->hit_context = webkit_hit_test_result_get_context(hit);
 
-	if (webkit_hit_test_result_context_is_link(hit))
-		set_status(t, "Link: %s",
-		    webkit_hit_test_result_get_link_uri(hit));
-	else if (was_link) {
+	if (webkit_hit_test_result_context_is_link(hit)) {
+		link = uri_hide_login(webkit_hit_test_result_get_link_uri(
+		    hit));
+		set_status(t, "Link: %s", link);
+		g_free(link);
+	} else if (was_link) {
 		if (statusbar_style == XT_STATUSBAR_URL) {
 			if ((uri = get_uri(t)) != NULL)
 				set_status(t, "%s", uri);
@@ -6716,6 +6757,7 @@ delete_tab(struct tab *t)
 	g_free(t->pem);
 	g_free(t->stylesheet);
 	g_free(t->tmp_uri);
+	g_free(t->shown_uri);
 	g_free(t->status);
 	g_free(t->page_uri);
 	g_free(t->js_page);
@@ -6947,7 +6989,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	int				load = 1, id;
 	GtkWidget			*b, *bb;
 	WebKitBackForwardListItem	*item;
-	char				*sv[3];
+	char				*sv[3], *label;
 #if !GTK_CHECK_VERSION(3, 0, 0)
 	GdkColor			color;
 #endif
@@ -6999,7 +7041,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 #if GTK_CHECK_VERSION(2, 20, 0)
 	t->spinner = gtk_spinner_new();
 #endif
-	t->label = gtk_label_new(title);
+	label = new_tab_label(title);
+	t->label = gtk_label_new(label);
 	bb = create_button("Close", "window-close", 1);
 	gtk_label_set_max_width_chars(GTK_LABEL(t->label), 20);
 	gtk_label_set_ellipsize(GTK_LABEL(t->label), PANGO_ELLIPSIZE_END);
@@ -7094,7 +7137,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 		gtk_widget_hide(t->proxy_toggle);
 
 	/* compact tab bar */
-	t->tab_elems.label = gtk_label_new(title);
+	t->tab_elems.label = gtk_label_new(label);
+	g_free(label);
 	t->tab_elems.favicon = gtk_image_new();
 
 	t->tab_elems.eventbox = gtk_event_box_new();
