@@ -413,8 +413,8 @@ set_ssl_ca_file(struct settings *s, char *file)
 	struct stat		sb;
 
 	if (file == NULL || strlen(file) == 0)
-		return (-1);
-	if (stat(file, &sb)) {
+		file = XT_DS_SSL_CA_FILE;
+	else if (stat(file, &sb)) {
 		warnx("no CA file: %s", file);
 		return (-1);
 	}

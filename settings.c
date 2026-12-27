@@ -3189,11 +3189,7 @@ check_valid_file(char *name)
 int
 set_ssl_ca_file_rt(char *value)
 {
-	if (value == NULL || strlen(value) == 0) {
-		strlcpy(ssl_ca_file, XT_DS_SSL_CA_FILE, sizeof ssl_ca_file);
-		return (0);
-	} else
-		return (set_ssl_ca_file(NULL, value));
+	return (set_ssl_ca_file(NULL, value));
 }
 
 int
