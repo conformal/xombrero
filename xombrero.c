@@ -959,32 +959,21 @@ html_escape(const char *val)
 struct wl_entry *
 wl_find_uri(const gchar *s, struct wl_list *wl)
 {
-	int			i;
+	struct xt_uri		*u;
 	char			*ss;
 	struct wl_entry		*w;
 
 	if (s == NULL || wl == NULL)
 		return (NULL);
 
-	if (!strncmp(s, "http://", strlen("http://")))
-		s = &s[strlen("http://")];
-	else if (!strncmp(s, "https://", strlen("https://")))
-		s = &s[strlen("https://")];
+	/* a bare host is also fine */
+	ss = g_strdup_printf("%s%s", strstr(s, "://") ? "" : "http://", s);
+	u = xt_uri_new(ss);
+	g_free(ss);
+	w = u ? wl_find(u->host, wl) : NULL;
+	xt_uri_free(u);
 
-	if (strlen(s) < 2)
-		return (NULL);
-
-	for (i = 0; i < strlen(s) + 1 /* yes er need this */; i++)
-		/* chop string at first slash */
-		if (s[i] == '/' || s[i] == ':' || s[i] == '\0') {
-			ss = g_strdup(s);
-			ss[i] = '\0';
-			w = wl_find(ss, wl);
-			g_free(ss);
-			return (w);
-		}
-
-	return (NULL);
+	return (w);
 }
 
 #define XT_JS_DONE		("done;")
