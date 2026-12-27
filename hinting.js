@@ -438,8 +438,8 @@ function Hints() {
     {
         var oldTarget;
 
-        /* let the browser open a normal link */
-        if (/^(https?|file|ftp):/.test(elem.href)) {
+        /* let the browser open a normal link; it checks file links */
+        if (/^(https?|file):/.test(elem.href)) {
             return "newtab;" + elem.href;
         }
 

@@ -987,6 +987,20 @@ wl_find_uri(const gchar *s, struct wl_list *wl)
 #define XT_JS_INSERT		("insert;")
 #define XT_JS_INSERT_LEN	(strlen(XT_JS_INSERT))
 
+/* like webkit: only a local page or one of our pages can open a local file */
+static int
+local_uri_denied(struct tab *t, const char *uri)
+{
+	if (g_ascii_strncasecmp(uri, "file:", strlen("file:")))
+		return (0);
+	if (t->page_uri && (g_str_has_prefix(t->page_uri, "file:") ||
+	    g_str_has_prefix(t->page_uri, XT_XTP_STR)))
+		return (0);
+	show_oops(t, "a web page can't open a local file");
+
+	return (1);
+}
+
 /* handle the return value of a script that ran in our script world */
 void
 script_result(struct tab *t, const char *s)
@@ -1004,6 +1018,8 @@ script_result(struct tab *t, const char *s)
 	} else if (g_str_has_prefix(s, "newtab;")) {
 		if (gtk_widget_get_visible(t->cmd))
 			hide_cmd(t);
+		if (local_uri_denied(t, s + strlen("newtab;")))
+			return;
 		create_new_tab(s + strlen("newtab;"), NULL, ctrl_click_focus,
 		    -1);
 	} else if (g_str_has_prefix(s, "edit;"))
@@ -4163,7 +4179,8 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	if (webkit_navigation_action_get_mouse_button(na) == 2 ||
 	    (webkit_navigation_action_get_mouse_button(na) == 1 &&
 	    CLEAN(mods) == GDK_CONTROL_MASK)) {
-		create_new_tab(uri, NULL, ctrl_click_focus, -1);
+		if (!local_uri_denied(t, uri))
+			create_new_tab(uri, NULL, ctrl_click_focus, -1);
 		webkit_policy_decision_ignore(d);
 		return (TRUE); /* we made the decision */
 	}
@@ -4252,6 +4269,8 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 
 	uri = webkit_uri_request_get_uri(
 	    webkit_navigation_action_get_request(na));
+	if (uri && local_uri_denied(t, uri))
+		return (NULL);
 
 	if (tabless) {
 		/* open in current tab */
