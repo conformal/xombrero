@@ -341,23 +341,34 @@ wk2_set_insecure(struct tab *t)
 	WebKitFeature		*f;
 	const char		*id;
 	gsize			i;
+	int			found = 0;
+	static int		warned = 0;
 
 	l = webkit_settings_get_all_features();
 	for (i = 0; i < webkit_feature_list_get_length(l); i++) {
 		f = webkit_feature_list_get(l, i);
 		id = webkit_feature_get_identifier(f);
-		if (!strcmp(id, "AllowDisplayOfInsecureContent"))
+		if (!strcmp(id, "AllowDisplayOfInsecureContent")) {
 			webkit_settings_set_feature_enabled(t->settings, f,
 			    allow_insecure_content);
-		else if (!strcmp(id, "AllowRunningOfInsecureContent"))
+			found = 1;
+		} else if (!strcmp(id, "AllowRunningOfInsecureContent")) {
 			webkit_settings_set_feature_enabled(t->settings, f,
 			    allow_insecure_scripts);
-		else if (!strcmp(id, "UpgradeMixedContent"))
+			found = 1;
+		} else if (!strcmp(id, "UpgradeMixedContent"))
 			webkit_settings_set_feature_enabled(t->settings, f,
 			    !allow_insecure_content &&
 			    webkit_feature_get_default_value(f));
 	}
 	webkit_feature_list_unref(l);
+
+	/* newer webkit versions always block this content */
+	if (!found && !warned &&
+	    (allow_insecure_content || allow_insecure_scripts)) {
+		warnx("this WebKit version always blocks insecure content");
+		warned = 1;
+	}
 #endif
 }
 

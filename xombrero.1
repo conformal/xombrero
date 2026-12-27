@@ -1033,12 +1033,14 @@ then the URL http://www.google.com/search?q=foo is loaded when navigating to
 If set, all content referenced by a page will be loaded.
 If unset, encrypted pages will refuse to load content that is linked
 from an insecure location.
+WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
 The default value is 0.
 .It Cm allow_insecure_scripts
 If set, all scripts referenced by a page will be loaded and run using
 the current javascript policy.
 If unset, encrypted pages will refuse to run scripts that are linked
 from an insecure location.
+WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
 The default value is 0.
 .It Cm allow_volatile_cookies
 If set cookies are stored in the session cache but will be discarded once
