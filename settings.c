@@ -122,6 +122,15 @@ char		*cmd_font_name = NULL;	/* these are all set at startup */
 char		*oops_font_name = NULL;
 char		*statusbar_font_name = NULL;
 char		*tabbar_font_name = NULL;
+char		*cursive_font_family = NULL;	/* web pages, set at startup */
+char		*default_font_family = NULL;
+int		default_font_size;
+int		default_monospace_font_size;
+char		*fantasy_font_family = NULL;
+int		minimum_font_size;
+char		*monospace_font_family = NULL;
+char		*sans_serif_font_family = NULL;
+char		*serif_font_family = NULL;
 
 char		*get_download_dir(struct settings *);
 char		*get_default_script(struct settings *);
@@ -134,6 +143,7 @@ char		*get_work_dir(struct settings *);
 char		*get_referer(struct settings *);
 char		*get_ssl_ca_file(struct settings *);
 char		*get_userstyle(struct settings *);
+struct settings	*find_setting(const char *);
 char		*get_gnutls_priority_string(struct settings *);
 
 int		add_cookie_wl(struct settings *, char *);
@@ -192,6 +202,7 @@ int		set_download_mode(struct settings *, char *);
 int		set_download_mode_rt(char *);
 int		set_js_auto_open_windows(char *);
 int		set_oops_font(char *);
+int		set_page_font(struct settings *, char *);
 int		set_read_only_cookies(char *);
 int		set_referer(struct settings *, char *);
 int		set_referer_rt(char *);
@@ -269,6 +280,7 @@ int		check_js_auto_open_windows(char **);
 int		check_max_connections(char **);
 int		check_max_host_connections(char **);
 int		check_oops_font(char **);
+int		check_page_font(struct settings *, char **);
 int		check_read_only_cookies(char **);
 int		check_referer(char **);
 int		check_refresh_interval(char **);
@@ -509,6 +521,37 @@ struct special		s_gnutls_priority_string = {
 	{ NULL }
 };
 
+struct special		s_page_font = {
+	set_page_font,
+	NULL,
+	NULL,
+	{ NULL }
+};
+
+/* the table needs functions that know the name of their setting */
+#define PAGE_FONT(name)							\
+static int								\
+set_##name(char *value)							\
+{									\
+	return (set_page_font(find_setting(#name), value));		\
+}									\
+									\
+static int								\
+check_##name(char **tt)							\
+{									\
+	return (check_page_font(find_setting(#name), tt));		\
+}
+
+PAGE_FONT(cursive_font_family)
+PAGE_FONT(default_font_family)
+PAGE_FONT(default_font_size)
+PAGE_FONT(default_monospace_font_size)
+PAGE_FONT(fantasy_font_family)
+PAGE_FONT(minimum_font_size)
+PAGE_FONT(monospace_font_family)
+PAGE_FONT(sans_serif_font_family)
+PAGE_FONT(serif_font_family)
+
 struct settings		rs[] = {
 	{ "allow_insecure_content",	XT_S_BOOL, 0,		&allow_insecure_content, NULL, NULL, NULL, set_allow_insecure_content, check_allow_insecure_content, TT_ALLOW_INSECURE_CONTENT },
 	{ "allow_insecure_scripts",	XT_S_BOOL, 0,		&allow_insecure_scripts, NULL, NULL, NULL, set_allow_insecure_scripts, check_allow_insecure_scripts, TT_ALLOW_INSECURE_SCRIPTS},
@@ -523,6 +566,10 @@ struct settings		rs[] = {
 	{ "cookie_policy",		XT_S_STR, 0, NULL, NULL,&s_cookie, NULL, set_cookie_policy_rt, check_cookie_policy, TT_COOKIE_POLICY },
 	{ "cookies_enabled",		XT_S_BOOL, 0,		&cookies_enabled, NULL, NULL, NULL, set_cookies_enabled, check_cookies_enabled, TT_COOKIES_ENABLED },
 	{ "ctrl_click_focus",		XT_S_BOOL, 0,		&ctrl_click_focus, NULL, NULL, NULL, set_ctrl_click_focus, check_ctrl_click_focus, TT_CTRL_CLICK_FOCUS },
+	{ "cursive_font_family",	XT_S_STR, 0, NULL, &cursive_font_family, &s_page_font, NULL, set_cursive_font_family, check_cursive_font_family, TT_CURSIVE_FONT_FAMILY },
+	{ "default_font_family",	XT_S_STR, 0, NULL, &default_font_family, &s_page_font, NULL, set_default_font_family, check_default_font_family, TT_DEFAULT_FONT_FAMILY },
+	{ "default_font_size",		XT_S_INT, 0, &default_font_size, NULL, &s_page_font, NULL, set_default_font_size, check_default_font_size, TT_DEFAULT_FONT_SIZE },
+	{ "default_monospace_font_size", XT_S_INT, 0, &default_monospace_font_size, NULL, &s_page_font, NULL, set_default_monospace_font_size, check_default_monospace_font_size, TT_DEFAULT_MONOSPACE_FONT_SIZE },
 	{ "default_script",		XT_S_STR, 1, NULL, NULL,&s_default_script, NULL, set_default_script_rt, check_default_script, TT_DEFAULT_SCRIPT },
 	{ "default_zoom_level",		XT_S_DOUBLE, 0,		NULL, NULL, NULL, &default_zoom_level, set_default_zoom_level, check_default_zoom_level, TT_DEFAULT_ZOOM_LEVEL },
 	{ "do_not_track",		XT_S_BOOL, 0,		&do_not_track, NULL, NULL, NULL, set_do_not_track, check_do_not_track, TT_DO_NOT_TRACK },
@@ -548,6 +595,7 @@ struct settings		rs[] = {
 	{ "encoding",			XT_S_STR, 0, NULL,	&encoding, NULL, NULL, NULL, check_encoding, TT_ENCODING },
 	{ "external_editor",		XT_S_STR,0, NULL,	&external_editor, NULL, NULL, set_external_editor, check_external_editor, TT_EXTERNAL_EDITOR },
 	{ "fancy_bar",			XT_S_BOOL,XT_SF_RESTART,&fancy_bar, NULL, NULL, NULL, set_fancy_bar, check_fancy_bar, TT_FANCY_BAR },
+	{ "fantasy_font_family",	XT_S_STR, 0, NULL, &fantasy_font_family, &s_page_font, NULL, set_fantasy_font_family, check_fantasy_font_family, TT_FANTASY_FONT_FAMILY },
 	{ "gnutls_priority_string",	XT_S_STR, 0, NULL, NULL,&s_gnutls_priority_string, NULL, NULL, check_gnutls_search_string, TT_GNUTLS_PRIORITY_STRING },
 	{ "guess_search",		XT_S_BOOL, 0,		&guess_search, NULL, NULL, NULL, set_guess_search, check_guess_search, TT_GUESS_SEARCH },
 	{ "gui_mode",			XT_S_STR, 0, NULL, NULL,&s_gui_mode, NULL, NULL, check_gui_mode, TT_GUI_MODE },
@@ -560,15 +608,19 @@ struct settings		rs[] = {
 	{ "js_auto_open_windows",	XT_S_BOOL, 1,		&js_auto_open_windows, NULL, NULL, NULL, set_js_auto_open_windows, check_js_auto_open_windows, TT_JS_AUTO_OPEN_WINDOWS },
 	{ "max_connections",		XT_S_INT, XT_SF_RESTART,&max_connections, NULL, NULL, NULL, NULL, check_max_connections, TT_MAX_CONNECTIONS },
 	{ "max_host_connections",	XT_S_INT, XT_SF_RESTART,&max_host_connections, NULL, NULL, NULL, NULL, check_max_host_connections, TT_MAX_HOST_CONNECTIONS },
+	{ "minimum_font_size",		XT_S_INT, 0, &minimum_font_size, NULL, &s_page_font, NULL, set_minimum_font_size, check_minimum_font_size, TT_MINIMUM_FONT_SIZE },
+	{ "monospace_font_family",	XT_S_STR, 0, NULL, &monospace_font_family, &s_page_font, NULL, set_monospace_font_family, check_monospace_font_family, TT_MONOSPACE_FONT_FAMILY },
 	{ "oops_font",			XT_S_STR, 0, NULL, &oops_font_name, NULL, NULL, set_oops_font, check_oops_font, TT_OOPS_FONT },
 	{ "preload_strict_transport",	XT_S_BOOL, 0,		&preload_strict_transport, NULL, NULL, NULL, NULL, NULL, TT_PRELOAD_STRICT_TRANSPORT },
 	{ "read_only_cookies",		XT_S_BOOL, 0,		&read_only_cookies, NULL, NULL, NULL, NULL, check_read_only_cookies, TT_READ_ONLY_COOKIES },
 	{ "referer",			XT_S_STR, 0, NULL, NULL,&s_referer, NULL, set_referer_rt, check_referer, TT_REFERER },
 	{ "refresh_interval",		XT_S_INT, 0,		&refresh_interval, NULL, NULL, NULL, set_refresh_interval, check_refresh_interval, TT_REFRESH_INTERVAL },
 	{ "resource_dir",		XT_S_STR, 0, NULL,	&resource_dir, NULL, NULL, NULL, check_resource_dir, TT_RESOURCE_DIR },
+	{ "sans_serif_font_family",	XT_S_STR, 0, NULL, &sans_serif_font_family, &s_page_font, NULL, set_sans_serif_font_family, check_sans_serif_font_family, TT_SANS_SERIF_FONT_FAMILY },
 	{ "save_global_history",	XT_S_BOOL,XT_SF_RESTART,&save_global_history, NULL, NULL, NULL, NULL, check_save_global_history, TT_SAVE_GLOBAL_HISTORY },
 	{ "save_rejected_cookies",	XT_S_BOOL,XT_SF_RESTART,&save_rejected_cookies, NULL, NULL, NULL, NULL, check_save_rejected_cookies, TT_SAVE_REJECTED_COOKIES },
 	{ "search_string",		XT_S_STR, 0, NULL,	&search_string, NULL, NULL, set_search_string, check_search_string, TT_SEARCH_STRING },
+	{ "serif_font_family",		XT_S_STR, 0, NULL, &serif_font_family, &s_page_font, NULL, set_serif_font_family, check_serif_font_family, TT_SERIF_FONT_FAMILY },
 	{ "session_autosave",		XT_S_BOOL, 0,		&session_autosave, NULL, NULL, NULL, set_session_autosave, check_session_autosave, TT_SESSION_AUTOSAVE },
 	{ "session_timeout",		XT_S_INT, 0,		&session_timeout, NULL, NULL, NULL, set_session_timeout, check_session_timeout, TT_SESSION_TIMEOUT },
 	{ "show_scrollbars",		XT_S_BOOL, 0,		&show_scrollbars, NULL, NULL, NULL, set_show_scrollbars, check_show_scrollbars, TT_SHOW_SCROLLBARS },
@@ -876,6 +928,123 @@ check_tabbar_font(char **tt)
 {
 	*tt = g_strdup_printf("Default: %s", XT_DS_TABBAR_FONT_NAME);
 	return (g_strcmp0(tabbar_font_name, XT_DS_TABBAR_FONT_NAME));
+}
+
+struct settings *
+find_setting(const char *name)
+{
+	int			i;
+
+	for (i = 0; i < LENGTH(rs); i++)
+		if (!strcmp(rs[i].name, name))
+			return (&rs[i]);
+	return (NULL);
+}
+
+/*
+ * A setting for the font of web pages has the name of its WebKitSettings
+ * property; GObject accepts '_' for '-'.  The default comes from WebKit too.
+ */
+static GParamSpec *
+page_font_spec(struct settings *s)
+{
+	static GObjectClass	*class = NULL;
+
+	if (class == NULL)
+		class = g_type_class_ref(WEBKIT_TYPE_SETTINGS);
+	return (g_object_class_find_property(class, s->name));
+}
+
+static void
+apply_page_font(struct settings *s, struct tab *t)
+{
+	if (s->type == XT_S_INT)
+		g_object_set(G_OBJECT(t->settings), s->name, *s->ival,
+		    (char *)NULL);
+	else
+		g_object_set(G_OBJECT(t->settings), s->name, *s->sval,
+		    (char *)NULL);
+}
+
+int
+set_page_font(struct settings *s, char *value)
+{
+	GParamSpec		*spec = page_font_spec(s);
+	struct tab		*t;
+	int			tmp;
+	const char		*errstr, *family;
+
+	if (value != NULL && strlen(value) == 0)
+		value = NULL;
+
+	if (s->type == XT_S_INT) {
+		tmp = G_PARAM_SPEC_UINT(spec)->default_value;
+		if (value) {
+			/* minimum_font_size has the default 0: no minimum */
+			tmp = strtonum(value, tmp ? XT_MIN_FONT_SIZE : 0,
+			    XT_MAX_FONT_SIZE, &errstr);
+			if (errstr)
+				return (-1);
+		}
+		*s->ival = tmp;
+	} else {
+		family = G_PARAM_SPEC_STRING(spec)->default_value;
+		if (value) {
+			/* webkit reads a list as the name of one font */
+			if (strchr(value, ',') ||
+			    !g_utf8_validate(value, -1, NULL))
+				return (-1);
+			family = value;
+		}
+		g_free(*s->sval);
+		*s->sval = g_strdup(family);
+	}
+	TAILQ_FOREACH(t, &tabs, entry)
+		apply_page_font(s, t);
+	return (0);
+}
+
+int
+check_page_font(struct settings *s, char **tt)
+{
+	GParamSpec		*spec = page_font_spec(s);
+	guint			size;
+	const char		*family;
+
+	if (s->type == XT_S_INT) {
+		size = G_PARAM_SPEC_UINT(spec)->default_value;
+		*tt = g_strdup_printf("Default: %u", size);
+		return (*s->ival != size);
+	}
+	family = G_PARAM_SPEC_STRING(spec)->default_value;
+	*tt = g_strdup_printf("Default: %s", family);
+	return (g_strcmp0(*s->sval, family));
+}
+
+void
+init_page_fonts(void)
+{
+	int			i;
+
+	for (i = 0; i < LENGTH(rs); i++)
+		if (rs[i].s == &s_page_font)
+			set_page_font(&rs[i], NULL);
+}
+
+/* a new tab has the defaults of webkit, so only set what is different */
+void
+setup_page_fonts(struct tab *t)
+{
+	int			i;
+	char			*tt;
+
+	for (i = 0; i < LENGTH(rs); i++) {
+		if (rs[i].s != &s_page_font)
+			continue;
+		if (check_page_font(&rs[i], &tt))
+			apply_page_font(&rs[i], t);
+		g_free(tt);
+	}
 }
 
 int
