@@ -7154,6 +7154,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 
 		if (load) {
 			uri_entry_set(t, title);
+			/* the next key is for the page, not for the toolbar */
+			focus_webview(t);
 			load_uri(t, title);
 		} else {
 			if (show_url == 1)
