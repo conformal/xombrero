@@ -97,7 +97,7 @@ restore_global_history(void)
 	gchar			*uri, *title = NULL, *stime = NULL, *err = NULL;
 	time_t			time;
 	struct tm		tm;
-	const char		delim[3] = {'\\', '\\', '\0'};
+	const char		delim[3] = { '\0', '\0', '\0' };
 
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_HISTORY_FILE);
 
