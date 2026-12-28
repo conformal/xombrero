@@ -1896,7 +1896,8 @@ keybinding_set(char *cmd, char *key, int use_in_entry)
 		mask |= GDK_SHIFT_MASK;
 	if (strstr(key, "C-"))
 		mask |= GDK_CONTROL_MASK;
-	if (strstr(key, "M1-"))
+	/* the manual had the name M- for M1- */
+	if (strstr(key, "M1-") || strstr(key, "M-"))
 		mask |= GDK_MOD1_MASK;
 	if (strstr(key, "M2-"))
 		mask |= GDK_MOD2_MASK;
