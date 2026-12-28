@@ -19,11 +19,22 @@ A web page must not start a program or open a local file.  Only an action of
 the user can do this.
 """
 
+from test_downloads import message
 from timing import QUIET, stays, wait_for
 
 SETTINGS = ("custom_uri=foo:,{home}/run.sh\n"
             "mime_type=application/x-doc,{home}/run.sh\n"
             "mime_type=application/octet-stream,{home}/run.sh\n")
+
+# the types of the file /file.bin: from the server, and from its content
+FIRST = ("mime_type=@application/octet-stream,{home}/run.sh\n"
+         "mime_type=@text/plain,{home}/run.sh\n")
+
+
+def complete(browser):
+    """Return the names of the files that are complete."""
+    return [name for name in browser.files("dl")
+            if len(browser.read(f"dl/{name}")) == 5000]
 
 
 def prepare(browser):
@@ -74,6 +85,11 @@ def test_pages_start_nothing(t):
             "20 frames ask for a file for a program")
     programs.none("20 frames with such a file start no program")
 
+    b.command("open " + t.url("/many-frames", to="/redirect?to=foo:x",
+                              id="redirect"))
+    b.shows("Frames redirect", "20 frames redirect to a custom address")
+    programs.none("such a redirect in a frame starts no program")
+
     b.open("/watch", "Watch custom", id="custom", to="foo:refresh")
     programs.none("a refresh to a custom address starts no program")
     count = len(t.server.requests("/document"))
@@ -114,6 +130,7 @@ def test_user_starts_program(t):
 
     for command, name in (
             (f"open {t.url('/document')}", "a file"),
+            (f"open {t.url('/document')}?a b", "an address with a space"),
             (f"open {t.url('/redirect', to='/document')}",
              "a redirect to a file"),
             (f"open {t.url('/redirect', to='foo:typed')}",
@@ -139,6 +156,193 @@ def test_user_starts_program(t):
     programs.one("the command run_script starts a program")
     t.check(t.url("/plain") in b.read("ran"),
             "the program gets the address of the page", b.read("ran"))
+
+
+def test_page_downloads(t):
+    """A download that a page starts does not start a program."""
+    b = t.browser(FIRST, t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    for number, way in enumerate(
+            ("refresh", "location", "link", "frame", "redirect",
+             "window"), 1):
+        b.command(f"open {t.url('/own-download', way=way)}")
+        t.check(wait_for(lambda: len(complete(b)) == number),
+                f"the page downloads a file: {way}", b.files("dl"))
+        programs.none(f"this starts no program: {way}")
+        b.command("tabonly")
+
+    b.open("/own-download", "Own window click", way="window", click=1,
+           id="click")
+    known = len(complete(b))
+    b.click()
+    t.check(wait_for(lambda: len(complete(b)) == known + 5),
+            "one click downloads five files", b.files("dl"))
+    programs.one("one click starts only one program")
+
+
+def test_user_downloads(t):
+    """A download that the user starts also starts the program."""
+    b = t.browser(FIRST, t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    for name, path, title, query in (
+            ("a link", "/link", "Link", {"to": "/file.bin"}),
+            ("a redirect", "/link", "Link",
+             {"to": "/redirect?to=/file.bin"}),
+            ("a new tab", "/link", "Link",
+             {"to": "/file.bin", "target": "_blank"}),
+            ("a link with the attribute download", "/download-link",
+             "Download link", {}),
+            ("a link in a frame", "/framed", "Framed",
+             {"to": "/file.bin"})):
+        b.open(path, f"{title} {name}", id=name, **query)
+        b.click()
+        programs.one(f"a click starts a download and a program: {name}")
+        b.command("tabonly")
+    b.command(f"open {t.url('/redirect', to='/file.bin')}")
+    programs.one("a typed address starts a download and a program")
+
+    # a menu that the user closes is not a download
+    b.open("/link", "Link own", id="own", to="/file.bin")
+    count = len(complete(b))
+    b.click(button=3)
+    b.key("Escape")
+    b.command(f"open {t.url('/own-download', way='location')}")
+    t.check(wait_for(lambda: len(complete(b)) > count),
+            "the page downloads the file of a link")
+    programs.none("a menu that closed gives the page no program")
+
+    b.open("/link", "Link menu", id="menu", to="/file.bin")
+    b.click(button=3)
+    # the entries: open, open in a new window, save
+    b.key("Down", "Down", "Down", "Return")
+    programs.one("the menu of a link starts a download and a program")
+
+
+def test_download_answer(t):
+    """The answer only permits the file; the list starts the program."""
+    page = t.url("/follow", to="/file.bin")
+    b = t.browser(FIRST + "download_mode=ask\n", page, prepare=prepare)
+    programs = Programs(t, b)
+    b.shows("Follow", "a page waits")
+    t.server.go.set()
+    t.check(wait_for(lambda: message(b)), "the page starts a download")
+    b.key("y")
+    t.check(wait_for(lambda: len(complete(b)) == 1), "y starts the download",
+            b.files("dl"))
+    programs.none("the answer y gives a page no program")
+    b.open("/link", "Link", to="/file.bin")
+    count = len(t.server.requests("/file.bin"))
+    b.click()
+    t.check(wait_for(lambda: len(t.server.requests("/file.bin")) > count and
+                     message(b)), "the user starts a download")
+    b.key("y")
+    programs.one("the answer y keeps the program of the user")
+
+    b = t.browser(FIRST + "download_mode=add\n", page, prepare=prepare)
+    programs = Programs(t, b)
+    t.check(wait_for(lambda: message(b)), "the page starts a download")
+    programs.none("the download waits")
+    b.command("dl")
+    b.shows("Downloads", "the list of downloads opens")
+    b.key("period", "2")
+    programs.one("the link Start starts the program")
+
+    b = t.browser(FIRST, t.url("/follow", to="/broken.bin"), prepare=prepare)
+    programs = Programs(t, b)
+    t.check(wait_for(lambda: b.files("dl")), "the page starts a download")
+    b.command("dl")
+    b.shows("Downloads", "the list of downloads opens")
+    b.key("period", "2")
+    b.open("/plain", "Plain", "the link Cancel stops the download")
+    b.command("dl")
+    b.shows("Downloads", "the list of downloads opens again")
+    b.is_value("document.links[1].textContent", "Restart",
+               "the list has the link Restart")
+    b.key("period", "2")
+    programs.one("the link Restart starts the program")
+
+
+def test_forced_tls(t):
+    """A typed address starts a program also when force_https changes it."""
+    b = t.browser("force_https=localhost\nssl_strict_certs=0\n" + FIRST,
+                  t.url("/form", tls="self"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    for path in ("/file.bin", "/redirect"):
+        url = t.url(path, tls="self", to="/file.bin")
+        b.command(f"open {url.replace('https:', 'http:')}")
+        programs.one(f"an address with http starts a program: {path}")
+
+
+def test_question_while_typing(t):
+    """A question about a download waits while the user types in the page."""
+    b = t.browser(FIRST + "download_mode=ask\n", t.url("/typing"),
+                  prepare=prepare)
+    b.shows("Typing", "a page with a text entry loads")
+    b.click()
+    b.type("da")
+    b.shows("V:da", "the user types in the entry")
+    t.server.go.set()
+    t.check(wait_for(lambda: message(b)), "the page starts a download")
+    b.type("y")
+    b.shows("V:day", "the entry gets the y")
+    t.check(not b.files("dl"), "this y is not the answer", b.files("dl"))
+    b.key("Escape", "y")
+    t.check(wait_for(lambda: complete(b)), "the next y is the answer",
+            b.files("dl"))
+
+
+def test_load_of_user(t):
+    """The old page cannot use the right of a load that the user starts.
+
+    The page asks all the time, but it can miss the short moment.
+    """
+    b = t.browser(FIRST + "custom_uri=foo:,{home}/run.sh\n",
+                  t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    for number, (way, to) in enumerate((
+            ("frame", "foo:"), ("frame", "/redirect?to=foo:"),
+            ("frame", "/redirect?to=/numbered.bin?id="),
+            ("page", "/redirect?to=/numbered.bin?id="))):
+        for command in (f"open {t.url('/slow', seconds='1', id=number)}",
+                        "reload"):
+            b.open("/spam", f"Spam {number}", way=way, to=to, id=number)
+            b.command(command)
+            programs.none(f"{command.split()[0]}: no program for a {way} "
+                          f"that asks for {to}")
+            b.command("tabnew")
+            b.command("tabonly")
+
+
+def test_opened_again(t):
+    """An address from a session or a closed tab starts no program."""
+    def session(browser):
+        prepare(browser)
+        browser.write(".xombrero/sessions/main_session",
+                      f"{t.url('/file.bin')}\n{t.url('/link', to='/form')}\n")
+
+    b = t.browser(FIRST, prepare=session)
+    programs = Programs(t, b)
+    t.check(wait_for(lambda: len(complete(b)) == 1),
+            "a session downloads a file", b.files("dl"))
+    programs.none("the start of a session starts no program")
+    b.command("session save again")
+    b.write(".xombrero/sessions/again", t.url("/file.bin") + "\n")
+    b.command("session open again")
+    t.check(wait_for(lambda: len(complete(b)) == 2),
+            "the command session downloads a file", b.files("dl"))
+    programs.none("the command session starts no program")
+
+    b.command(f"tabnew {t.url('/once.bin')}")
+    b.shows("Once", "a page loads")
+    b.command("tabclose")
+    b.command("tabundoclose")
+    t.check(wait_for(lambda: len(complete(b)) == 3),
+            "a closed tab downloads a file", b.files("dl"))
+    programs.none("a closed tab starts no program")
 
 
 def test_local_files(t):
