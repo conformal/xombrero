@@ -93,26 +93,11 @@ Pages that would open in tabs open in new windows instead.
 Display version and exit.
 .El
 .Sh FAST STARTUP
-The following notation is used throughout this page:
+To open a page, give its address as an argument, or use the command
+.Cm open :
 .Pp
-.Bl -tag -width Ds -offset indent -compact
-.It Cm C-
-Control
-.It Cm S-
-Shift
-.It Cm M1-
-Meta 1 (sometimes marked Alt)
-.It Cm M2-
-Meta 2
-.It Cm M3-
-Meta 3
-.It Cm M4-
-Meta 4 (sometimes marked Windows)
-.It Cm M5-
-Meta 5
-.It Cm MB1
-Mouse button 1
-.El
+.Dl $ xombrero https://www.openbsd.org
+.Dl :open https://www.openbsd.org
 .Pp
 To browse to a specific address,
 either use the mouse to click on the address bar
@@ -141,9 +126,9 @@ process adds when the favorites are shown or changed, or at the next start.
 The mouse can be used to navigate the page in the traditional manner,
 or the keyboard can be used instead.
 For example,
-.Cm PageUp
+.Cm Page_Up
 and
-.Cm PageDown
+.Cm Page_Down
 will scroll up and down the page.
 .Pp
 To follow a link,
@@ -155,24 +140,60 @@ assign numbers to each link on the page;
 entering that number on the keyboard will prompt
 .Nm
 to follow the link.
+.Pp
+If a page does not work without JavaScript or cookies, see
+.Sx WHITELISTS .
+Press
+.Cm F1
+to read this manual in the browser.
 .Sh KEY BINDINGS
 .Nm
 provides many actions accessed via key or mouse bindings.
 Most can be reprogrammed using a
 .Cm keybinding
 entry in the configuration file.
-Each keyboard shortcut requires exactly one entry in the configuration file.
-A shortcut can have multiple entries in the configuration file.
+Each key has one action; the last entry for a key replaces the entries before
+it.
+An action can have more than one key.
 The format of the keybinding entry is as follows:
 .Pp
-.D1 keybinding = (:)action,(!)keystroke(s)
+.D1 keybinding = (:)action,(!)(modifiers)key
 .Pp
 For example, "keybinding = tabnew,C-t" where
 .Cm tabnew
 is the action and
 .Cm C-t
-are
-the keystrokes.
+is the key.
+.Pp
+The following notation is used throughout this page:
+.Pp
+.Bl -tag -width Ds -offset indent -compact
+.It Cm C-
+Control
+.It Cm S-
+Shift
+.It Cm M1-
+Meta 1 (sometimes marked Alt); M- is the same
+.It Cm M2-
+Meta 2
+.It Cm M3-
+Meta 3
+.It Cm M4-
+Meta 4 (sometimes marked Windows)
+.It Cm M5-
+Meta 5
+.It Cm MB1
+Mouse button 1
+.It Cm MB2
+Mouse button 2, usually the middle button
+.It Cm MB8, MB9
+The side buttons of the mouse
+.El
+.Pp
+The key is the name that GTK uses, for example slash, question, less, dollar or
+Page_Down.
+Upper case and lower case are different.
+The lists below show some of these keys as a character.
 .Pp
 Actions may be any xombrero command that can be run from the command
 prompt.
@@ -183,7 +204,7 @@ which will unbind any previous actions to that keybinding.
 If the action begins with a colon, the action will be entered into the
 command prompt instead of being executed.
 For example, "keybinding = :session open ,M1-s" will open the command
-prompt with ":open session " entered when using the M1-s keybinding.
+prompt with ":session open " entered when using the M1-s keybinding.
 .Pp
 Keybindings which open the command prompt may also include the string
 <uri>, which will be replaced by the current tab's URI.
@@ -198,12 +219,11 @@ quickmarks and sessions get the URI without the user name and the password.
 A session that is opened again can therefore ask for the password.
 The command history keeps each command as it was typed.
 .Pp
-GTK has some default keybindings for manipulating text inside input
-fields, such as the URI or search entry widget, for example
-.Cm C-w
-deletes a word.
-To override these defaults prefix your key with an
-exclamation mark (!), like this: "keybinding = tabclose,!C-w".
+A key does not work in a text entry or in insert mode, unless an exclamation
+mark (!) is before the key.
+For example, "keybinding = tabclose,!C-w".
+Such a key also replaces a GTK key for the entry.
+.Pp
 The
 .Cm clearall
 key word is special and is meant to reset the key binding list to the GTK+
@@ -217,12 +237,12 @@ See the accompanying configuration file for examples.
 .Pp
 The various bindings are documented below.
 The relevant keybinding action is given afterwards, in parentheses.
-.Ss Command mode
+.Ss Modes
 These commands are used to focus or unfocus input on the default input of a web
 page.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
-.It Cm ESC
+.It Cm Escape
 Go to command mode; unfocus current entry on web page.
 .Pq Cm command_mode
 .It Cm i
@@ -259,8 +279,10 @@ Focus on address bar
 Focus on search entry
 .Pq Cm focussearch
 .El
+.Pp
+These keys have no effect if the toolbar is hidden.
 .Ss Command Aliases
-These commands allow the user to map specific actions to specific keys.
+These keys run a command.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm F1
@@ -277,6 +299,9 @@ These can be useful when the
 option is used.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
+.It Cm \&:
+Open the command prompt
+.Pq Cm command
 .It Cm F9
 Alias for ":open "
 .It Cm F10
@@ -291,14 +316,14 @@ These commands allow the user to navigate web pages and,
 to some extent,
 control the browser.
 .Pp
-.Bl -tag -width "Space, C-f, PageDownXXX" -offset indent -compact
+.Bl -tag -width "space, C-f, Page_DownXXX" -offset indent -compact
 .It Cm F5, C-r, C-l
 Reload page
 .Pq Cm reload
-.It Cm BackSpace, M-Left
+.It Cm BackSpace, M1-Left
 Previous page
 .Pq Cm goback
-.It Cm S-BackSpace, M-Right
+.It Cm S-BackSpace, M1-Right
 Forward page
 .Pq Cm goforward
 .It Cm j, Down
@@ -313,17 +338,23 @@ Bottom of page
 .It Cm gg, Home
 Top of page
 .Pq Cm scrolltop
-.It Cm Space, C-f, PageDown
+.It Cm space, C-f, Page_Down
 Page down
 .Pq Cm scrollpagedown
-.It Cm C-b, PageUp
+.It Cm C-b, Page_Up
 Page up
 .Pq Cm scrollpageup
+.It Cm C-d
+Half a page down
+.Pq Cm scrollhalfdown
+.It Cm C-u
+Half a page up
+.Pq Cm scrollhalfup
 .It Cm l, Right
-Page right
+Scroll right
 .Pq Cm scrollright
 .It Cm h, Left
-Page left
+Scroll left
 .Pq Cm scrollleft
 .It Cm $
 Page far right
@@ -331,33 +362,53 @@ Page far right
 .It Cm 0
 Page far left
 .Pq Cm scrollfarleft
-.It Cm M-f
+.It Cm M1-f
 Favorites
 .Pq Cm fav
-.It Cm M-j
+.It Cm M1-j
 Cookie jar
 .Pq Cm cookiejar
-.It Cm M-d
+.It Cm M1-d
 Download manager
 .Pq Cm dl
 .It Cm C-p
 Print page
 .Pq Cm print
-.It Cm M-h
+.It Cm M1-h
 Global history
 .Pq Cm history
 .It Cm C-j
-Toggle JavaScript enabled for FQDN
-.Pq Cm js
+Permit or block JavaScript for the host of the current tab
+.Pq Cm js toggle
 .It Cm C-s
 Toggle source view
 .Pq Cm togglesrc
-.It Cm M-c
-Toggle cookie enabled for FQDN
-.Pq Cm cookie
-.It Cm M-p
-Toggle plugins enabled for FQDN
-.Pq Cm plugin
+.It Cm M1-c
+Permit or block cookies for the host of the current tab
+.Pq Cm cookie toggle
+.It Cm M1-p
+Add the host to the plugin whitelist or remove it, and load the page again
+.Pq Cm plugin toggle
+.It Cm C-n
+Show or hide the status bar
+.Pq Cm statustoggle
+.It Cm C-Return
+In the address bar, add "www." before the text and ".com" after it, and open
+the address; in the search entry, show the search result in a new tab
+.Pq Cm modentry
+.It Cm M1-a
+Add 1 to the last number between two slashes in the address
+.Pq Cm urlmod plus
+.It Cm M1-A
+Subtract 1 from the last number between two slashes in the address
+.Pq Cm urlmod min
+.It Cm M1-r
+Run the script of the setting default_script
+.Pq Cm run_script
+.It Cm MB8
+Previous page
+.It Cm MB9
+Forward page
 .El
 .Ss Tab Manipulation
 .Nm
@@ -368,7 +419,7 @@ and back.
 These commands then are used to create, destroy, and move between tabs.
 .Pp
 .Bl -tag -width "C-plus, C-equalXXX" -offset indent -compact
-.It Cm C-MB1
+.It Cm C-MB1, MB2
 Open new tab with the clicked link
 .It Cm C-t
 Create new tab with focus in URL entry
@@ -382,21 +433,21 @@ Destroy current tab
 .It Cm U
 Undo close tab
 .Pq Cm tabundoclose
-.It Cm C-Left, C-PageUp
+.It Cm C-Left
 Go to the previous tab
 .Pq Cm tabprevious
-.It Cm C-Right, C-PageDown
+.It Cm C-Right
 Go to the next tab
 .Pq Cm tabnext
 .It Cm C-[1..9]
-Jump to page
+Go to tab
 .Ar N
 .Pq Cm tabnext [1..9]
 .It Cm C-<
-Jump to first page
+Go to the first tab
 .Pq Cm tabfirst
 .It Cm C->
-Jump to last page
+Go to the last tab
 .Pq Cm tablast
 .It Cm C-minus
 Zoom out by 4%
@@ -405,31 +456,46 @@ Zoom out by 4%
 Zoom in by 4%
 .Pq Cm focusin
 .It Cm C-0
-Set zoom level to 100%
+Set the zoom level to
+.Cm default_zoom_level
 .Pq Cm focusreset
 .El
+.Pp
+If
+.Cm tab_style
+is normal, GTK also uses
+.Cm C-Page_Up
+and
+.Cm C-Page_Down
+to go to the previous and the next tab.
+MB2 on a compact tab closes this tab.
 .Ss Yanking and pasting
 These commands copy and paste text to and from the clipboard.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm p
-Paste the contents of the clipboard into the address bar
+Open the address from the primary selection, or from the clipboard if there is
+no primary selection
 .Pq Cm pasteuricur
 .It Cm P
-Paste the contents of the clipboard into a new tab
+Open the same address in a new tab
 .Pq Cm pasteurinew
 .It Cm y
-Yank the current URL into the clipboard
+Copy the current URL into the primary selection and the clipboard
 .Pq Cm yankuri
 .El
 .Ss Hyperlink Following
 This allows the user to follow hyperlinks
 without using a mouse.
-Enter the corresponding number to follow the link.
-Alternatively one can type the name of the link and when there are no more
-possibilities
 .Nm
-will follow the link.
+shows a number on each visible link, button and input field, but on not more
+than 500.
+Type the number, or a part of the text of the link.
+If only one hint is left,
+.Nm
+follows it.
+If not, press Return to follow the selected hint.
+Tab selects the next hint.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm f, '.'
@@ -446,6 +512,9 @@ Commands to exit the browser.
 .It Cm C-q
 Quit
 .Pq Cm quitall
+.It Cm M1-q
+Restart the browser and load all tabs again
+.Pq Cm restart
 .El
 .Ss Page Style
 These commands toggle between the default CSS of a page and a style
@@ -467,14 +536,29 @@ Toggle the global page style mode.
 Will also affect new tabs.
 .Pq Cm userstyle_global
 .El
+.Ss Passthrough mode
+In this mode, all keys go to the web page.
+.Pp
+.Bl -tag -width Ds -offset indent -compact
+.It Cm C-z
+Start the passthrough mode; Escape ends it.
+.Pq Cm passthrough
+.El
 .Ss Insert-mode commands
 The following commands are only available when editing an input-field
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm C-i
 Edit the contents of the currently active input-element in an external editor.
+The setting
+.Cm external_editor
+must have a value.
 .Pq Cm editelement
 .El
+.Pp
+If
+.Cm edit_mode
+is vi, the page gets all keys with Control or Alt in insert mode, also this key.
 .Sh COMMAND MODE
 Command mode works in a similar fashion to the
 .Xr vi 1
