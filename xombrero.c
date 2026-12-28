@@ -1180,6 +1180,15 @@ modsearchentry(struct tab *t, struct karg *args)
 	return (0);
 }
 
+/* one key can do the work for the entry that has the focus */
+int
+modentry(struct tab *t, struct karg *args)
+{
+	if (gtk_widget_has_focus(t->uri_entry))
+		return (modurl(t, args));
+	return (modsearchentry(t, args));
+}
+
 int
 hint(struct tab *t, struct karg *args)
 {
@@ -3256,6 +3265,7 @@ struct cmd {
 	{ "editsrc",		0,	edit_src,		0,			0 },
 	{ "editelement",	0,	edit_element,		0,			0 },
 	{ "passthrough",	0,	passthrough,		0,			0 },
+	{ "modentry",		0,	modentry,		0,			0 },
 	{ "modurl",		0,	modurl,			0,			0 },
 	{ "modsearchentry",	0,	modsearchentry,		0,			0 },
 
