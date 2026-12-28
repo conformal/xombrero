@@ -6,16 +6,34 @@
 #   - Commits the changes
 #   - Tags the release
 #   - Creates a release tarball
+#
+# With -n it stops after the commit, on any branch.  Use this for a release
+# that others review.  After the review, use the level "tag" on the master
+# branch: it does the last two steps for the version in the header.
 
 PROJECT=xombrero
 PROJECT_UC=$(echo $PROJECT | tr '[:lower:]' '[:upper:]')
 SCRIPT=$(basename $0)
 HEADER=version.h
 
-# verify params
-if [ $# -lt 1 ]; then
-	echo "usage: $SCRIPT {major | minor | patch}"
+usage()
+{
+	echo "usage: $SCRIPT [-n] {major | minor | patch}" 1>&2
+	echo "       $SCRIPT tag" 1>&2
 	exit 1
+}
+
+# verify params
+COMMIT_ONLY=
+if [ "$1" = "-n" ]; then
+	COMMIT_ONLY=1
+	shift
+fi
+if [ $# -ne 1 ]; then
+	usage
+fi
+if [ -n "$COMMIT_ONLY" -a "$1" = "tag" ]; then
+	usage
 fi
 
 report_err()
@@ -34,8 +52,9 @@ fi
 
 # verify valid release type
 RTYPE="$1"
-if [ "$RTYPE" != "major" -a "$RTYPE" != "minor" -a "$RTYPE" != "patch" ]; then
-	report_err "release type must be major, minor, or patch"
+if [ "$RTYPE" != "major" -a "$RTYPE" != "minor" -a "$RTYPE" != "patch" -a \
+    "$RTYPE" != "tag" ]; then
+	report_err "release type must be major, minor, patch, or tag"
 fi
 
 # verify git is available
@@ -45,7 +64,7 @@ fi
 
 # verify the git repository is on the master branch
 BRANCH=$(git -c color.ui=no branch | grep '\*' | cut -c3-)
-if [ "$BRANCH" != "master" ]; then
+if [ -z "$COMMIT_ONLY" -a "$BRANCH" != "master" ]; then
 	report_err "git repository must be on the master branch"
 fi
 
@@ -79,20 +98,29 @@ elif [ "$RTYPE" = "patch" ]; then
 fi
 PROJ_VER="$MAJOR.$MINOR.$PATCH"
 
-# update header with new version
-sed -E "
+TAG="${PROJECT_UC}_${MAJOR}_${MINOR}_${PATCH}"
+
+if [ "$RTYPE" != "tag" ]; then
+	# update header with new version
+	sed -E "
     s/${PAT_PREFIX}_MAJOR${PAT_SUFFIX}/\1${MAJOR}/;
     s/${PAT_PREFIX}_MINOR${PAT_SUFFIX}/\1${MINOR}/;
     s/${PAT_PREFIX}_PATCH${PAT_SUFFIX}/\1${PATCH}/;
 " <"$HEADER" >"${HEADER}.tmp"
 
-# apply changes
-mv "${HEADER}.tmp" "$HEADER"
+	# apply changes
+	mv "${HEADER}.tmp" "$HEADER"
 
-# commit and tag
-TAG="${PROJECT_UC}_${MAJOR}_${MINOR}_${PATCH}"
-git commit -am "Prepare for release ${PROJ_VER}." ||
-    report_err "unable to commit changes"
+	# commit the header and no other file
+	git add "$HEADER" || report_err "unable to stage $HEADER"
+	git diff --stat --staged
+	git commit -m "chore(release): set the version to ${PROJ_VER}" ||
+	    report_err "unable to commit changes"
+fi
+if [ -n "$COMMIT_ONLY" ]; then
+	exit 0
+fi
+
 git tag -s "$TAG" -m "Release ${PROJ_VER}" || report_err "unable to create tag"
 
 # create temp working space and copy repo over
@@ -123,4 +151,4 @@ echo "Release tarball:"
 echo "  $TD/$RELEASE_TAR"
 echo ""
 echo "If everything is accurate, use the following command to push the changes:"
-echo "  git push --tags origin master"
+echo "  git push origin master $TAG"
