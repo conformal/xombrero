@@ -3738,7 +3738,7 @@ print_setting(struct settings *s, char *val, void *cb_args)
 	if (s->flags & XT_SF_RUNTIME)
 		color = "var(--xt-rt)";
 	else
-		color = "var(--xt-head)";
+		color = "transparent";
 
 	enc_val = html_escape(val);
 	tmp = *sa->body;
@@ -3909,7 +3909,7 @@ xtp_page_set(struct tab *t, struct karg *args)
 	body = g_strdup_printf("%s</table></div>", body);
 	g_free(tmp);
 
-	page = get_html_page("Settings", body, "", 0);
+	page = get_html_page("Settings", body, "", 1);
 
 	g_free(body);
 
