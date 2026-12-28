@@ -13,10 +13,10 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-"""Cookies: the white list, volatile cookies, the file and other storage.
+"""Cookies: the whitelist, volatile cookies, the file and other storage.
 
 The page /cookie sets the session cookie sess=1 and the cookie keep=2.  The
-site localhost is in the white list of most tests, the site other.test is not.
+site localhost is in the whitelist of most tests, the site other.test is not.
 """
 
 import re
@@ -91,7 +91,7 @@ def saved(browser, name):
 
 
 def test_whitelist(t):
-    """Only the sites in the white list can keep a cookie."""
+    """Only the sites in the whitelist can keep a cookie."""
     b = t.browser(WHITELIST, t.url("/form"))
     b.shows("Form", "a page loads")
     Site(t, b, OTHER).rejected("a site that is not in the list has no cookie")
@@ -115,9 +115,9 @@ def test_toggle(t):
     site.sends("sess=1", "the session cookie is there too")
 
     b = t.browser("enable_cookie_whitelist=1\n", t.url("/plain"))
-    b.shows("Plain", "a page loads with an empty white list")
+    b.shows("Plain", "a page loads with an empty whitelist")
     site = Site(t, b)
-    site.rejected("an empty white list permits no cookie")
+    site.rejected("an empty whitelist permits no cookie")
     b.command("cookie toggle fqdn")
     site.accepted("the first entry turns the cookies on")
     b.command("cookie toggle fqdn")
@@ -168,10 +168,10 @@ def volatile(t, end, how):
     t.check("login" in jar and "keep" in jar,
             f"the permitted cookies stay after {how}", jar)
 
-    # without the white list, nothing removes the cookie later
+    # without the whitelist, nothing removes the cookie later
     b.configure("")
     b.start(t.url("/plain", id="next"))
-    b.shows("Plain next", "the next start is without a white list")
+    b.shows("Plain next", "the next start is without a whitelist")
     other = Site(t, b, OTHER)
     other.sends_none("the volatile cookie is gone")
     jar = b.read(JAR)
@@ -215,10 +215,10 @@ def test_volatile_restart(t):
             "the restart removes only the volatile cookies", jar)
     other.sends_none("the volatile cookie is not sent")
     b.command("set enable_cookie_whitelist=0")
-    other.accepted("cookies are possible when the white list is off")
+    other.accepted("cookies are possible when the whitelist is off")
     b.quit()
     t.check(OTHER in b.read(JAR),
-            "a cookie stays when the white list is off at the end",
+            "a cookie stays when the whitelist is off at the end",
             b.read(JAR))
 
 
@@ -342,6 +342,6 @@ def test_other_storage(t):
            "without the entry it has no cache storage again")
 
     b = t.browser(url=t.url("/cache-storage"))
-    b.shows(new, "without a white list a site has the cache storage")
+    b.shows(new, "without a whitelist a site has the cache storage")
     b.open("/other-storage", "no files, no database",
-           "without a white list there is no other storage")
+           "without a whitelist there is no other storage")
