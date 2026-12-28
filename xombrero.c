@@ -4495,8 +4495,9 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	WebKitResponsePolicyDecision	*rd = WEBKIT_RESPONSE_POLICY_DECISION(d);
 	WebKitURIResponse		*r;
 	SoupMessageHeaders		*h;
+	struct mime_type		*m;
 	const char			*mime, *uri, *asked, *cd = NULL;
-	int				main_frame, status, user;
+	int				main_frame, status, user, first;
 
 	r = webkit_response_policy_decision_get_response(rd);
 	uri = webkit_uri_response_get_uri(r);
@@ -4526,9 +4527,14 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	if (user)
 		user_uri_set(t, XT_UU_LINK, asked);
 
+	/* '@' also downloads a type that webkit can show, not our own pages */
+	first = main_frame && mime && (m = find_mime_type((char *)mime)) &&
+	    m->mt_download && t->load_by <= XT_LO_USER;
+
 	if ((h = webkit_uri_response_get_http_headers(r)) != NULL)
 		cd = soup_message_headers_get_one(h, "Content-Disposition");
-	if (!webkit_response_policy_decision_is_mime_type_supported(rd) ||
+	if (first ||
+	    !webkit_response_policy_decision_is_mime_type_supported(rd) ||
 	    (cd && !g_ascii_strncasecmp(cd + strspn(cd, " \t"), "attachment",
 	    strlen("attachment")))) {
 		webkit_policy_decision_download(d);
@@ -4718,15 +4724,25 @@ get_mime_type(const char *uri)
 int
 run_download_mimehandler(struct download *d)
 {
-	struct mime_type	*m;
+	struct mime_type	*m = NULL;
+	WebKitURIResponse	*r;
 	char			*mime, *sv[3];
 
-	if ((mime = get_mime_type(d->path)) == NULL)
-		return (1);
-	m = find_mime_type(mime);
-	g_free(mime);
+	/* the type of the server selected an entry with '@' */
+	if ((r = webkit_download_get_response(d->download)) != NULL &&
+	    (mime = (char *)webkit_uri_response_get_mime_type(r)) != NULL)
+		m = find_mime_type(mime);
+	if (m == NULL || !m->mt_download) {
+		if ((mime = get_mime_type(d->path)) == NULL)
+			return (1);
+		m = find_mime_type(mime);
+		g_free(mime);
+	}
 	if (m == NULL)
 		return (1);
+
+	if (m->mt_action && !strcmp(m->mt_action, "donothing"))
+		return (0);
 
 	if (!d->user) {
 		show_oops(NULL, "a page can't start %s without a user action",
