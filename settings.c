@@ -761,7 +761,7 @@ set_default_zoom_level(char *value)
 		default_zoom_level = XT_DS_DEFAULT_ZOOM_LEVEL;
 	else
 		default_zoom_level = g_strtod(value, NULL);
-	args.i = 100;	/* adjust = 100 percent for no additional adjustment */
+	args.i = XT_ZOOM_NORMAL;
 	TAILQ_FOREACH(t, &tabs, entry)
 		resizetab(t, &args);
 	return (0);
