@@ -266,6 +266,19 @@ def test_links_light(t):
     links(t, False)
 
 
+def test_style(t):
+    """The style of the key s has the colours of the theme."""
+    color = "getComputedStyle(document.body).backgroundColor"
+    for dark, wanted in ((True, "rgb(32, 33, 36)"),
+                         (False, "rgb(255, 255, 255)")):
+        b = start(t, dark, "Adwaita", url=t.url("/plain"))
+        b.shows("Plain", "a page loads")
+        b.key("s")
+        word = "dark" if dark else "light"
+        t.check(wait_for(lambda: b.value(color) == wanted),
+                f"the style is {word} in a {word} theme", b.title())
+
+
 def test_first_page(t):
     """An internal page has the colour of the theme as the first page."""
     for dark in (True, False):
