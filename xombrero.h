@@ -747,6 +747,10 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_TAB_LOAD_IMAGES	(9)
 #define XT_TAB_ONLY		(10)
 
+#define XT_ZOOM_IN		(-1)
+#define XT_ZOOM_OUT		(-2)
+#define XT_ZOOM_NORMAL		(-3)	/* default_zoom_level */
+
 #define XT_URL_SHOW		(1)
 #define XT_URL_HIDE		(2)
 
