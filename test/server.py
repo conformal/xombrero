@@ -447,6 +447,12 @@ def download_link(request):
                     f'{BUTTON}<a download href="/file.bin">file</a>')
 
 
+@page("/shown.txt")
+def shown_text(request):
+    """A type that WebKit can show."""
+    return Reply("shown text", "text/plain")
+
+
 @page("/file.bin")
 def file_bin(request):
     """The name of the file tries to leave the download folder."""
