@@ -375,10 +375,11 @@ def test_certificate_pages(t):
 def test_opened_tab_style(t):
     """The user style belongs to one tab, also if a page opened the tab."""
     b = t.browser(url=t.url("/link", target="_blank", to="/plain"))
-    dark = 'getComputedStyle(document.body).backgroundColor=="rgb(17, 17, 17)"'
+    white = ('getComputedStyle(document.body).backgroundColor=='
+             '"rgb(255, 255, 255)"')
 
     def styled(on, message):
-        t.check(wait_for(lambda: b.value(dark) == ("true" if on else "false")),
+        t.check(wait_for(lambda: b.value(white) == ("true" if on else "false")),
                 message, b.title())
 
     b.shows("Link", "the page loads")
