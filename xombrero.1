@@ -119,6 +119,23 @@ or press
 to shift the keyboard focus to the address bar.
 The address is then entered manually.
 .Pp
+While an address is typed,
+the address bar shows a list of the matching addresses from the global history
+and the favorites.
+In the command prompt,
+the Tab key completes the address of a command such as
+.Cm open
+or
+.Cm tabnew
+with the same addresses.
+The text can match the start of an address, or the start of its host name,
+also without
+.Dq www. .
+The completion uses the address of a favorite without a login.
+It finds a favorite that a different
+.Nm
+process adds when the favorites are shown or changed, or at the next start.
+.Pp
 The mouse can be used to navigate the page in the traditional manner,
 or the keyboard can be used instead.
 For example,
