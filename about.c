@@ -572,6 +572,7 @@ xtp_handle_dl(struct tab *t, uint8_t cmd, int id, const char *query)
 		/* our downloads always needs to be
 		 * restarted if called from here
 		 */
+		d->user = 1;
 		download_start(t, d, XT_DL_RESTART);
 		break;
 	case XT_XTP_DL_CANCEL:

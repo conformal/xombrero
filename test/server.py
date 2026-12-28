@@ -78,6 +78,8 @@ class Reply:
 
 
 PAGES = {}
+BROKEN = set()      # the servers that sent the start of /broken.bin
+SHOWN = set()       # the servers that sent the page /once.bin
 FREE = set()        # the pages /login?late=1 that were sent without a login
 
 
@@ -379,11 +381,94 @@ def download_page(request):
     return document(request, "Download", '<a href="/file.bin">file</a>')
 
 
+@page("/own-download")
+def own_download_page(request):
+    """A page that starts a download without the user: way=NAME.
+
+    With click=1 a click starts five of them.
+    """
+    way = request.query["way"]
+    start = {
+        "refresh": "",
+        "location": 'location="/file.bin"',
+        "link": 'const a=document.createElement("a");a.download="";'
+                'a.href="/file.bin?"+i;document.body.append(a);a.click()',
+        "frame": 'const f=document.createElement("iframe");'
+                 'f.src="/file.bin";document.body.append(f)',
+        "redirect": 'const f=document.createElement("iframe");'
+                    'f.src="/redirect?to=/file.bin";document.body.append(f)',
+        "window": 'open("/numbered.bin?id="+i)',
+    }[way]
+    if request.query.get("click"):
+        script = f"b.onclick=()=>{{for(let i=0;i<5;i++){{{start}}}}}"
+    else:
+        script = f'onload=()=>{{const i=0;{start}}}'
+    refresh = '<meta http-equiv=refresh content="0;url=/file.bin">' \
+        if way == "refresh" else ""
+    return document(request, f"Own {way}",
+                    f"{refresh}{BUTTON}<button id=b>click</button>", script)
+
+
+@page("/spam")
+def spam_page(request):
+    """The page or its frames ask for to=ADDRESS and a number all the time."""
+    ask = {
+        "frame": 'const f=document.createElement("iframe");f.src=to+n;'
+                 'document.body.append(f);setTimeout(()=>f.remove(),400)',
+        "page": "location=to+n",
+    }[request.query["way"]]
+    return document(request, "Spam", "<p>spam",
+                    f'const to={quote(request.query["to"])};let n=0;'
+                    f'setInterval(()=>{{n++;{ask}}},10)')
+
+
+@page("/typing")
+def typing_page(request):
+    """A text entry; the page starts a download at the request /go."""
+    return document(request, "Typing", '<style>input{display:block;width:'
+                    '100vw;height:100vh}</style><input id=x>',
+                    'x.oninput=()=>show("V:"+x.value);'
+                    'fetch("/go").then(()=>{location="/file.bin"})')
+
+
+@page("/once.bin")
+def once_bin(request):
+    """A page at the first request, a file after it."""
+    if request.port in SHOWN:
+        return file_bin(request)
+    SHOWN.add(request.port)
+    return document(request, "Once")
+
+
+@page("/download-link")
+def download_link(request):
+    """A link with the attribute download that covers the page."""
+    return document(request, "Download link",
+                    f'{BUTTON}<a download href="/file.bin">file</a>')
+
+
 @page("/file.bin")
 def file_bin(request):
     """The name of the file tries to leave the download folder."""
     return Reply(b"x" * 5000, "application/octet-stream", headers=(
         ("Content-Disposition", 'attachment; filename="../../evil.bin"'),))
+
+
+@page("/numbered.bin")
+def numbered_bin(request):
+    """Each id=NUMBER has its own file name."""
+    return Reply(b"x" * 5000, "application/octet-stream", headers=(
+        ("Content-Disposition",
+         f'attachment; filename="{int(request.id)}.bin"'),))
+
+
+@page("/broken.bin")
+def broken_bin(request):
+    """The first download never ends, the next one is complete."""
+    if request.port in BROKEN:
+        return Reply(b"x" * 5000, "application/octet-stream")
+    BROKEN.add(request.port)
+    return endless_bin(request)
 
 
 @page("/markup.bin")

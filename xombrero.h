@@ -265,6 +265,12 @@ struct tab {
 	enum xt_load_origin	load_by; /* origin of the current load */
 	int			load_used; /* webkit commits this load soon */
 	int			user_act; /* one external program can start */
+	char			*user_load; /* address of the load of the user */
+	enum xt_user_load	user_state;
+	char			*user_uri[3]; /* the user asked for these */
+#define XT_UU_LINK		(0)
+#define XT_UU_IMAGE		(1)
+#define XT_UU_MEDIA		(2)
 	int			error_page; /* the tab shows our error page */
 	char			*page_uri; /* gives the rights of the page */
 	int			scripts; /* used without a js white list */
@@ -331,6 +337,7 @@ struct download {
 	int			id;
 	WebKitDownload		*download;
 	enum xt_dl_status	status;
+	int			user;	/* the user asked for the file */
 	char			*name;	/* suggested by the server */
 	char			*path;
 };

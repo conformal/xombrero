@@ -636,6 +636,8 @@ wk2_tls_failed_cb(WebKitWebView *wv, char *uri, GTlsCertificate *cert,
 	t->load_skip = 1;
 	t->load_next = t->load_by;
 	webkit_web_view_load_uri(wv, uri);
+	if (t->user_load)
+		user_load_set(t, webkit_web_view_get_uri(wv));
 
 	return (TRUE);
 }

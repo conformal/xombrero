@@ -845,6 +845,30 @@ set_normal_tab_meaning(struct tab *t)
 	set_xtp_meaning(t, XT_XTP_TAB_MEANING_NORMAL);
 }
 
+/*
+ * The user asked for this load.  Only its address has the right to start a
+ * program: the old page can still ask for others until the load starts.
+ */
+void
+user_load_set(struct tab *t, const char *uri)
+{
+	char			*s = g_strdup(uri);
+
+	g_free(t->user_load);
+	t->user_load = s;
+	t->user_state = XT_UL_NONE;
+}
+
+/* the address comes from a page or a file, not from the user */
+static void
+user_load_drop(struct tab *t)
+{
+	if (t == NULL)
+		return;
+	user_load_set(t, NULL);
+	t->user_act = 0;
+}
+
 void
 load_uri(struct tab *t, const gchar *uri)
 {
@@ -906,6 +930,8 @@ load_uri(struct tab *t, const gchar *uri)
 	t->load_next = XT_LO_USER;
 	t->user_act = 1;
 	webkit_web_view_load_uri(t->wv, uri);
+	/* webkit writes the address in its own way */
+	user_load_set(t, webkit_web_view_get_uri(t->wv));
 	/* last, because uri can be the text of the entry */
 	if (strcmp(shown, uri))
 		gtk_entry_set_text(GTK_ENTRY(t->uri_entry), shown);
@@ -1369,7 +1395,8 @@ open_tabs(struct tab *t, struct karg *a)
 			}
 
 			if (strlen(uri))
-				create_new_tab(uri, NULL, 1, -1);
+				user_load_drop(create_new_tab(uri, NULL, 1,
+				    -1));
 
 			free(uri);
 		}
@@ -2183,6 +2210,7 @@ reload_page(struct tab *t)
 {
 	t->load_next = XT_LO_USER;
 	webkit_web_view_reload(t->wv);
+	user_load_set(t, webkit_web_view_get_uri(t->wv));
 }
 
 int
@@ -2552,7 +2580,7 @@ tabaction(struct tab *t, struct karg *args)
 		} else {
 			undo_count--;
 			u = TAILQ_FIRST(&undos);
-			create_new_tab(u->uri, u, 1, -1);
+			user_load_drop(create_new_tab(u->uri, u, 1, -1));
 
 			TAILQ_REMOVE(&undos, u, entry);
 			g_free(u->uri);
@@ -3505,6 +3533,38 @@ user_act_take(struct tab *t)
 	return (act);
 }
 
+/* forget an address; returns the tab where the user asked for it */
+static struct tab *
+user_uri_drop(const char *uri)
+{
+	struct tab		*t, *rv = NULL;
+	int			i;
+
+	if (uri == NULL)
+		return (NULL);
+	TAILQ_FOREACH(t, &tabs, entry)
+		for (i = 0; i < LENGTH(t->user_uri); i++)
+			if (!g_strcmp0(t->user_uri[i], uri)) {
+				g_free(t->user_uri[i]);
+				t->user_uri[i] = NULL;
+				rv = t;
+			}
+	return (rv);
+}
+
+/*
+ * Remember an address that the user asked for.  WebKit tells about a download
+ * only after it starts, and can name a different tab, so the address must
+ * match.  A request of a page for the same address drops it.
+ */
+static void
+user_uri_set(struct tab *t, int which, const char *uri)
+{
+	user_uri_drop(uri);
+	g_free(t->user_uri[which]);
+	t->user_uri[which] = g_strdup(uri);
+}
+
 int
 parse_custom_uri(struct tab *t, const char *uri)
 {
@@ -3962,6 +4022,10 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 
 	switch (ev) {
 	case WEBKIT_LOAD_STARTED:
+		t->user_state = t->load_next == XT_LO_USER &&
+		    t->user_state == XT_UL_ASKED &&
+		    !g_strcmp0(t->user_load, webkit_web_view_get_uri(wview)) ?
+		    XT_UL_STARTED : XT_UL_NONE;
 		t->load_by = t->load_next;
 		t->load_next = XT_LO_PAGE;
 		t->load_status = t->load_by == XT_LO_ERROR ? XT_LOAD_FAILED :
@@ -4300,6 +4364,49 @@ webview_progress_changed_cb(WebKitWebView *wv, GParamSpec *pspec, struct tab *t)
 	update_statusbar_position(NULL, NULL);
 }
 
+/*
+ * Is this request the load of the user?  WebKit does not tell which frame asks,
+ * so the address must match.  In a redirect, webkit first changes the address
+ * of the view, but only for the main frame.
+ */
+static int
+is_user_load(struct tab *t, const char *uri, int redirect)
+{
+	if (t->user_load == NULL)
+		return (0);
+	if (redirect) {
+		if (t->user_state != XT_UL_STARTED ||
+		    t->load_status != XT_LOAD_PROVISIONAL ||
+		    g_strcmp0(webkit_web_view_get_uri(t->wv), uri))
+			return (0);
+		g_free(t->user_load);
+		t->user_load = g_strdup(uri);
+		return (1);
+	}
+	if (t->load_next != XT_LO_USER || g_strcmp0(t->user_load, uri)) {
+		/* the page can replace a load that did not start */
+		if (t->user_state == XT_UL_ASKED)
+			t->user_state = XT_UL_NONE;
+		return (0);
+	}
+	t->user_state = XT_UL_ASKED;
+	return (1);
+}
+
+/* is this response for the load of the user?  TLS can replace http */
+static int
+is_user_response(struct tab *t, const char *uri)
+{
+	const char		*s = t->user_load;
+
+	if (t->user_state != XT_UL_STARTED || s == NULL || uri == NULL)
+		return (0);
+	if (g_str_has_prefix(s, "http://") && g_str_has_prefix(uri, "https://"))
+		return (!strcmp(s + strlen("http://"),
+		    uri + strlen("https://")));
+	return (!strcmp(s, uri));
+}
+
 /* schemes that a page can use but that a person can't type */
 static int
 is_page_scheme(const char *uri)
@@ -4342,9 +4449,12 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	if (!redirect && (t->load_next == XT_LO_PAGE ||
 	    t->load_next == XT_LO_CLICK))
 		t->load_next = gesture ? XT_LO_CLICK : XT_LO_PAGE;
-	if (t->load_next == XT_LO_USER ||
-	    (redirect && t->load_by == XT_LO_USER))
+	if (is_user_load(t, uri, redirect))
 		gesture = 1;
+	if (gesture)
+		user_uri_set(t, XT_UU_LINK, uri);
+	else
+		user_uri_drop(uri);
 
 	/* If this is an xtp url, we don't load anything else. */
 	if (parse_xtp_url(t, uri) || (gesture && parse_custom_uri(t, uri))) {
@@ -4385,7 +4495,7 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 	WebKitResponsePolicyDecision	*rd = WEBKIT_RESPONSE_POLICY_DECISION(d);
 	WebKitURIResponse		*r;
 	SoupMessageHeaders		*h;
-	const char			*mime, *uri, *cd = NULL;
+	const char			*mime, *uri, *asked, *cd = NULL;
 	int				main_frame, status, user;
 
 	r = webkit_response_policy_decision_get_response(rd);
@@ -4405,12 +4515,16 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 		return (TRUE);
 	}
 
-	user = main_frame &&
-	    (t->load_by == XT_LO_USER || t->load_by == XT_LO_CLICK);
+	asked = webkit_uri_request_get_uri(
+	    webkit_response_policy_decision_get_request(rd));
+	user = main_frame && (t->load_by == XT_LO_CLICK ||
+	    is_user_response(t, asked));
 	if (mime && run_mimehandler(t, (char *)mime, uri, user) == 0) {
 		webkit_policy_decision_ignore(d);
 		return (TRUE);
 	}
+	if (user)
+		user_uri_set(t, XT_UU_LINK, asked);
 
 	if ((h = webkit_uri_response_get_http_headers(r)) != NULL)
 		cd = soup_message_headers_get_one(h, "Content-Disposition");
@@ -4453,6 +4567,7 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 {
 	struct tab		*tt;
 	const gchar		*uri;
+	int			act;
 
 	DNPRINTF(XT_D_NAV, "webview_cwv_cb: %s\n",
 	    webkit_web_view_get_uri(wv));
@@ -4465,10 +4580,12 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	if (tabless) {
 		/* open in current tab */
 		if (uri && strlen(uri)) {
+			act = user_act_take(t);
 			load_uri(t, uri);
+			t->user_act = act;
 			if (!webkit_navigation_action_is_user_gesture(na)) {
 				t->load_next = XT_LO_PAGE;
-				t->user_act = 0;
+				user_load_drop(t);
 			}
 		}
 		return (NULL);
@@ -4489,7 +4606,8 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	if (webkit_navigation_action_is_user_gesture(na)) {
 		/* webkit does not tell the new view about the click */
 		tt->load_next = XT_LO_USER;
-		tt->user_act = 1;
+		user_load_set(tt, uri);
+		tt->user_act = user_act_take(t);
 	}
 
 	return (GTK_WIDGET(tt->wv));
@@ -4598,17 +4716,26 @@ get_mime_type(const char *uri)
 }
 
 int
-run_download_mimehandler(char *mime_type, char *file)
+run_download_mimehandler(struct download *d)
 {
 	struct mime_type	*m;
-	char			*sv[3];
+	char			*mime, *sv[3];
 
-	m = find_mime_type(mime_type);
+	if ((mime = get_mime_type(d->path)) == NULL)
+		return (1);
+	m = find_mime_type(mime);
+	g_free(mime);
 	if (m == NULL)
 		return (1);
 
+	if (!d->user) {
+		show_oops(NULL, "a page can't start %s without a user action",
+		    m->mt_action);
+		return (0);
+	}
+
 	sv[0] = m->mt_action;
-	sv[1] = file;
+	sv[1] = d->path;
 	sv[2] = NULL;
 	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
 	    NULL, NULL)) {
@@ -4644,7 +4771,7 @@ void
 download_finished_cb(WebKitDownload *wd, gpointer data)
 {
 	struct download		*d;
-	char			*mime, *s;
+	char			*s;
 
 	/* this also runs after an error or a cancel */
 	if ((d = download_find(wd)) == NULL || d->status != XT_DLS_STARTED)
@@ -4656,10 +4783,7 @@ download_finished_cb(WebKitDownload *wd, gpointer data)
 		show_oops(NULL, "Download of '%s' finished", s);
 		g_free(s);
 	}
-	if ((mime = get_mime_type(d->path)) != NULL) {
-		run_download_mimehandler(mime, d->path);
-		g_free(mime);
-	}
+	run_download_mimehandler(d);
 	update_download_tabs(NULL);
 }
 
@@ -4697,6 +4821,8 @@ download_start(struct tab *t, struct download *d, int flag)
 		uri = g_strdup(webkit_uri_request_get_uri(
 		    webkit_download_get_request(d->download)));
 		download_free(d);
+		user_uri_set(t, XT_UU_LINK, uri);
+		t->user_act = 1;
 		webkit_web_view_download_uri(t->wv, uri);
 		g_free(uri);
 		return (TRUE);
@@ -4813,6 +4939,10 @@ webview_download_cb(WebKitWebContext *c, WebKitDownload *wd, gpointer data)
 	d->download = g_object_ref(wd);
 	d->status = XT_DLS_CREATED;
 	d->id = next_download_id++;
+	/* each action counts one time */
+	if ((t = user_uri_drop(webkit_uri_request_get_uri(
+	    webkit_download_get_request(wd)))) != NULL)
+		d->user = user_act_take(t);
 	RB_INSERT(download_list, &downloads, d);
 
 	if ((t = wk2_find_tab(webkit_download_get_web_view(wd))) != NULL)
@@ -5401,7 +5531,10 @@ wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 
 	hide_oops(t);
 
-	if (t->mode_cb)
+	/* a question waits while the keys are for the page */
+	input_check_mode(t);
+	if (t->mode_cb && t->mode != XT_MODE_INSERT &&
+	    t->mode != XT_MODE_PASSTHROUGH)
 		return (t->mode_cb(t, e, t->mode_cb_data));
 
 	DNPRINTF(XT_D_KEY, "wv_keypress_cb: mode %d keyval 0x%x mask "
@@ -5419,9 +5552,6 @@ wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 	    (CLEAN(e->state) == SHFT && e->keyval == GDK_Tab))
 		/* something focussy is about to happen */
 		return (XT_CB_PASSTHROUGH);
-
-	/* check if we are some sort of text input thing in the dom */
-	input_check_mode(t);
 
 	if (t->mode == XT_MODE_PASSTHROUGH) {
 		if (CLEAN(e->state) == 0 && e->keyval == GDK_Escape)
@@ -6161,6 +6291,13 @@ wv_popup_cb(WebKitWebView *wv, WebKitContextMenu *menu, GdkEvent *e,
 	GAction			*a;
 	const gchar		*uri;
 
+	/* the menu can download these, and webkit does not ask us then */
+	user_uri_set(t, XT_UU_LINK, webkit_hit_test_result_get_link_uri(hit));
+	user_uri_set(t, XT_UU_IMAGE,
+	    webkit_hit_test_result_get_image_uri(hit));
+	user_uri_set(t, XT_UU_MEDIA,
+	    webkit_hit_test_result_get_media_uri(hit));
+
 	for (l = webkit_context_menu_get_items(menu); l; l = l->next) {
 		switch (webkit_context_menu_item_get_stock_action(l->data)) {
 		case WEBKIT_CONTEXT_MENU_ACTION_COPY_LINK_TO_CLIPBOARD:
@@ -6850,6 +6987,10 @@ delete_tab(struct tab *t)
 	g_free(t->shown_uri);
 	g_free(t->status);
 	g_free(t->page_uri);
+	g_free(t->user_load);
+	g_free(t->user_uri[XT_UU_LINK]);
+	g_free(t->user_uri[XT_UU_IMAGE]);
+	g_free(t->user_uri[XT_UU_MEDIA]);
 	g_free(t->js_page);
 	g_ptr_array_free(t->js_seen, TRUE);
 	g_free(t->uri_shown);
