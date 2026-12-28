@@ -602,6 +602,7 @@ def join(one, two):
 
 class Listener(http.server.ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 128    # a page opens many connections at the same time
 
     def handle_error(self, request, client_address):
         pass            # a stopped load, or a certificate that is refused
