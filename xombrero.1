@@ -1393,6 +1393,9 @@ Default is 0.
 .It Cm enable_autoscroll
 When enabled clicking MB3 will spawn the autoscroll ball, scrolling can
 then proceed by dragging the mouse away from the ball.
+.It Cm enable_cache
+When enabled (disabled by default), web content will be cached into
+memory.
 .It Cm enable_cookie_whitelist
 When enabled all cookies must be in the whitelist or they are rejected.
 Additionally whitelisted cookies also enable HTML5 local storage, the
@@ -1417,9 +1420,6 @@ no cookies.
 But it does occur with an empty whitelist if
 .Cm save_rejected_cookies
 is 1.
-.It Cm enable_cache
-When enabled (disabled by default), web content will be cached into
-memory.
 .It Cm enable_favicon_entry
 When enabled (the default)
 .Nm
@@ -1511,6 +1511,8 @@ JavaScript.
 NOTE: Make sure
 .Cm enable_scripts
 is set to 0.
+.It Cm enable_localstorage
+Enable html5 Local Storage.
 .It Cm enable_plugin_whitelist
 When enabled all domains must be in the plugin whitelist in order to run
 plugins.
@@ -1519,13 +1521,6 @@ NOTE: Make sure
 is set to 0.
 .It Cm enable_plugins
 Enable external plugins such as Flash and Java.
-.It Cm enable_strict_transport
-Enable support for the Strict-Transport-Security HTTP-header.
-When enabled, sites that set this flag will only be visited via HTTPS.
-When disabled,
-.Nm
-deletes the stored flags at the start and after each page.
-Default value is 1
 .It Cm enable_scripts
 Enable JavaScript.
 .It Cm enable_socket
@@ -1538,13 +1533,18 @@ Using the -n url option on subsequent
 .Nm
 invocations will cause the specified URL to be loaded in a new tab.
 Only a user with identical UID and GID can use this option.
-.It Cm enable_localstorage
-Enable html5 Local Storage.
 .It Cm enable_spell_checking
 Enables spell checking.
 Preferred languages can be set using
 .Cm spell_check_languages
 option.
+.It Cm enable_strict_transport
+Enable support for the Strict-Transport-Security HTTP-header.
+When enabled, sites that set this flag will only be visited via HTTPS.
+When disabled,
+.Nm
+deletes the stored flags at the start and after each page.
+Default value is 1
 .It Cm encoding
 Set the default encoding.
 E.g.
@@ -1639,6 +1639,25 @@ The file gets each command as it was typed, also a password in a URI.
 Homepage in URL format.
 The default is
 .Pa about:favorites .
+.It Cm http_accept
+Replaces the HTTP Accept header of each request.
+If this setting is set multiple times,
+.Nm
+selects one of the headers for each site.
+A site gets the same header until
+.Nm
+exits.
+.Pp
+Please be aware that not all websites report browser headers correctly.
+Most notably, EFF's panopticlick service also reports the HTTP
+Accept-Encoding headers on the same line as the Accept headers.
+If you are trying to find the headers of another browser to model that
+browser's fingerprint, it is recommended to not use panopticlick for
+this reason.
+.Pp
+Note that this setting only rewrites the Accept header for text/html
+requests.
+Other requests will use WebKit's default Accept header.
 .It Cm http_proxy
 Proxy server in URL format.
 The http_proxy or HTTP_PROXY environment variable, if it is not empty,
@@ -1671,25 +1690,6 @@ writes an error message to the standard error and exits.
 If the value is not valid at runtime,
 .Nm
 shows an error and continues to use the current proxy.
-.It Cm http_accept
-Replaces the HTTP Accept header of each request.
-If this setting is set multiple times,
-.Nm
-selects one of the headers for each site.
-A site gets the same header until
-.Nm
-exits.
-.Pp
-Please be aware that not all websites report browser headers correctly.
-Most notably, EFF's panopticlick service also reports the HTTP
-Accept-Encoding headers on the same line as the Accept headers.
-If you are trying to find the headers of another browser to model that
-browser's fingerprint, it is recommended to not use panopticlick for
-this reason.
-.Pp
-Note that this setting only rewrites the Accept header for text/html
-requests.
-Other requests will use WebKit's default Accept header.
 .It Cm http_proxy_starts_enabled
 If set to 0, the http_proxy will be disabled at startup.
 The user can later
@@ -1822,9 +1822,6 @@ Default is 1.
 .It Cm read_only_cookies
 Do not write the cookie file and discard all new cookies once the session is
 terminated.
-.It Cm refresh_interval
-Refresh interval while in the download manager.
-The default is 10.
 .It Cm referer
 Control how
 .Dq referer
@@ -1842,6 +1839,9 @@ custom value as referer. (E.g. you could set it to http://no-referer.com)
 The default value is
 .Dq always .
 A change at runtime applies to the next request of each tab.
+.It Cm refresh_interval
+Refresh interval while in the download manager.
+The default is 10.
 .It Cm resource_dir
 Directory that contains various
 .Nm
@@ -1895,15 +1895,15 @@ If it is 0, a session cookie ends with the browser.
 adds the time after WebKit stores the cookie.
 If a site changes the same cookie at that moment, the change can be lost.
 Set this to 0 if a site has a problem with its login.
-.It Cm show_tabs
-Enable or disable showing tabs.
-.It Cm show_url
-Enable or disable showing the url and toolbar.
 .It Cm show_scrollbars
 Enable or disable the showing of the horizontal and vertical scrollbars.
 Disabling this setting requires GTK3.
 .It Cm show_statusbar
 Enable or disable showing the status bar.
+.It Cm show_tabs
+Enable or disable showing tabs.
+.It Cm show_url
+Enable or disable showing the url and toolbar.
 .It Cm single_instance
 If set and
 .Cm enable_socket
@@ -2071,10 +2071,10 @@ authority in
 Default is 0.
 .It Cm window_height
 Set the default height of the browser window.
-.It Cm window_width
-Set the default width of the browser window.
 .It Cm window_maximize
 Maximize the browser window at startup.
+.It Cm window_width
+Set the default width of the browser window.
 .It Cm work_dir
 Set the work directory where all
 .Nm
