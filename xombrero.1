@@ -1445,8 +1445,14 @@ and
 .Cm http_accept .
 The default is 0.
 .Pp
-The files are a part of the installation and have the headers of other
-browsers.
+The files are a part of the installation and have the headers of 26 desktop
+browsers of December 2026.
+A host always gets the two headers of the same browser.
+Do not use this setting together with your own entries of
+.Cm user_agent
+or
+.Cm http_accept ,
+because then the two headers do not belong together.
 A site can see that such a value does not belong to WebKit, and some sites can
 refuse it.
 .It Cm append_next
@@ -2464,6 +2470,12 @@ selects one of the values for each host.
 A host gets the same value until
 .Nm
 exits.
+.Pp
+If
+.Cm http_accept
+has the same number of entries, a host gets the two values with the same
+position.
+Write them in the same order.
 .Pp
 A script in a page can still read the real user agent of WebKit.
 A site can thus see that the two values are different.
