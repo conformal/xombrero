@@ -22,6 +22,7 @@ an xi element did not escape its text.
 
 import os
 import re
+import time
 
 from server import ClosedPort
 from timing import stays, wait_for
@@ -367,6 +368,37 @@ def test_complete_change(t):
     t.check(found == host + "on", "a removed favorite is not there", found)
     found = completed(b, host + "pl")
     t.check(found == t.url("/plain"), "a page of the history stays", found)
+
+
+def test_complete_forget(t):
+    """A page that the user removes from the history is not completed."""
+    def prepare(browser):
+        browser.write(".xombrero/history", "".join(
+            f"{t.url('/plain', id=i)}\n{i}\n{time.ctime()}\n"
+            for i in ("one", "two", "zero")))
+        browser.write(FAVORITES, f"Two\n{t.url('/plain', id='two')}\n")
+
+    b = t.browser("save_global_history=1\n", "about:history",
+                  prepare=prepare)
+    b.shows("History", "the history opens")
+    b.run_script("[...document.querySelectorAll('tr')].find("
+                 "e=>e.textContent.includes('one'))"
+                 ".querySelector('td:last-child a').click()")
+    t.check(wait_for(lambda: b.value(
+        "document.body.textContent.includes('one')") == "false"),
+            "a click on X removes the page")
+    start = t.url("/plain") + "?id="
+    t.check(list_closes(b, start, "on"),
+            "the address entry does not have the removed page", windows(b))
+    b.key("Escape")
+    b.is_value("document.body.textContent.includes('zero')", "true",
+               "the other pages stay")
+    b.run_script("[...document.links].find("
+                 "a=>a.textContent.includes('Remove All')).click()")
+    t.check(page_has(b, "No History"), "Remove All empties the history")
+    t.check(list_closes(b, start, "ze"),
+            "Remove All removes the other page, but the favorite stays",
+            windows(b))
 
 
 def test_complete_no_file(t):
