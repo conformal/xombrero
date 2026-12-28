@@ -387,3 +387,14 @@ def test_entry_key(t):
             t.server.log[-1].address)
     b.command("tabprevious")
     b.shows("Plain", "the result is in a new tab")
+
+
+def test_meta_key(t):
+    """The name M- is the same modifier as M1-."""
+    b = t.browser(f"keybinding=open {t.url('/single')},M-x\n",
+                  t.url("/plain"))
+    b.shows("Plain", "a page loads")
+    b.key("x")
+    b.keeps("Plain", "the key without the modifier does nothing")
+    b.key("Escape", "alt+x")
+    b.shows("Single", "the key with alt runs the command")
