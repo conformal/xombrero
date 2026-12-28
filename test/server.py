@@ -773,6 +773,17 @@ def quote(text):
                          for char in text) + '"'
 
 
+def connect(port):
+    """Return a connection to a listener of the tests.
+
+    On OpenBSD, connect() without a time limit can sleep forever, also when
+    the connection is there.  With a limit, Python uses poll() instead.
+    """
+    peer = socket.create_connection((ADDRESS, port), 60)
+    peer.settimeout(None)
+    return peer
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     """Send a page, or forward a proxy request to this server."""
 
@@ -819,7 +830,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             tls=getattr(self.connection, "version", lambda: None)(),
             proxied=True, time=time.time()))
         port = int(self.path.rpartition(":")[2])
-        with socket.create_connection((ADDRESS, port)) as peer:
+        with connect(port) as peer:
             self.send_response(200)
             self.end_headers()
             join(self.connection, peer)
@@ -962,7 +973,7 @@ class SocksProxy:
             else:
                 return
             self.log.append((name, host))
-            with socket.create_connection((ADDRESS, port)) as peer:
+            with connect(port) as peer:
                 client.sendall(accept)
                 join(client, peer)
 
