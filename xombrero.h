@@ -394,6 +394,26 @@ RB_PROTOTYPE(http_accept_list, http_accept, entry, http_accept_rb_cmp);
 #define XT_RESERVED_CHARS	"$&+,/:;=?@ \"<>#%%{}|^~[]`"
 
 int			run_script(struct tab *, char *);
+void			xxx_dir(char *);
+void			delete_tab(struct tab *);
+int			quit(struct tab *, struct karg *);
+
+/* mcp server */
+extern int		mcp;
+void			mcp_options(int, char **);
+void			mcp_window(GtkWidget *);
+WebKitWebContext	*mcp_context_new(WebKitWebsiteDataManager *);
+void			mcp_start(void);
+void			mcp_ready_page(void);
+void			mcp_tab_new(struct tab *);
+gboolean		mcp_policy(WebKitWebView *, WebKitPolicyDecision *);
+int			mcp_window_permitted(WebKitNavigationAction *);
+void			mcp_process(const char *);
+gboolean		navigation_policy(struct tab *, WebKitPolicyDecision *);
+void			fake_focus_in(GtkWidget *);
+void			mcp_download(WebKitDownload *);
+void			mcp_note(const char *, ...);
+
 void			script_result(struct tab *, const char *);
 gboolean		update_statusbar_position(GtkAdjustment *, gpointer);
 void			webview_download_cb(WebKitWebContext *,

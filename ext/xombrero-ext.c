@@ -40,6 +40,7 @@ static char			**http_accepts;
 static char			*referer_custom;
 static int			referer_mode;
 static gboolean			dnt;
+static gboolean			mcp;		/* mcp.js runs */
 static guint32			seed;
 static char			**js_hosts;	/* NULL: all hosts */
 static WebKitWebExtension	*extension;
@@ -217,6 +218,34 @@ js_report_cb(const char *s, gpointer id)
 		    NULL, NULL, NULL);
 }
 
+/*
+ * mcp.js runs in the main frame.  It can't reach the document of a frame from
+ * a different origin, so give it the document.  A page can't see this.
+ */
+static void
+give_frame(WebKitScriptWorld *w, WebKitWebPage *page, JSCContext *c)
+{
+	JSCContext		*top;
+	JSCValue		*f, *win, *doc, *rv;
+
+G_GNUC_BEGIN_IGNORE_DEPRECATIONS	/* there is no other call for this */
+	top = webkit_frame_get_js_context_for_script_world(
+	    webkit_web_page_get_main_frame(page), w);
+G_GNUC_END_IGNORE_DEPRECATIONS
+	f = jsc_context_get_value(top, "xt_frame");
+	if (jsc_value_is_function(f)) {
+		win = jsc_context_get_value(c, "window");
+		doc = jsc_context_get_value(c, "document");
+		rv = jsc_value_function_call(f, JSC_TYPE_VALUE, win,
+		    JSC_TYPE_VALUE, doc, G_TYPE_NONE);
+		g_object_unref(rv);
+		g_object_unref(doc);
+		g_object_unref(win);
+	}
+	g_object_unref(f);
+	g_object_unref(top);
+}
+
 /* this runs for each new document, before all scripts */
 static void
 window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
@@ -239,14 +268,26 @@ window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
 	v = jsc_value_new_number(c, webkit_web_page_get_id(page));
 	jsc_context_set_value(c, "xt_page", v);
 	g_object_unref(v);
+	if (mcp && !webkit_frame_is_main_frame(f))
+		give_frame(w, page, c);
 	g_object_unref(c);
 }
 
 static void
 page_created_cb(WebKitWebExtension *ext, WebKitWebPage *page, gpointer data)
 {
+	char			*ns;
+
 	g_signal_connect(page, "send-request", G_CALLBACK(send_request_cb),
 	    NULL);
+	if (mcp) {
+		/* the browser compares this with its own, for the sandbox */
+		ns = g_file_read_link("/proc/self/ns/mnt", NULL);
+		webkit_web_page_send_message_to_view(page,
+		    webkit_user_message_new("mcp-process",
+		    g_variant_new_string(ns ? ns : "")), NULL, NULL, NULL);
+		g_free(ns);
+	}
 }
 
 static void
@@ -273,6 +314,7 @@ set_state(GVariant *v)
 	g_variant_lookup(v, "js-hosts", "^as", &js_hosts);
 	g_variant_lookup(v, "seed", "u", &seed);
 	g_variant_lookup(v, "dnt", "b", &dnt);
+	g_variant_lookup(v, "mcp", "b", &mcp);
 	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
 }
 

@@ -29,6 +29,12 @@
 .Op Fl s Ar session_name
 .Op Ar url ...
 .Ek
+.Nm xombrero
+.Bk -words
+.Fl -mcp | -mcp-hidden
+.Op Fl -mcp-local
+.Op Fl -mcp-profile Ar directory
+.Ek
 .Sh DESCRIPTION
 .Nm
 is a minimalistic web browser that tries to stay out of the way so that
@@ -124,6 +130,11 @@ The options
 and
 .Fl t
 have priority over the settings in the configuration file.
+.Pp
+The section
+.Sx MCP SERVER
+describes the options that start with
+.Fl -mcp .
 .Sh FAST STARTUP
 To open a page, give its URL as an argument, or use the command
 .Cm open :
@@ -1329,6 +1340,125 @@ shows a message.
 WebKit counts a click as the reason for about one second.
 It does not tell which frame of a page makes the request.
 Thus a page and its frames can use your click to start a program.
+.Sh MCP SERVER
+With the option
+.Fl -mcp
+or
+.Fl -mcp-hidden ,
+.Nm
+is a server for an AI assistant.
+The assistant uses the web in this browser.
+The server speaks the Model Context Protocol on the standard input and the
+standard output.
+It ends when the standard input ends, or when the user closes the window.
+.Pp
+The other options of
+.Nm
+do not work together with these options, and the first option must be one of
+the first two:
+.Bl -tag -width Ds
+.It Fl -mcp
+Show the window of the browser on the display of the user.
+The user can watch the assistant, and can use the page at any time, for example
+for a login or a CAPTCHA.
+The status bar shows what the assistant does.
+This needs an X display and WebKitGTK 2.52 or later.
+.It Fl -mcp-hidden
+Show no window.
+This needs no display.
+A CAPTCHA or a login that needs the user ends the task.
+.It Fl -mcp-local
+Permit addresses in this computer and in private networks.
+.It Fl -mcp-profile Ar directory
+Keep the cookies and all other data in this directory.
+The default is
+.Pa ~/.xombrero-mcp .
+One server at a time can use a directory.
+Give each additional server its own directory.
+.El
+.Pp
+The assistant gets the text of a page.
+Each link, button and entry in the text has a number, for example
+.Li "[12 link: News]" .
+The assistant has these tools:
+.Bl -tag -width "selectXX" -compact
+.It Cm search
+Search with DuckDuckGo or Google.
+.It Cm open
+Open an address.
+.It Cm read
+Read the text of the page in parts of 10000 characters.
+.It Cm find
+Find a text in the page.
+.It Cm click
+Click on an element.
+.It Cm type
+Replace the text of an entry.
+.It Cm select
+Select an option of a list.
+.It Cm key
+Press a key, for example to scroll.
+.It Cm back
+Go back, or close a window that a page opened.
+.It Cm look
+Get a picture of the visible part of the page.
+.El
+.Pp
+The server is separate from the browser of the user, and it is more strict:
+.Bl -bullet -compact
+.It
+The pages always use a private X server,
+.Xr Xvfb 1 ,
+also with
+.Fl -mcp .
+Thus they cannot reach the clipboard, the keys and the windows of the user.
+.It
+The server does not read the configuration file, and it has its own cookies.
+It has no key bindings, commands, saved sessions or scripts of the user.
+It keeps only the environment variables that it needs.
+.It
+A page can use only http and https.
+It cannot open a file or start an external program, also not after a click.
+.It
+It cannot download a file, and it gets no file from the user.
+.It
+The server refuses addresses in this computer and in private networks, also if
+a public name leads there.
+.It
+The server answers dialogs with Cancel, and tells the assistant.
+But if a page asks to stay, the browser leaves it.
+.It
+A page can open a new window only after a click.
+A process of a page that uses too much memory ends.
+.It
+On Linux, no page starts if the WebKit sandbox does not work.
+Then each tool gives an error with the reason.
+The sandbox needs user namespaces.
+.El
+.Pp
+These limits stay:
+.Bl -bullet -compact
+.It
+A page can contain text that tries to command the assistant.
+The server marks the text of a page, but the assistant can still obey it.
+.It
+The assistant can do all that the logins in its directory permit.
+Do not log in to an account that it must not use.
+.It
+A name server can give a public address to the server and a private address to
+WebKit.
+A page can also ask a private address for a picture or for data.
+.It
+The text can contain words that a person does not see, for example white words
+on a white page.
+.It
+The browser does not give the text of a PDF document.
+.El
+.Pp
+Large pages need much memory.
+On OpenBSD, increase the limit
+.Li datasize
+of the login class if a large page ends its process.
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from
@@ -2533,6 +2663,10 @@ The default is
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width "XOMBRERO_EXT_DIRXXX" -compact
+.It Ev DISPLAY , XAUTHORITY
+The display for the window of
+.Fl -mcp ,
+and the file with its key.
 .It Ev XOMBRERO_EXT_DIR
 The directory that contains the web process extension,
 .Pa xombrero-ext.so .
@@ -2553,7 +2687,10 @@ setting.
 The file for the list of GStreamer plugins.
 A page process can write to the directory of this file.
 The default is
-.Pa ~/.cache/xombrero/registry.bin .
+.Pa ~/.cache/xombrero/registry.bin ,
+and with
+.Fl -mcp
+it is in the directory of the server.
 .El
 .Sh FILES
 .Bl -tag -width Ds -compact
@@ -2561,6 +2698,10 @@ The default is
 The list of GStreamer plugins.
 .It Pa ~/.xombrero.conf
 The settings of the user.
+.It Pa ~/.xombrero-mcp/
+The directory for all data of
+.Fl -mcp ,
+with the cookies and the logins of the assistant.
 .It Pa ~/.xombrero/
 The directory for all data of
 .Nm .

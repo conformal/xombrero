@@ -11,7 +11,7 @@ DEBUG= -g
 
 SRCS= cookie.c inspector.c marco.c about.c whitelist.c settings.c inputfocus.c
 SRCS+= history.c completion.c tldlist.c externaleditor.c unix.c xombrero.c
-SRCS+= wk2.c
+SRCS+= wk2.c mcp.c
 CFLAGS+= -O2 -Wall -Wno-format-extra-args -Wunused -Wextra -Wno-unused-parameter
 CFLAGS+= -Wno-missing-field-initializers -Wno-sign-compare
 CFLAGS+= -Wno-deprecated-declarations -Wfloat-equal ${DEBUG}
@@ -44,13 +44,14 @@ XT_OS!= uname -s | tr A-Z a-z
 
 EXT= xombrero-ext.so
 
-CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h help.h xombrero.cat1 xombrero.core ${EXT}
+CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h help.h xombrero.cat1 xombrero.core ${EXT} mcp-test
 
 JSFILES += hinting.js
 JSFILES += input-focus.js
 JSFILES += autoscroll.js
 JSFILES += xt.js
 JSFILES += hosts.js
+JSFILES += mcp.js
 
 .for _js in ${JSFILES}
 JSCURDIR += ${.CURDIR}/${_js}
@@ -112,7 +113,19 @@ beforeinstall: ${EXT}
 test: all
 	python3 ${.CURDIR}/test/run.py --browser ${.OBJDIR}/${PROG} ${TESTFLAGS}
 
-.PHONY: test
+MCP_LIBS= libsoup-3.0 javascriptcoregtk-4.1 x11
+MCP_CFLAGS!= pkg-config --cflags $(MCP_LIBS)
+MCP_LDFLAGS!= pkg-config --libs $(MCP_LIBS)
+
+mcp-test: test/mcp.c
+	${CC} ${MCP_CFLAGS} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -o $@ \
+		${.CURDIR}/test/mcp.c ${MCP_LDFLAGS}
+
+# TESTFLAGS: names of tests, for example TESTFLAGS="input look"
+test-mcp: all mcp-test
+	./mcp-test ${.OBJDIR}/${PROG} ${TESTFLAGS}
+
+.PHONY: test test-mcp
 
 beforedepend: javascript.h tooltip.h help.h
 

@@ -45,9 +45,9 @@ ext/xombrero-ext.so: ../ext/xombrero-ext.c
 	$(LDFLAGS) -fPIC -shared -o $@ $< $(shell pkg-config --libs $(EXT_LIBS))
 
 javascript.h: ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-    ../autoscroll.js ../xt.js ../hosts.js
+    ../autoscroll.js ../xt.js ../hosts.js ../mcp.js
 	perl ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-	../autoscroll.js ../xt.js ../hosts.js > javascript.h
+	../autoscroll.js ../xt.js ../hosts.js ../mcp.js > javascript.h
 
 tooltip.h: ../ascii2txt.pl ../txt2tooltip.pl ../xombrero.1
 	$(MANFMT) ../xombrero.1 | \
@@ -103,6 +103,16 @@ install: all
 test: all
 	python3 ../test/run.py --browser ./xombrero $(TESTFLAGS)
 
+MCP_LIBS= libsoup-3.0 javascriptcoregtk-4.1 x11
+
+mcp-test: ../test/mcp.c
+	$(CC) $(shell pkg-config --cflags $(MCP_LIBS)) $(CPPFLAGS) $(CFLAGS) \
+	$(LDFLAGS) -o $@ $< $(shell pkg-config --libs $(MCP_LIBS))
+
+# TESTFLAGS: names of tests, for example TESTFLAGS="input look"
+test-mcp: all mcp-test
+	./mcp-test $(CURDIR)/xombrero $(TESTFLAGS)
+
 uninstall:
 	rm -f $(DESTDIR)$(EXTDIR)/xombrero-ext.so
 	rm -f $(DESTDIR)$(BINDIR)/xombrero
@@ -128,7 +138,7 @@ uninstall:
 	rm -f ${DESTDIR}$(RESDIR)/http-accept-headers
 	if [ -d $(DESTDIR)$(RESDIR) ]; then rmdir $(DESTDIR)$(RESDIR); fi
 clean:
-	rm -f xombrero ext/xombrero-ext.so $(OBJS) $(DEPS)
+	rm -f xombrero mcp-test ext/xombrero-ext.so $(OBJS) $(DEPS)
 	rm -f javascript.h
 	rm -f tooltip.h
 	rm -f help.h
@@ -139,4 +149,4 @@ clean:
 # do not keep a header that is not complete
 .DELETE_ON_ERROR:
 
-.PHONY: all install test clean
+.PHONY: all install test test-mcp clean

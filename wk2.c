@@ -212,14 +212,19 @@ user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 	GVariant		*v;
 	const char		*s;
 	guint			i;
-	int			js;
+	int			js, process;
 
-	if (strcmp(webkit_user_message_get_name(m), "js-host"))
+	process = !strcmp(webkit_user_message_get_name(m), "mcp-process");
+	if (!process && strcmp(webkit_user_message_get_name(m), "js-host"))
 		return (FALSE);
 	v = webkit_user_message_get_parameters(m);
 	if (v == NULL || !g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
 		return (TRUE);
 	s = g_variant_get_string(v, NULL);
+	if (process) {
+		mcp_process(s);
+		return (TRUE);
+	}
 
 	g_object_get(G_OBJECT(t->settings),
 	    "enable-javascript-markup", &js, (char *)NULL);
@@ -378,6 +383,8 @@ content_manager_new(struct tab *t)
 	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HOSTS, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HINTING, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
+	if (mcp)
+		add_script(ucm, JS_MCP, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
 	if (enable_autoscroll)
 		add_script(ucm, JS_AUTOSCROLL,
 		    WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
@@ -775,6 +782,7 @@ ext_state(void)
 	    g_variant_new_boolean(do_not_track));
 	g_variant_builder_add(&b, "{sv}", "referer-mode",
 	    g_variant_new_int32(referer_mode));
+	g_variant_builder_add(&b, "{sv}", "mcp", g_variant_new_boolean(mcp));
 	g_variant_builder_add(&b, "{sv}", "referer-custom",
 	    g_variant_new_string(referer_custom ? referer_custom : ""));
 
@@ -879,7 +887,8 @@ wk2_init(void)
 
 	wdm = webkit_website_data_manager_new("base-data-directory", data,
 	    "base-cache-directory", cache, NULL);
-	wctx = webkit_web_context_new_with_website_data_manager(wdm);
+	wctx = mcp ? mcp_context_new(wdm) :
+	    webkit_web_context_new_with_website_data_manager(wdm);
 	webkit_web_context_set_favicon_database_directory(wctx, icons_dir);
 
 	/* only Linux has this; it must be on before the first page process */

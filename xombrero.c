@@ -432,6 +432,10 @@ set_status(struct tab *t, gchar *fmt, ...)
 	va_list	ap;
 	gchar	*status;
 
+	/* the status bar shows what the assistant does */
+	if (mcp)
+		return;
+
 	va_start(ap, fmt);
 
 	status = g_strdup_vprintf(fmt, ap);
@@ -623,6 +627,12 @@ show_oops(struct tab *at, const char *fmt, ...)
 		errx(1, "show_oops failed");
 	va_end(ap);
 
+	if (mcp) {
+		mcp_note("%s", msg);
+		g_free(msg);
+		return;
+	}
+
 	/* the message replaces a question, so no key is the answer now */
 	t->mode_cb = NULL;
 	t->mode_cb_data = NULL;
@@ -651,7 +661,6 @@ struct alias_list	aliases;
 
 /* protos */
 struct tab		*create_new_tab(const char *, struct undo *, int, int);
-void			delete_tab(struct tab *);
 void			setzoom_webkit(struct tab *, int);
 int			download_rb_cmp(struct download *, struct download *);
 gboolean		cmd_execute(struct tab *t, char *str);
@@ -3547,7 +3556,8 @@ user_event_cb(GtkWidget *w, GdkEvent *e, struct tab *t)
 static int
 user_act_take(struct tab *t)
 {
-	int			act = t->user_act;
+	/* an assistant never has the rights of the user */
+	int			act = mcp ? 0 : t->user_act;
 
 	t->user_act = 0;
 	return (act);
@@ -4439,7 +4449,7 @@ is_page_scheme(const char *uri)
 	    g_str_has_prefix(uri, "webkit:"));
 }
 
-static gboolean
+gboolean
 navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 {
 	WebKitNavigationAction		*na;
@@ -4583,6 +4593,8 @@ decide_policy_cb(WebKitWebView *wv, WebKitPolicyDecision *d,
 	switch (type) {
 	case WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION:
 	case WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION:
+		if (mcp && mcp_policy(wv, d))
+			return (TRUE);
 		return (navigation_policy(t, d));
 	case WEBKIT_POLICY_DECISION_TYPE_RESPONSE:
 		return (response_policy(t, d));
@@ -4603,6 +4615,9 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	uri = webkit_uri_request_get_uri(
 	    webkit_navigation_action_get_request(na));
 	if (uri && local_uri_denied(t, uri))
+		return (NULL);
+
+	if (mcp && !mcp_window_permitted(na))
 		return (NULL);
 
 	if (tabless) {
@@ -4667,6 +4682,8 @@ web_process_cb(WebKitWebView *wv, WebKitWebProcessTerminationReason why,
 {
 	t->dom_input = 0;
 	load_done(t);
+	if (mcp)
+		return;
 	show_oops(t, "the web process %s; reload the page",
 	    why == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ?
 	    "used too much memory" : "crashed");
@@ -4982,6 +4999,11 @@ webview_download_cb(WebKitWebContext *c, WebKitDownload *wd, gpointer data)
 {
 	struct download		*d;
 	struct tab		*t;
+
+	if (mcp) {
+		mcp_download(wd);
+		return;
+	}
 
 	d = g_malloc0(sizeof *d);
 	d->download = g_object_ref(wd);
@@ -5563,6 +5585,10 @@ wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 		show_oops(NULL, "wv_keypress_cb");
 		return (XT_CB_PASSTHROUGH);
 	}
+
+	/* there are no key bindings, all keys are for the page */
+	if (mcp)
+		return (XT_CB_PASSTHROUGH);
 
 	if (e->send_event >= XT_KEY_MARK) {
 		/* this Escape ended the passthrough mode */
@@ -7050,6 +7076,8 @@ delete_tab(struct tab *t)
 			create_new_tab(home, NULL, 1, -1);
 		else
 			create_new_tab(NULL, NULL, 1, -1);
+		if (mcp)
+			mcp_ready_page();
 	}
 
 	/* recreate session */
@@ -7407,6 +7435,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 
 	/* browser */
 	t->browser_win = create_browser(t);
+	if (mcp)
+		mcp_tab_new(t);
 	set_scrollbar_visibility(t, show_scrollbars);
 	gtk_box_pack_start(GTK_BOX(t->vbox), t->browser_win, TRUE, TRUE, 0);
 
@@ -7731,6 +7761,8 @@ arrow_cb(GtkWidget *w, GdkEventButton *event, gpointer user_data)
 		}
 		g_free(stabs);
 
+		/* the window can be on a different display than the default */
+		gtk_menu_set_screen(GTK_MENU(menu), gtk_widget_get_screen(w));
 		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL,
 		    bevent->button, bevent->time);
 
@@ -7885,9 +7917,12 @@ create_canvas(void)
 	    G_CALLBACK(arrow_cb), NULL);
 
 	main_window = create_window("xombrero");
+	if (mcp)
+		mcp_window(main_window);
 	gtk_container_add(GTK_CONTAINER(main_window), vbox);
-	g_signal_connect(G_OBJECT(main_window), "delete_event",
-	    G_CALLBACK(main_window_delete_cb), NULL);
+	if (!mcp)
+		g_signal_connect(G_OBJECT(main_window), "delete_event",
+		    G_CALLBACK(main_window_delete_cb), NULL);
 	g_signal_connect(G_OBJECT(main_window), "key-press-event",
 	    G_CALLBACK(main_window_key_cb), NULL);
 #if GTK_CHECK_VERSION(3, 0, 0)
@@ -8112,7 +8147,6 @@ void
 setup_css(void)
 {
 	GtkCssProvider		*provider;
-	GdkDisplay		*display;
 	GdkScreen		*screen;
 	GFile			*file;
 	char			path[PATH_MAX];
@@ -8121,8 +8155,7 @@ setup_css(void)
 #endif
 
 	provider = gtk_css_provider_new();
-	display = gdk_display_get_default();
-	screen = gdk_display_get_default_screen(display);
+	screen = gtk_widget_get_screen(main_window);
 	snprintf(path, sizeof path, "%s" PS "%s", resource_dir, XT_CSS_FILE);
 	file = g_file_new_for_path(path);
 	gtk_css_provider_load_from_file(provider, file, NULL);
@@ -8159,6 +8192,12 @@ main(int argc, char **argv)
 	struct karg		a;
 
 	start_argv = (char * const *)argv;
+
+	/* these options have no others beside them */
+	if (argc > 1 && g_str_has_prefix(argv[1], "--mcp")) {
+		mcp_options(argc, argv);
+		argc = 1;
+	}
 
 	if (os_init)
 		os_init();
@@ -8307,7 +8346,8 @@ main(int argc, char **argv)
 	if (strlen(conf) == 0)
 		snprintf(conf, sizeof conf, "%s" PS ".%s",
 		    pwd->pw_dir, XT_CONF_FILE);
-	config_parse(conf, 0);
+	if (!mcp)
+		config_parse(conf, 0);
 
 	/* read preloaded HSTS list */
 	if (preload_strict_transport) {
@@ -8543,7 +8583,9 @@ main(int argc, char **argv)
 	/* restore session list */
 	restore_sessions_list();
 
-	if (!strcmp(named_session, XT_SAVED_TABS_FILE))
+	if (mcp)
+		create_new_tab(NULL, NULL, 1, -1);
+	else if (!strcmp(named_session, XT_SAVED_TABS_FILE))
 		restore_saved_tabs();
 	else {
 		a.s = named_session;
@@ -8552,7 +8594,7 @@ main(int argc, char **argv)
 	}
 
 	/* see if we have an exception or a new version */
-	if (show_welcome || !TAILQ_EMPTY(&spl)) {
+	if (!mcp && (show_welcome || !TAILQ_EMPTY(&spl))) {
 		create_new_tab("about:startpage", NULL, focus, -1);
 		focus = 0;
 	}
@@ -8582,6 +8624,8 @@ main(int argc, char **argv)
 #ifndef __MINGW32__
 	quit_signals_init();
 #endif
+	if (mcp)
+		mcp_start();
 
 	gtk_main();
 
