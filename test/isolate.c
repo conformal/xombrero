@@ -49,6 +49,13 @@
 
 #define USER_NAME	"tester"
 
+/* the name of getpwuid() in the C library */
+#ifdef __NetBSD__
+#define GETPWUID	"__getpwuid50"
+#else
+#define GETPWUID	"getpwuid"
+#endif
+
 static const char *
 home(void)
 {
@@ -216,7 +223,7 @@ prove(void)
 	if (getenv("XT_TEST_PROOF") == NULL)
 		return;
 
-	*(void **)&lookup = dlsym(RTLD_DEFAULT, "getpwuid");
+	*(void **)&lookup = dlsym(RTLD_DEFAULT, GETPWUID);
 	if (lookup == NULL || (pw = lookup(getuid())) == NULL)
 		return;
 	snprintf(file, sizeof file, "%s/proof.%ld", dir, (long)getpid());
