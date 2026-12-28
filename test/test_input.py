@@ -359,3 +359,31 @@ def test_helpers(t):
                      and b.title() not in ("P0", "Position")),
             "the middle button starts the automatic scroll", b.title())
     b.click(400, 600, button=2)
+
+
+def test_entry_key(t):
+    """ctrl and Return does the work for the entry with the focus."""
+    b = t.browser(f"search_string={t.url('/headers')}?s=%s\n"
+                  f"http_proxy=http://localhost:{t.server.port}\n"
+                  "keybinding=modurl,!F8\n", t.url("/plain"))
+
+    def loads(host):
+        # all requests go to the proxy, so no request leaves the test
+        return wait_for(lambda: [r for r in t.server.log if host in r.address])
+    b.shows("Plain", "a page loads")
+    for key, name in (("ctrl+Return", "one"), ("F8", "two")):
+        b.key("F6")
+        b.type(name)
+        b.key(key)
+        t.check(loads(f"www.{name}.com"),
+                f"{key} in the address entry adds www. and .com",
+                t.server.log[-1].address)
+    b.open("/plain", "Plain")
+    b.key("F7")
+    b.type("three")
+    b.key("F8", "ctrl+Return")
+    b.shows("Headers", "ctrl and Return in the search entry opens the result")
+    t.check(submitted(t, s="three"), "the search has the typed text",
+            t.server.log[-1].address)
+    b.command("tabprevious")
+    b.shows("Plain", "the result is in a new tab")
