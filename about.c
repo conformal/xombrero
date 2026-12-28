@@ -158,8 +158,8 @@ struct search_type {
 	const char		*url;
 } search_list[] = {
 	{ "Google (SSL)",	"https://encrypted.google.com/search?q=%s" },
-	{ "Bing",		"http://www.bing.com/search?q=%s" },
-	{ "Yahoo",		"http://search.yahoo.com/search?p=%s" },
+	{ "Bing",		"https://www.bing.com/search?q=%s" },
+	{ "Yahoo",		"https://search.yahoo.com/search?p=%s" },
 	{ "DuckDuckGo",		"https://duckduckgo.com/?q=%s" },
 	{ "DuckDuckGo (HTML)",	"https://duckduckgo.com/html?q=%s" },
 	{ "DuckDuckGo (Lite)",	"https://duckduckgo.com/lite?q=%s" },
