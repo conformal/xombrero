@@ -120,13 +120,16 @@ class Browser:
     config: text for the configuration file.
     prepare: a function that gets this object before the first start.
     env: more environment variables.
+    options: command line options for each start.
     """
 
-    def __init__(self, test, config="", url=None, prepare=None, env=None):
+    def __init__(self, test, config="", url=None, prepare=None, env=None,
+                 options=()):
         self.test = test
         self.home = test.new_home()
         self.process = None
         self.window = None
+        self.options = list(options)
         self.quit_expected = False
         self.values = 0
         self.log = os.path.join(self.home, "output")
@@ -189,9 +192,9 @@ class Browser:
         self.quit_expected = False
         with open(self.log, "a", encoding="utf-8") as log:
             self.process = subprocess.Popen(
-                [self.test.program] + ([url] if url else []), env=self.env,
-                cwd=self.home, stdin=subprocess.DEVNULL, stdout=log,
-                stderr=log)
+                [self.test.program] + self.options + ([url] if url else []),
+                env=self.env, cwd=self.home, stdin=subprocess.DEVNULL,
+                stdout=log, stderr=log)
         self.find_window(4 * LIMIT)
 
     def find_window(self, limit=LIMIT):

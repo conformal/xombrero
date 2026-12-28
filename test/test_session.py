@@ -25,6 +25,7 @@ import subprocess
 import time
 
 import isolation
+from test_settings import shown
 from timing import LIMIT, SLOW, stays, wait_for
 
 
@@ -317,6 +318,20 @@ def test_single_instance(t):
     b.shows(re.compile("Form|Single|Plain"), "the tabs are there again")
     send(b, f"tabnew {t.url('/plain', id='end')}".encode() + b"\0")
     b.shows("Plain end", "the socket works after the restart")
+
+
+def test_options(t):
+    """The options -S, -T and -t replace the values of the files."""
+    config = "gui_mode=classic\nbrowser_mode=normal\n" \
+        "show_url=1\nshow_tabs=1\ntabless=0\n"
+    b = t.browser(config, t.url("/form"), options=["-S", "-T", "-t"],
+                  prepare=lambda b: b.write(".xombrero/runtime",
+                                            "show_url=1\nshow_tabs=1\n"))
+    b.shows("Form", "a page loads")
+    for name, wanted in (("show_url", "0"), ("show_tabs", "0"),
+                         ("tabless", "1")):
+        value = shown(b, name)
+        t.check(value == wanted, f"{name} has the value of the option", value)
 
 
 def test_no_display(t):
