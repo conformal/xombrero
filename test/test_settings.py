@@ -18,9 +18,10 @@
 import os
 import re
 
+from browser import WINDOW
 from isolation import SOURCE
 from test_pages import KEY
-from timing import wait_for
+from timing import stays, wait_for
 
 
 def runtime(b, name):
@@ -247,6 +248,23 @@ def test_wrong_and_empty(t):
     text = b.value("document.body.innerText")
     t.check(re.search("invalid.*statusbar_style", text, re.DOTALL),
             "a wrong statusbar_style is refused", text[:300])
+
+
+def test_statusbar_font(t):
+    """The font of the status bar is also for the number of the tab."""
+    b = t.browser("statusbar_elems=T\n", t.url("/plain"))
+    b.shows("Plain", "a page loads")
+
+    def large():
+        """Look at the dark pixels in the corner with the text "1/1"."""
+        size = (90, 60)
+        return 200 < sum(max(pixel) < 100 for pixel in b.pixels(
+            WINDOW[0] - size[0], WINDOW[1] - size[1], *size)) < 2000
+    b.command("set statusbar_font=monospace 30")
+    b.key("Escape")     # remove the message
+    # the corner can be dark for a moment while the bar grows
+    t.check(wait_for(large) and stays(large),
+            "the number of the tab has the new font")
 
 
 def test_resource_dir(t):
