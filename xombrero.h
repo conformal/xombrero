@@ -883,6 +883,7 @@ int		proxy_cmd(struct tab *, struct karg *);
 int		set_browser_mode(struct settings *, char *);
 int		set_encoding(struct tab *, struct karg *);
 int		set_gui_mode(struct settings *, char *);
+int		set_userstyle(struct settings *, char *);
 int		set_cookie_policy(struct settings *, char *);
 int		set_search_string(char *);
 int		set_ssl_ca_file(struct settings *, char *);
