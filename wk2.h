@@ -110,6 +110,9 @@ void		user_load_set(struct tab *, const char *);
 void		wk2_set_canvas(struct tab *, int);
 struct tab	*wk2_find_tab(WebKitWebView *);
 int		run_page_js(struct tab *, const char *);
+typedef void	(*script_value_cb)(struct tab *, JSCValue *, gpointer);
+void		run_script_value(struct tab *, const char *, script_value_cb,
+		    gpointer);
 char		*uri_hide_login(const char *);
 char		*js_quote(const char *);
 

@@ -134,39 +134,65 @@ wk2_find_tab(WebKitWebView *wv)
 	return (NULL);
 }
 
+/* a script that waits for its value */
+struct script_call {
+	script_value_cb		cb;
+	gpointer		data;
+};
+
 static void
 script_done_cb(GObject *o, GAsyncResult *res, gpointer data)
 {
-	struct tab		*t;
+	struct script_call	*c = data;
 	JSCValue		*v;
 	GError			*gerr = NULL;
-	char			*s;
 
 	v = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(o), res,
 	    &gerr);
 	if (v == NULL) {
 		DNPRINTF(XT_D_JS, "%s: %s\n", __func__, gerr->message);
-		g_error_free(gerr);
-		return;
 	}
 
 	/* the tab can be gone by now */
-	t = wk2_find_tab(WEBKIT_WEB_VIEW(o));
-	if (t && jsc_value_is_string(v)) {
-		s = jsc_value_to_string(v);
-		DNPRINTF(XT_D_JS, "%s: val %s\n", __func__, s);
-		script_result(t, s);
-		g_free(s);
-	}
-	g_object_unref(v);
+	c->cb(wk2_find_tab(WEBKIT_WEB_VIEW(o)), v, c->data);
+	g_clear_error(&gerr);
+	g_clear_object(&v);
+	g_free(c);
 }
 
-/* run a script that belongs to the browser; the page can't see it */
+/*
+ * Run a script that belongs to the browser; the page can't see it.  The
+ * callback gets no value after an error, and no tab if the tab is gone.
+ */
+void
+run_script_value(struct tab *t, const char *s, script_value_cb cb,
+    gpointer data)
+{
+	struct script_call	*c = g_malloc(sizeof *c);
+
+	c->cb = cb;
+	c->data = data;
+	webkit_web_view_evaluate_javascript(t->wv, s, -1, XT_WORLD, NULL, NULL,
+	    script_done_cb, c);
+}
+
+static void
+script_string_cb(struct tab *t, JSCValue *v, gpointer data)
+{
+	char			*s;
+
+	if (t == NULL || v == NULL || !jsc_value_is_string(v))
+		return;
+	s = jsc_value_to_string(v);
+	DNPRINTF(XT_D_JS, "%s: val %s\n", __func__, s);
+	script_result(t, s);
+	g_free(s);
+}
+
 int
 run_script(struct tab *t, char *s)
 {
-	webkit_web_view_evaluate_javascript(t->wv, s, -1, XT_WORLD, NULL, NULL,
-	    script_done_cb, NULL);
+	run_script_value(t, s, script_string_cb, NULL);
 	return (0);
 }
 
