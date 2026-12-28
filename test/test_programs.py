@@ -372,8 +372,11 @@ def test_download_first(t):
     t.check(stays(lambda: len(b.files("dl")) == 2),
             "a frame shows the text", b.files("dl"))
 
-    b.command(f"open {t.url('/document')}")
+    login = t.url("/document").replace("://", "://me:pa55word@")
+    b.command(f"open {login}")
     programs.one("an entry without @ starts the program with the address")
+    t.check(b.read("ran").endswith(t.url("/document") + "\n"),
+            "the program does not get the login", b.read("ran"))
     t.check(len(b.files("dl")) == 2, "this downloads nothing",
             b.files("dl"))
 
