@@ -4823,10 +4823,22 @@ download_failed_cb(WebKitDownload *wd, GError *err, gpointer data)
 	update_download_tabs(NULL);
 }
 
+/* webkit makes the file later, so also ask the downloads that started */
+static int
+download_path_used(const char *path)
+{
+	struct download		*d;
+	struct stat		sb;
+
+	RB_FOREACH(d, download_list, &downloads)
+		if (d->status == XT_DLS_STARTED && !strcmp(d->path, path))
+			return (1);
+	return (lstat(path, &sb) == 0);
+}
+
 int
 download_start(struct tab *t, struct download *d, int flag)
 {
-	struct stat		sb;
 	char			*path = NULL, *uri, *name;
 	int			i;
 
@@ -4860,7 +4872,7 @@ download_start(struct tab *t, struct download *d, int flag)
 		else
 			path = g_strdup_printf("%s" PS "%s", download_dir,
 			    name);
-		if (lstat(path, &sb) == -1)
+		if (!download_path_used(path))
 			break;
 		g_free(path);
 	}
