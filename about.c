@@ -599,6 +599,14 @@ xtp_handle_dl(struct tab *t, uint8_t cmd, int id, const char *query)
 	xtp_page_dl(t, NULL);
 }
 
+/* the user removed the page, so only a favorite can keep the address */
+static void
+forget_uri(struct history *h)
+{
+	if (RB_FIND(history_list, &favs, h) == NULL)
+		completion_remove_uri(h->uri);
+}
+
 void
 xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 {
@@ -612,6 +620,7 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 			next = RB_PREV(history_list, &hl, h);
 			if (id == i) {
 				RB_REMOVE(history_list, &hl, h);
+				forget_uri(h);
 				g_free((gpointer) h->title);
 				g_free((gpointer) h->uri);
 				g_free(h);
@@ -622,8 +631,10 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 		}
 		break;
 	case XT_XTP_HL_REMOVE_ALL:
-		RB_FOREACH_SAFE(h, history_list, &hl, ht)
+		RB_FOREACH_SAFE(h, history_list, &hl, ht) {
 			RB_REMOVE(history_list, &hl, h);
+			forget_uri(h);
+		}
 		history_changed();
 		break;
 	case XT_XTP_HL_LIST:
