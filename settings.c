@@ -1311,6 +1311,7 @@ int
 set_gui_mode(struct settings *s, char *val)
 {
 	if (!strcmp(val, "classic")) {
+		gui_mode = XT_GM_CLASSIC;
 		fancy_bar = 1;
 		show_tabs = 1;
 		tab_style = XT_TABS_NORMAL;
@@ -1318,6 +1319,7 @@ set_gui_mode(struct settings *s, char *val)
 		show_statusbar = 0;
 		show_scrollbars = 1;
 	} else if (!strcmp(val, "minimal")) {
+		gui_mode = XT_GM_MINIMAL;
 		fancy_bar = 0;
 		show_tabs = 1;
 		tab_style = XT_TABS_COMPACT;
@@ -1337,7 +1339,7 @@ get_gui_mode(struct settings *s)
 
 	if (gui_mode == XT_GM_CLASSIC)
 		r = g_strdup("classic");
-	else if (browser_mode == XT_GM_MINIMAL)
+	else if (gui_mode == XT_GM_MINIMAL)
 		r = g_strdup("minimal");
 	else
 		return (NULL);
@@ -3120,10 +3122,10 @@ check_show_tabs(char **tt)
 {
 	*tt = g_strdup("Default (depends on gui_mode):\n"
 	    "\tclassic:\tEnabled\n"
-	    "\tminimal:\tDisabled");
+	    "\tminimal:\tEnabled");
 	if (gui_mode == XT_GM_CLASSIC && show_tabs != 1)
 		return (1);
-	if (gui_mode == XT_GM_MINIMAL && show_tabs != 0)
+	if (gui_mode == XT_GM_MINIMAL && show_tabs != 1)
 		return (1);
 	return (0);
 }
