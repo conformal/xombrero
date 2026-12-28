@@ -3854,6 +3854,9 @@ load_done(struct tab *t)
 	gtk_spinner_stop(GTK_SPINNER(t->spinner));
 	gtk_widget_hide(t->spinner);
 	gtk_widget_set_sensitive(GTK_WIDGET(t->stop), FALSE);
+
+	/* webkit does not report a favicon that stays the same */
+	notify_favicon_cb(t->wv, NULL, t);
 }
 
 static void

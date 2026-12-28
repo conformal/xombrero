@@ -321,6 +321,19 @@ def image(request):
                  b"\x00\x00\x02\x02D\x01\x00;", "image/gif")
 
 
+@page("/red-icon")
+def red_icon_page(request):
+    """The page has a favicon of 16 x 16 red pixels."""
+    return document(request, "Icon", '<link rel=icon href="/red.png">')
+
+
+@page("/red.png")
+def red_png(request):
+    return Reply(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAA1BMVEX/AAAZ4gk3AAAA"
+        "DUlEQVQY02NgGAXIAAABEAAB7JfjegAAAABJRU5ErkJggg=="), "image/png")
+
+
 # Loads that do not end with a new page
 
 @page("/no-content")
