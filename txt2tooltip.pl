@@ -73,6 +73,7 @@ sub showtip {
 
 	my $fmt;
 	for my $line (@info) {
+		$line =~ s/\\/\\\\/g;
 		$line =~ s/&/&amp;/g;
 		$line =~ s/</&lt;/g;
 		$line =~ s/>/&gt;/g;
