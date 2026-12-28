@@ -912,6 +912,9 @@ set_statusbar_font(char *value)
 		if (t->sbe.position != NULL)
 			modify_font(GTK_WIDGET(t->sbe.position),
 			    statusbar_font);
+		if (t->sbe.tabs != NULL)
+			modify_font(GTK_WIDGET(t->sbe.tabs),
+			    statusbar_font);
 		if (t->sbe.proxy != NULL)
 			modify_font(GTK_WIDGET(t->sbe.proxy),
 			    statusbar_font);
