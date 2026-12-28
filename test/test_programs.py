@@ -123,7 +123,6 @@ def test_user_starts_program(t):
         programs.one(f"a typed address starts a program: {name}")
     b.command("tabonly")
     b.key("F6")
-    b.key("ctrl+a")
     b.type("foo:bar")
     b.key("Return")
     programs.one("a custom address in the address entry starts a program")
