@@ -50,9 +50,14 @@ MPL 1.1, GPL 2.0 or later, or LGPL 2.1 or later, at your option:
   tld-rules (the Public Suffix List)
     Copyright (C) 2007 Jo Hermans <jo.hermans@gmail.com>
     The file contains the list of the contributors.
-    The file contains only a notice with the address of each license.
+    The file contains only a notice, with the address of the MPL.
 
 No license text in the file:
 
   hsts-preload
     "Sites from chromium's preloaded HSTS list"
+
+  user-agent-headers, http-accept-headers
+    Values that desktop browsers send, from the public version lists of
+    Google, Microsoft, Mozilla and Apple, and from the MDN documentation.
+    The text in each file names the source.
