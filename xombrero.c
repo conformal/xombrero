@@ -1576,8 +1576,7 @@ run_page_script(struct tab *t, struct karg *args)
 	sv[0] = script;
 	sv[1] = (char *)uri;
 	sv[2] = NULL;
-	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
-	    NULL, NULL)) {
+	if (!spawn_program(sv, 0, NULL, NULL)) {
 		show_oops(t, "%s: could not spawn process: %s %s", __func__,
 		    sv[0], sv[1]);
 		return (1);
@@ -3583,8 +3582,7 @@ parse_custom_uri(struct tab *t, const char *uri)
 		sv[0] = u->cmd;
 		sv[1] = (char *)uri;
 		sv[2] = NULL;
-		if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL,
-		    NULL, NULL, NULL))
+		if (!spawn_program(sv, 0, NULL, NULL))
 			show_oops(t, "%s: could not spawn process", __func__);
 		return (1);
 	}
@@ -4684,8 +4682,7 @@ run_mimehandler(struct tab *t, char *mime_type, const char *uri, int user)
 	sv[0] = m->mt_action;
 	sv[1] = shown;
 	sv[2] = NULL;
-	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
-	    NULL, &gerr)) {
+	if (!spawn_program(sv, 0, NULL, &gerr)) {
 		show_oops(t, "%s: could not spawn process (%s)", __func__,
 		    gerr ? gerr->message : "N/A");
 		g_clear_error(&gerr);
@@ -4760,8 +4757,7 @@ run_download_mimehandler(struct download *d)
 	sv[0] = m->mt_action;
 	sv[1] = d->path;
 	sv[2] = NULL;
-	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
-	    NULL, NULL)) {
+	if (!spawn_program(sv, 0, NULL, NULL)) {
 		show_oops(NULL, "%s: could not spawn process: %s %s", __func__,
 		    sv[0], sv[1]);
 		return (1);
@@ -7310,8 +7306,7 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 		sv[0] = start_argv[0];
 		sv[1] = (char *)title;
 		sv[2] = (char *)NULL;
-		if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH,
-		    NULL, NULL, NULL, NULL))
+		if (!spawn_program(sv, 0, NULL, NULL))
 			show_oops(NULL, "%s: could not spawn process",
 			    __func__);
 		return (NULL);
@@ -8147,6 +8142,8 @@ main(int argc, char **argv)
 
 	if (os_init)
 		os_init();
+
+	wk2_environment();
 
 	/* prepare gtk */
 	gtk_init(&argc, &argv);
