@@ -565,3 +565,18 @@ def test_link_with_login(t):
     t.check(wait_for(lambda: b.value("document.links[0].style.color")
                      == "purple"),
             "a visited link has its colour on a page with a login")
+
+
+def test_tab_numbers(t):
+    """The keys gt and gT take a number, as in vi."""
+    b = t.browser(url=t.url("/plain", id=1))
+    b.shows("Plain 1", "the first tab loads")
+    for i in range(2, 6):
+        b.command(f"tabnew {t.url('/plain', id=i)}")
+        b.shows(f"Plain {i}", f"tab {i} opens")
+    for keys, number in (("3gT", 2), ("4gt", 4), ("1gt", 1), ("2gT", 4),
+                         ("gt", 5), ("gt", 1), ("gT", 5), ("gT", 4)):
+        b.type(keys)
+        b.shows(f"Plain {number}", f"{keys} goes to tab {number}")
+    b.type("9gt")
+    b.keeps("Plain 4", "9gt does nothing with 5 tabs")
