@@ -893,8 +893,7 @@ xtp_handle_ab(struct tab *t, uint8_t cmd, int arg, const char *query)
 		g_strfreev(sv);
 		sv = g_strsplit_set(cmdstr, " \t", -1);
 
-		if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
-		    NULL, NULL))
+		if (!spawn_program(sv, 0, NULL, NULL))
 			show_oops(t, "%s: could not spawn process", __func__);
 
 		g_strfreev(sv);

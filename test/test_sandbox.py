@@ -19,6 +19,8 @@ import os
 import re
 import sys
 
+from timing import wait_for
+
 SECRET = "secret"
 
 
@@ -64,7 +66,9 @@ def test_page_process(t):
         return
 
     b = t.browser(url=t.url("/form"),
-                  prepare=lambda browser: browser.write(SECRET, "x"))
+                  prepare=lambda browser: (
+                      browser.write(SECRET, "x"),
+                      browser.write(f".cache/other/{SECRET}", "x")))
     b.shows("Form", "a page loads")
     processes = page_processes(t.display.name)
     t.check(processes, "the test finds the page process")
@@ -80,8 +84,37 @@ def test_page_process(t):
                 "the test can look into this file system (control)")
         t.check(not os.path.exists(f"{root}{b.path(SECRET)}"),
                 "a file in the home folder is not visible")
+        t.check(not os.path.exists(f"{root}{b.path('.cache/other')}"),
+                "the cache folder of the user is not visible")
+        registry = b.path(".cache/xombrero")
+        t.check(os.path.isdir(f"{root}{registry}"),
+                "the page process has its own folder for GStreamer")
         t.check(not os.path.exists(f"{root}{b.path('.xombrero/runtime')}"),
                 "the files of the browser are not visible")
         count = len(visible_names(root))
         t.check(not count, "the real home folder is not visible",
                 f"{count} names are visible")
+
+
+def test_environment(t):
+    """A program does not get the variable that the browser sets for WebKit."""
+    for mine in (None, "/nonexistent/registry"):
+        b = t.browser("default_script={home}/env.sh\n", t.url("/form"),
+                      prepare=lambda browser: browser.write(
+                          "env.sh", "#!/bin/sh\necho \"<$GST_REGISTRY>\" >> "
+                          f"{browser.home}/env\n", 0o700),
+                      env={"GST_REGISTRY": mine} if mine else None)
+        b.shows("Form", "a page loads")
+        b.command("run_script")
+        wanted = f"<{mine or ''}>\n"
+        t.check(wait_for(lambda: b.read("env")) == wanted,
+                f"a program gets the value of the user: {mine}", b.read("env"))
+        if mine:
+            continue
+        b.restart()
+        b.command(f"open {t.url('/form', id='again')}")
+        b.shows("Form again", "a page loads after a restart")
+        b.command("run_script")
+        t.check(wait_for(lambda: len(b.read("env").splitlines()) == 2) and
+                b.read("env") == 2 * wanted,
+                "after a restart it is the same", b.read("env"))
