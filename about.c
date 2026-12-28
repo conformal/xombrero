@@ -486,8 +486,7 @@ js_cmd(struct tab *t, struct karg *args)
 	} else if (args->i & XT_WL_TOGGLE) {
 		args->i |= XT_WL_RELOAD;
 		toggle_js(t, args);
-	} else if (args->i & XT_DELETE)
-		show_oops(t, "'js delete' currently unimplemented");
+	}
 
 	return (0);
 }
@@ -512,8 +511,7 @@ pl_cmd(struct tab *t, struct karg *args)
 	} else if (args->i & XT_WL_TOGGLE) {
 		args->i |= XT_WL_RELOAD;
 		toggle_pl(t, args);
-	} else if (args->i & XT_DELETE)
-		show_oops(t, "'plugin delete' currently unimplemented");
+	}
 
 	return (0);
 }
@@ -538,8 +536,7 @@ https_cmd(struct tab *t, struct karg *args)
 	} else if (args->i & XT_WL_TOGGLE) {
 		args->i |= XT_WL_RELOAD;
 		toggle_force_https(t, args);
-	} else if (args->i & XT_DELETE)
-		show_oops(t, "https delete' currently unimplemented");
+	}
 
 	return (0);
 }
