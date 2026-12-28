@@ -219,6 +219,7 @@ struct wl_list		svil;
 struct undo_tailq	undos;
 struct keybinding_list	kbl;
 struct sp_list		spl;
+int			show_welcome = 0;	/* first start of a version */
 struct user_agent_list	ua_list;
 struct http_accept_list	ha_list;
 struct cmd_alias_list	cal;
@@ -8136,15 +8137,6 @@ setup_css(void)
 }
 #endif
 
-void
-welcome(void)
-{
-	startpage_add("<b>Welcome to xombrero %s!</b><p>", version);
-	startpage_add("Details at "
-	    "<a href=https://github.com/conformal/xombrero/wiki>xombrero "
-	    "wiki page</a><p>");
-}
-
 int
 main(int argc, char **argv)
 {
@@ -8396,7 +8388,7 @@ main(int argc, char **argv)
 		fclose(f);
 
 		/* welcome user */
-		welcome();
+		show_welcome = 1;
 	} else {
 		if ((f = fopen(file, "r+")) == NULL)
 			err(1, "startofday");
@@ -8410,7 +8402,7 @@ main(int argc, char **argv)
 				err(1, "fputs");
 
 			/* upgrade, say something smart */
-			welcome();
+			show_welcome = 1;
 		}
 		fclose(f);
 	}
@@ -8551,8 +8543,8 @@ main(int argc, char **argv)
 		open_tabs(NULL, &a);
 	}
 
-	/* see if we have an exception */
-	if (!TAILQ_EMPTY(&spl)) {
+	/* see if we have an exception or a new version */
+	if (show_welcome || !TAILQ_EMPTY(&spl)) {
 		create_new_tab("about:startpage", NULL, focus, -1);
 		focus = 0;
 	}

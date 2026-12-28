@@ -95,6 +95,23 @@ def test_all_pages(t):
         b.shows(f"Plain {title}", "back leaves the internal page")
 
 
+def test_first_start(t):
+    """The first start of a version shows a welcome text, not an error."""
+    def new(b):
+        b.write(".xombrero/startofday", "0.1")
+
+    b = t.browser(prepare=new)
+    b.shows("Welcome", "the first start of a version shows the welcome page")
+    b.is_value("/Exception/.test(document.body.innerText)", "false",
+               "the welcome page reports no error")
+    b.open("about:about", "About")
+    b.open("about:startpage", "Welcome", "the page opens again")
+    b = t.browser("bogus=1\n", prepare=new)
+    b.shows("Startup Exception", "an error at the first start is reported")
+    b.is_value("/Welcome[^]*bogus/.test(document.body.innerText)", "true",
+               "the page has the welcome text and the error")
+
+
 def test_help(t):
     """about:help holds the manual."""
     b = t.browser(url=t.url("/form"))

@@ -1040,6 +1040,7 @@ extern struct alias_list	aliases;
 extern struct mime_type_list	mtl;
 extern struct keybinding_list	kbl;
 extern struct sp_list		spl;
+extern int			show_welcome;
 extern struct user_agent_list	ua_list;
 extern struct http_accept_list	ha_list;
 extern struct cmd_alias_list	cal;
