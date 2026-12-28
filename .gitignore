@@ -18,3 +18,8 @@ linux/ext/
 obj/
 *.so
 __pycache__/
+*.pieo
+.depend.*
+xombrero.full
+xombrero.debug
+xombrero.1.gz

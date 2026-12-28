@@ -36,6 +36,12 @@ CPPFLAGS+= -DXOMBRERO_BUILDSTR=\"$(BUILDVERSION)\"
 
 MANDIR= ${PREFIX}/man/man
 
+# the parts of FreeBSD, NetBSD and DragonFly BSD
+XT_OS!= uname -s | tr A-Z a-z
+.if exists(${.CURDIR}/${XT_OS}/Makefile.inc)
+.include "${.CURDIR}/${XT_OS}/Makefile.inc"
+.endif
+
 EXT= xombrero-ext.so
 
 CLEANFILES += ${.CURDIR}/javascript.h javascript.h tooltip.h help.h xombrero.cat1 xombrero.core ${EXT}
@@ -68,7 +74,8 @@ help.h: ${MAN} man2help.pl
 all: ${EXT}
 
 ${EXT}: ext/xombrero-ext.c
-	${CC} ${EXT_CFLAGS} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS} -fPIC -shared -o $@ \
+	${CC} ${EXT_CFLAGS} ${CPPFLAGS} ${CFLAGS} ${LDFLAGS:N-pie} -fPIC \
+		-shared -o $@ \
 		${.CURDIR}/ext/xombrero-ext.c ${EXT_LDFLAGS}
 
 beforeinstall: ${EXT}
