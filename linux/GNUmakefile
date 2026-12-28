@@ -1,4 +1,8 @@
-LIBS= gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gnutls libbsd x11
+# osx/Makefile sets these two and includes this file
+XT_OS?= linux
+XT_LIBS?= libbsd
+
+LIBS= gtk+-3.0 webkit2gtk-4.1 libsoup-3.0 gnutls $(XT_LIBS) x11
 EXT_LIBS= webkit2gtk-web-extension-4.1 libsoup-3.0
 
 CFLAGS+= -O2 -Wall -ggdb3
@@ -15,7 +19,7 @@ EXTDIR?= $(PREFIX)/lib/xombrero
 XT_CFLAGS+= -DXT_DS_RESOURCE_DIR=\"$(RESDIR)\" -DXT_EXT_DIR=\"$(EXTDIR)\"
 
 SRCS= $(shell ls ../*.c)
-SRCS+= linux.c
+SRCS+= $(XT_OS).c
 OBJS= $(SRCS:.c=.o)
 DEPS= $(addsuffix .depend, $(OBJS))
 
