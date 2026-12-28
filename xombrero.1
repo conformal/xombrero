@@ -1081,38 +1081,30 @@ plugin whitelist.
 .El
 .Pp
 See the
-.Sx FILES
+.Sx CONFIGURATION
 section for additional configuration file entries and details
 that alter runtime behavior.
-.Sh ENVIRONMENT
-.Bl -tag -width "XOMBRERO_EXT_DIRXXX" -compact
-.It Ev XOMBRERO_EXT_DIR
-The directory that contains the web process extension,
-.Pa xombrero-ext.so .
-The default is the directory from the installation.
-.It Ev http_proxy
-Replaces the
-.Cm http_proxy
-setting.
-.El
-.Sh FILES
-.Bl -tag -width "/etc/xombrero.confXXX" -compact
-.It Pa ~/.xombrero.conf
+.Sh CONFIGURATION
 .Nm
-user specific settings.
-.It Pa ~/.xombrero
-.Nm
-scratch directory.
-.El
-.Pp
-.Nm
-tries to open the user specific file,
+reads the settings of the user from
 .Pa ~/.xombrero.conf .
-If that file is unavailable,
-it then uses built-in defaults.
-Any settings saved at runtime will be saved to the file
-.Pa ~/.xombrero/runtime
-and will be loaded as well.
+The option
+.Fl f
+selects a different file.
+If this file is unavailable,
+.Nm
+uses the built-in defaults.
+.Pp
+The pages about:runtime and about:search and the commands that save a whitelist
+entry write to
+.Pa ~/.xombrero/runtime .
+.Nm
+reads this file after
+.Pa ~/.xombrero.conf ,
+so its values have priority.
+The command
+.Cm :set
+does not save a setting.
 .Pp
 The format of the file is \*(Ltkeyword\*(Gt = \*(Ltsetting\*(Gt.
 For example:
@@ -2089,6 +2081,82 @@ Set the work directory where all
 scratch files are stored.
 Default is
 .Cm ~/.xombrero .
+.El
+.Sh ENVIRONMENT
+.Bl -tag -width "XOMBRERO_EXT_DIRXXX" -compact
+.It Ev XOMBRERO_EXT_DIR
+The directory that contains the web process extension,
+.Pa xombrero-ext.so .
+The default is the directory from the installation.
+.It Ev http_proxy
+Replaces the
+.Cm http_proxy
+setting.
+.El
+.Sh FILES
+.Bl -tag -width Ds -compact
+.It Pa ~/.xombrero.conf
+The settings of the user.
+.It Pa ~/.xombrero/
+The directory for all data of
+.Nm .
+The setting
+.Cm work_dir
+selects a different directory.
+.It Pa ~/.xombrero/cache/
+Favicons, the disk cache and the hosts of
+.Cm enable_strict_transport .
+.It Pa ~/.xombrero/certs/
+The certificates that the command
+.Cm cert save
+saves.
+.It Pa ~/.xombrero/certs_cache/
+The certificates for
+.Cm warn_cert_changes .
+.It Pa ~/.xombrero/command_history , search_history
+The commands and the searches, if
+.Cm history_autosave
+is 1.
+.It Pa ~/.xombrero/cookies.keep
+The persistent entries of the cookie whitelist, if
+.Cm enable_cookie_whitelist
+is 1.
+After a crash, the next start uses this file to remove the other cookies.
+.It Pa ~/.xombrero/cookies.txt
+The cookies.
+.It Pa ~/.xombrero/favorites , quickmarks
+The favorites and the quickmarks.
+.It Pa ~/.xombrero/history
+The global history, if
+.Cm save_global_history
+is 1.
+.It Pa ~/.xombrero/js/
+The scripts for
+.Cm enable_js_autorun .
+.It Pa ~/.xombrero/rejected.txt
+The rejected cookies, if
+.Cm save_rejected_cookies
+is 1.
+.It Pa ~/.xombrero/runtime
+The settings that
+.Nm
+saves.
+.It Pa ~/.xombrero/sessions/
+The saved sessions.
+The default session is
+.Pa main_session .
+.It Pa ~/.xombrero/socket
+The socket, if
+.Cm enable_socket
+is 1.
+.It Pa ~/.xombrero/startofday
+The version of
+.Nm
+at the last start.
+.It Pa ~/.xombrero/tmp/
+The files for the external editor.
+.It Pa ~/.xombrero/webkit/
+The storage of web pages.
 .El
 .Sh HISTORY
 .Nm
