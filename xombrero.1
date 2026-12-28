@@ -419,13 +419,15 @@ Commands to exit the browser.
 Quit
 .Pq Cm quitall
 .El
-.Ss Low-Contrast Color Scheme
-These commands toggle the page style between the default CSS and a
-low-contrast color scheme with light grey text on a dark grey background.
+.Ss Page Style
+These commands toggle between the default CSS of a page and a style
+that is easy to read.
+The style has light grey text on a dark grey background if the GTK theme is
+dark, and dark text on a white background if the theme is light.
+It uses the font Inter, or a similar font if Inter is not installed.
 If the
 .Cm userstyle
-setting is changed, that stylesheet will be used instead of the
-low-contrast color scheme.
+setting is changed, that stylesheet will be used instead.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm s
@@ -775,7 +777,7 @@ is not provided, the stylesheet specified by the
 setting will be used.
 This
 .Cm userstyle
-setting is set by default to a low-contrast color scheme.
+setting is set by default to a style that is easy to read.
 .Pp
 Additional stylesheets may be used in addition to that set by
 .Cm userstyle
@@ -1890,7 +1892,7 @@ Set the stylesheet to be used as a default for the
 and
 .Cm userstyle_global
 commands when no extra parameters are given.
-The default is a low-contrast stylesheet.
+The default is a style that is easy to read.
 .It Cm userstyle_global
 When enabled new tabs will automatically be displayed using the custom
 stylesheet specified by the

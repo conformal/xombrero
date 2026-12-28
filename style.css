@@ -1,124 +1,126 @@
 /*
- * NIGHTSHIFT - eye care:
- * A darkening style for all websites.
- * by vetinari - 2009
- * contact: vetinari.userstyles@inode.at
+ * Copyright (c) 2026 Marco Peereboom <marco@peereboom.us>
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-body,html { min-height: 100%!important; }
-
-html, body { background-color:#111!important }
-
-body>*:not(:empty){ background-color:#222!important }
-
-body>*>*:not(:empty){ background-color:#222!important }
-
-body>*>*>*:not(:empty){ background-color:#282828!important }
-
-body>*>*>*>*:not(:empty){ background-color:#282828!important }
-
-body>*>*>*>*>*:not(:empty){ background-color:#383838!important }
-
-body>*>*>*>*>* *{ background-color:#383838!important }
-
-body table[border="0"] td{ background-color:#111!important }
-
-body table table[border="0"] td{ background-color:#333!important }
-
-body table table table[border="0"] td{ background-color:#222!important }
-
-body table table table table[border="0"] td{ background-color:#444!important }
-
-body *:empty{ background-color: #252525!important }
-
-body p:not(:empty), body p *, body h1, body h1 *, body h2, body h2 *, body h3,
-body h3 *, body h4, body h4 *, body h5, body h5 *, body strong>*, body b>*, body
-em>*, body i>*,  body span>*:not(img) { 
-	background:transparent none!important
+/*
+ * The look of a current desktop browser: a font without serifs, one color for
+ * the page, and links without a line.  The colors follow the theme.  All
+ * colors are in these two lists.
+ */
+:root {
+	--xt-page: #ffffff !important;
+	--xt-field: #f1f3f4 !important;
+	--xt-line: #dadce0 !important;
+	--xt-text: #202124 !important;
+	--xt-title: #202124 !important;
+	--xt-link: #1967d2 !important;
+	--xt-seen: #681da8 !important;
+	--xt-hint: #5f6368 !important;
+	--xt-select: rgba(210, 227, 252, .99) !important;
+	--xt-select-text: #202124 !important;
+	color-scheme: light !important;
 }
 
-body h1, body h1 *, body h2, body h2 *, p>strong:only-of-type,
-p>b:only-of-type {
-	color: #a98!important
+@media (prefers-color-scheme: dark) {
+	:root {
+		--xt-page: #202124 !important;
+		--xt-field: #303134 !important;
+		--xt-line: #3c4043 !important;
+		--xt-text: #dadce0 !important;
+		--xt-title: #e8eaed !important;
+		--xt-link: #8ab4f8 !important;
+		--xt-seen: #c58af9 !important;
+		--xt-hint: #9aa0a6 !important;
+		--xt-select: rgba(74, 90, 104, .99) !important;
+		--xt-select-text: #ffffff !important;
+		color-scheme: dark !important;
+	}
+
+	/* bright pictures are less bright until the pointer is on them */
+	img, video {
+		filter: brightness(.75) !important;
+	}
+
+	img:hover, video:hover {
+		filter: none !important;
+	}
 }
 
-body h3, body h3 *, body h4, body h4 *{ color: #aaa!important }
-
-*:not([onclick]):not(input):not(a):not(img):not([class^="UI"]), body
-a:not(:empty), div:not([onclick]) {
-	background-image:none!important;
-	text-indent:0!important
+/* only for text, so that a font with icons keeps its icons */
+:is(body, div, p, li, dt, dd, td, th, blockquote, figcaption, article,
+section, main, aside, header, footer, nav, label, button, input, select,
+textarea, h1, h2, h3, h4, h5, h6):not([class*="icon" i], [class~="fa"],
+[class*="fa-"]) {
+	font-family: "Inter", "Inter Variable", "SF Pro Text", "Helvetica Neue",
+	    "Nimbus Sans", sans-serif !important;
 }
 
-*[onclick] { color:#79a!important }
-
-*[onclick]:hover { color:#99a8aa!important }
-
-body hr {
-	background: #666 none!important;
-	color: #666!important;
-	border:1px solid #666!important;
-	height: 1px!important;
-	overflow:hidden!important;
-	display: block!important
+code, kbd, pre, pre *, samp, tt {
+	font-family: "Menlo", "DejaVu Sans Mono", monospace !important;
 }
 
-* { color: #c0c0c0!important; border-color:#666!important; }
-
-* body a, body a * { color: #B6AA7B!important; }
-
-body a:hover, body a:hover * {
-	color: #D9C077!important;
-	text-decoration: underline!important
+/* one solid color, so that a menu hides the text below it */
+*, ::before, ::after {
+	background-color: var(--xt-page) !important;
+	background-image: none !important;
+	border-color: var(--xt-line) !important;
+	color: var(--xt-text) !important;
+	box-shadow: none !important;
+	text-shadow: none !important;
 }
 
-body img,a[href] img, a[href] button, input[type="image"],*[onclick]:empty, body
-a:empty {
-	opacity:.5!important
+/* no color of its own: the parts of a line, and layers on a picture */
+a, abbr, b, cite, em, i, label, small, span, strong, sub, sup, u, svg, svg *,
+img, video, canvas, :empty:not(input, textarea), ::before, ::after {
+	background-color: transparent !important;
 }
 
-body img:hover,a[href]:hover img, a[href]:hover button, *[onclick]:empty:hover,
-body a:empty:hover {
-	opacity:1!important
+/* only for an icon that does not have a color of its own */
+svg {
+	fill: currentColor;
 }
 
-body input[type], body textarea[name], body input[name], body input[id], body
-select[name]{
-	-moz-appearance:none!important;
-	color: #bbb!important;
-	-moz-border-radius:4px !important;
-	border-width: 1px!important;
-	border-color: #778!important;
-	border-style:solid!important;
-	background:#555 none  !important
+h1, h2, h3, h4, h5, h6, h1 *, h2 *, h3 *, h4 *, h5 *, h6 *, th {
+	color: var(--xt-title) !important;
 }
 
-body select[name] {
-	-moz-appearance:none!important;
-	color: #bbb!important;
-	-moz-border-radius:4px !important;
-	border-width: 1px!important;
-	border-color: #778!important;
-	border-style:solid!important;
-	background-color:#555!important
+a:link, a:link * {
+	color: var(--xt-link) !important;
 }
 
-body input>*, body textarea>* {
-	background:transparent none !important;
-	color: #bbb!important;
-	border-style:solid!important;
-	border-width: 0px!important;
+a:visited, a:visited * {
+	color: var(--xt-seen) !important;
 }
 
-body select * {
-	background-color:transparent !important;
-	color: #bbb!important;
-	border-style:solid!important;
-	border-width: 0px!important;
+a:link, a:visited {
+	text-decoration: none !important;
 }
 
-pre:not(:empty), code:not(:empty) , cite:not(:empty), pre:not(:empty) *,
-code:not(:empty) *, cite:not(:empty)
-* {
-	background-image:url(data:image/gif;base64,R0lGODlhBAAEAIAAABERESIiIiH5BAAAAAAALAAAAAAEAAQAAAIGTACXaHkFADs=)!important;
-	color: #bcc8dc!important;}
+a:hover, a:focus {
+	text-decoration: underline !important;
+}
+
+button, input, select, textarea, code, kbd, pre, pre *, samp, mark {
+	background-color: var(--xt-field) !important;
+}
+
+::placeholder {
+	color: var(--xt-hint) !important;
+}
+
+::selection {
+	background-color: var(--xt-select) !important;
+	color: var(--xt-select-text) !important;
+}
