@@ -3497,17 +3497,17 @@ check_statusbar_style(char **tt)
 int
 set_url_regex(char *value)
 {
-	if (value == NULL || strlen(value) == 0) {
-		if (url_regex)
-			g_free(url_regex);
-		url_regex = g_strdup(XT_DS_URL_REGEX);
-	} else {
-		if (regcomp(&url_re, value, REG_EXTENDED | REG_NOSUB))
-			return (-1);
-		if (url_regex)
-			g_free(url_regex);
-		url_regex = g_strdup(value);
-	}
+	regex_t			re;
+
+	if (value == NULL || strlen(value) == 0)
+		value = XT_DS_URL_REGEX;
+	/* an expression that is not valid must not replace the old one */
+	if (regcomp(&re, value, REG_EXTENDED | REG_NOSUB))
+		return (-1);
+	regfree(&url_re);
+	url_re = re;
+	g_free(url_regex);
+	url_regex = g_strdup(value);
 	return (0);
 }
 
