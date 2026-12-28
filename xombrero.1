@@ -125,32 +125,32 @@ and
 .Fl t
 have priority over the settings in the configuration file.
 .Sh FAST STARTUP
-To open a page, give its address as an argument, or use the command
+To open a page, give its URL as an argument, or use the command
 .Cm open :
 .Pp
 .Dl $ xombrero https://www.openbsd.org
 .Dl :open https://www.openbsd.org
 .Pp
-To browse to a specific address,
+To browse to a specific URL,
 either use the mouse to click on the address bar
 or press
 .Cm F6
 to shift the keyboard focus to the address bar.
-The address is then entered manually.
+The URL is then entered manually.
 .Pp
-While an address is typed,
-the address bar shows a list of the matching addresses from the global history
+While a URL is typed,
+the address bar shows a list of the matching URLs from the global history
 and the favorites.
 In the command prompt,
-the Tab key completes the address of a command such as
+the Tab key completes the URL of a command such as
 .Cm open
 or
 .Cm tabnew
-with the same addresses.
-The text can match the start of an address, or the start of its host name,
+with the same URLs.
+The text can match the start of a URL, or the start of its host name,
 also without
 .Dq www. .
-The completion uses the address of a favorite without a login.
+The completion uses the URL of a favorite without a login.
 It finds a favorite that a different
 .Nm
 process adds when the favorites are shown or changed, or at the next start.
@@ -187,7 +187,7 @@ entry in the configuration file.
 Each key has one action; the last entry for a key replaces the entries before
 it.
 An action can have more than one key.
-The format of the keybinding entry is as follows:
+The format of the entry is as follows:
 .Pp
 .D1 keybinding = (:)action,(!)(modifiers)key
 .Pp
@@ -231,23 +231,23 @@ Actions may be any xombrero command that can be run from the command
 prompt.
 There is one additional action,
 .Cm unbind ,
-which will unbind any previous actions to that keybinding.
+which will unbind any action of that key.
 .Pp
 If the action begins with a colon, the action will be entered into the
 command prompt instead of being executed.
 For example, "keybinding = :session open ,M1-s" will open the command
-prompt with ":session open " entered when using the M1-s keybinding.
+prompt with ":session open " entered when using the M1-s key.
 .Pp
-Keybindings which open the command prompt may also include the string
-<uri>, which will be replaced by the current tab's URI.
+Key bindings which open the command prompt may also include the string
+<uri>, which will be replaced by the current tab's URL.
 For example, "keybinding = :open <uri>,F10" will open the command
-prompt with <uri> replaced with the current URI.
+prompt with <uri> replaced with the current URL.
 .Pp
-A URI can contain a login, for example http://user:password@host/.
+A URL can contain a login, for example http://user:password@host/.
 .Nm
-uses the login to load the page, but removes it from the current URI.
+uses the login to load the page, but removes it from the current URL.
 The screen, the clipboard, scripts, the global history, favorites,
-quickmarks and sessions get the URI without the user name and the password.
+quickmarks and sessions get the URL without the user name and the password.
 A session that is opened again can therefore ask for the password.
 The command history keeps each command as it was typed.
 .Pp
@@ -258,7 +258,7 @@ Such a key also replaces a GTK key for the entry.
 .Pp
 The
 .Cm clearall
-key word is special and is meant to reset the key binding list to the GTK+
+keyword is special and is meant to reset the key binding list to the GTK
 and WebKit defaults.
 This keyword should be the first
 .Cm keybinding
@@ -268,7 +268,7 @@ Shift should be used sparingly since it gets in the way of non-USA keyboards.
 See the accompanying configuration file for examples.
 .Pp
 The various bindings are documented below.
-The relevant keybinding action is given afterwards, in parentheses.
+The action is given afterwards, in parentheses.
 .Ss Modes
 These commands are used to focus or unfocus input on the default input of a web
 page.
@@ -426,13 +426,13 @@ Show or hide the status bar
 .Pq Cm statustoggle
 .It Cm C-Return
 In the address bar, add "www." before the text and ".com" after it, and open
-the address; in the search entry, show the search result in a new tab
+the URL; in the search entry, show the search result in a new tab
 .Pq Cm modentry
 .It Cm M1-a
-Add 1 to the last number between two slashes in the address
+Add 1 to the last number between two slashes in the URL
 .Pq Cm urlmod plus
 .It Cm M1-A
-Subtract 1 from the last number between two slashes in the address
+Subtract 1 from the last number between two slashes in the URL
 .Pq Cm urlmod min
 .It Cm M1-r
 Run the script of the setting default_script
@@ -454,10 +454,10 @@ These commands then are used to create, destroy, and move between tabs.
 .It Cm C-MB1, MB2
 Open new tab with the clicked link
 .It Cm C-t
-Create new tab with focus in URL entry
+Create new tab with focus in the address bar
 .Pq Cm tabnew
 .It Cm C-T
-Create new tab with focus in URL entry as the last tab in the browser
+Create new tab with focus in the address bar as the last tab in the browser
 .Pq Cm 999tabnew
 .It Cm C-w
 Destroy current tab
@@ -501,16 +501,16 @@ and
 .Cm C-Page_Down
 to go to the previous and the next tab.
 MB2 on a compact tab closes this tab.
-.Ss Yanking and pasting
+.Ss Copying and pasting
 These commands copy and paste text to and from the clipboard.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm p
-Open the address from the primary selection, or from the clipboard if there is
+Open the URL from the primary selection, or from the clipboard if there is
 no primary selection
 .Pq Cm pasteuricur
 .It Cm P
-Open the same address in a new tab
+Open the same URL in a new tab
 .Pq Cm pasteurinew
 .It Cm y
 Copy the current URL into the primary selection and the clipboard
@@ -560,7 +560,7 @@ To keep this style for all pages, set
 to 1.
 If the
 .Cm userstyle
-setting is changed, that stylesheet will be used instead.
+setting is changed, that style sheet will be used instead.
 .Pp
 .Bl -tag -width Ds -offset indent -compact
 .It Cm s
@@ -701,7 +701,7 @@ The title can be overridden by specifying
 .It Cm favedit
 Show favorites list and links to remove entries.
 .It Cm fullscreen , f
-Toggle hiding tabs and url entry toolbar.
+Hide or show the tabs and the toolbar.
 .It Cm h , hist , history
 Show global history.
 .It Cm help
@@ -740,18 +740,18 @@ See
 .Cm enable_js_host_whitelist .
 .Pp
 Select
-.Pa Permit
+.Cm Permit
 to add a host to the session list of
 .Cm js_host_wl .
 Select
-.Pa Save
+.Cm Save
 to add a host to the persistent list.
 Select
-.Pa Remove
+.Cm Remove
 to remove a host until
 .Nm
 starts again.
-Then select the address at the top to load the page again.
+Then select the URL at the top to load the page again.
 .It Cm js hosts show
 Show all persistent and session entries in
 .Cm js_host_wl .
@@ -841,7 +841,7 @@ and reload all current tabs.
 .It Cm run_script Op Ar path_to_script
 Run the script
 .Ar path_to_script
-with the current uri as the argument.
+with the current URL as the argument.
 If
 .Ar path_to_script
 is not provided, the script specified by the
@@ -955,36 +955,36 @@ Open the last closed tab again.
 Permit or block cookies and JavaScript for the domain of the current tab.
 A permitted domain is a session entry in both whitelists.
 .It Cm urlhide , urlh
-Hide url entry and toolbar.
+Hide the toolbar with the address bar.
 .It Cm urlmod plus
-Add 1 to the last number between two slashes in the address and open it.
+Add 1 to the last number between two slashes in the URL and open it.
 .It Cm urlmod , urlmod min
-Subtract 1 from the last number between two slashes in the address and open it.
+Subtract 1 from the last number between two slashes in the URL and open it.
 .It Cm urlshow , urls
-Show url entry and toolbar.
+Show the toolbar with the address bar.
 .It Cm userstyle Op Ar stylesheet
-Toggle the current tab between using the custom stylesheet
+Toggle the current tab between using the custom style sheet
 .Ar stylesheet
 and the page's default CSS.
 If
 .Ar stylesheet
-is not provided, the stylesheet specified by the
+is not provided, the style sheet specified by the
 .Cm userstyle
 setting will be used.
 This
 .Cm userstyle
 setting is set by default to a style that is easy to read.
 .Pp
-Additional stylesheets may be used in addition to that set by
+Additional style sheets may be used in addition to that set by
 .Cm userstyle
-by specifying additional keybindings.
+by specifying additional key bindings.
 For example,
 .Pp
 .D1 keybinding = userstyle ~/style.css,v
 .D1 keybinding = userstyle_global ~/style.css,V
 .Pp
 will map toggling between ~/style.css to the v and V keys while
-keeping the stylesheet specified by
+keeping the style sheet specified by
 .Cm userstyle
 mapped to the s and S keys.
 .It Cm userstyle_global Op Ar stylesheet
@@ -1004,7 +1004,7 @@ See the
 command for more details.
 .El
 .Sh BUFFER COMMANDS
-In addition to shortcuts and commands
+In addition to key bindings and commands
 .Nm
 provides buffer commands.
 Buffer commands are short, multi character
@@ -1020,92 +1020,92 @@ In the following list
 denotes the argument a buffer command accepts.
 Buffer commands are
 defined as extended regular expressions.
-Note that if a character is used as a shortcut it will not be interpreted
+Note that if a character is used as a key binding it will not be interpreted
 as the beginning of a buffer command.
 This is the case with
 .Cm 0 .
 .Pp
 .Bl -tag -width "['][a-zA-Z0-9]XXX" -offset indent -compact
 .It Cm gg
-go to the top of the page
+Go to the top of the page
 .It Cm gG
-go to the bottom of the page
+Go to the bottom of the page
 .It Cm [0-9]+%
-go to the
+Go to the
 .Cm arg
 percent of the page
 .It Cm zz
-go to 50% of the page
+Go to 50% of the page
 .It Cm [0-9]*gu
-go
+Go
 .Cm arg
 levels up.
 If
 .Cm arg
 is missing, 1 is assumed.
 Going a
-level up means going to a URI obtained from the current one by removing
+level up means going to a URL obtained from the current one by removing
 the last slash ('/') character and everything that follows it
 .It Cm gU
-go to the root level, i.e. going up as many levels as possible.
+Go to the root level, i.e. going up as many levels as possible.
 .It Cm gh
-open the home page in the current tab
+Open the home page in the current tab
 .It Cm m[a-zA-Z0-9]
-set a mark denoted by
+Set a mark denoted by
 .Cm arg
 at the current page position.
 These marks behave like those in vi or
 less.
 Each tab has its own marks, and a page load removes them.
 .It Cm ['][a-zA-Z0-9']
-go to the position where mark
+Go to the position where mark
 .Cm arg
 was set.
 The special mark "'" points to the page position before the last jump.
 The jumps are "gg", "gG", "zz", "%", "'", G, End, Home, 0 and $.
 .It Cm M[a-zA-Z0-9]
-set the current uri as quickmark
+Set the current URL as quickmark
 .Cm arg
 .It Cm go[a-zA-Z0-9]
-open the uri marked as quickmark
+Open the URL marked as quickmark
 .Cm arg
 in the current tab
 .It Cm gn[a-zA-Z0-9]
-open the uri marked as quickmark
+Open the URL marked as quickmark
 .Cm arg
 in a new tab
 .It Cm [0-9]+t
-activate tab number
+Activate tab number
 .It Cm g0
-go to first tab
+Go to first tab
 .It Cm g$
-go to last tab
+Go to last tab
 .It Cm [0-9]*gt
-go to the next tab, or to tab number
+Go to the next tab, or to tab number
 .Cm arg
 .It Cm [0-9]*gT
-go to the previous tab, or go back
+Go to the previous tab, or go back
 .Cm arg
 tabs
 .It Cm ZZ
-quit
+Quit
 .Nm
 .It Cm ZR
-restart
+Restart
 .Nm
 .It Cm zi
-zoom in by 4%
+Zoom in by 4%
 .It Cm zo
-zoom out by 4%
+Zoom out by 4%
 .It Cm z0
-set zoom level to
+Set zoom level to
 .Cm default_zoom_level
 .It Cm [0-9]+Z
-set zoom level to
+Set zoom level to
 .Cm arg
 %
 .It Cm [0-9]+:\&
-open the command prompt with
+Open the command prompt with
 .Cm arg
 before the command, for example 3:tabclose
 .El
@@ -1138,50 +1138,50 @@ in the configuration file.
 .Pp
 .Bl -tag -width "downloadsXXX" -offset indent -compact
 .It Cm about
-show the about screen
+Show the about screen
 .It Cm allthethings
-show the internal properties of the web view and the windows
+Show the internal properties of the web view and the windows
 .It Cm blank
-show a blank screen
+Show a blank screen
 .It Cm certs
-show the certificates in the file of
+Show the certificates in the file of
 .Cm ssl_ca_file
 .It Cm cookiejar
-show the cookiejar screen
+Show the cookiejar screen
 .It Cm cookiewl
-show the cookie whitelist screen
+Show the cookie whitelist screen
 .It Cm downloads
-show the downloads screen
+Show the downloads screen
 .It Cm favorites
-show the favorites screen
+Show the favorites screen
 .It Cm help
-show this manual
+Show this manual
 .It Cm history
-show the history screen
+Show the history screen
 .It Cm https
-show the HTTPS force list screen
+Show the HTTPS force list screen
 .It Cm jshosts
-show the hosts that supply scripts to the current page
+Show the hosts that supply scripts to the current page
 .It Cm jshostwl
-show the script host whitelist screen
+Show the script host whitelist screen
 .It Cm jswl
-show the JavaScript whitelist screen
+Show the JavaScript whitelist screen
 .It Cm marco
-show a random quote
+Show a random quote
 .It Cm plwl
-show the plugin whitelist screen
+Show the plugin whitelist screen
 .It Cm runtime
-show the settings in a form that can change and save them
+Show the settings in a form that can change and save them
 .It Cm search
-show the screen to select a search engine
+Show the screen to select a search engine
 .It Cm set
-show the settings screen
+Show the settings screen
 .It Cm stats
-show the statistics screen
+Show the statistics screen
 .It Cm startpage
-show the problems that the browser found when it started
+Show the welcome text and the problems that the browser found when it started
 .It Cm webkit
-show the WebKit settings of the current tab
+Show the WebKit settings of the current tab
 .El
 .Sh WHITELISTS
 Most users should set
@@ -1485,20 +1485,20 @@ See the default config file for more details.
 .It Cm cmd_alias
 This setting is used to define an alias for a command.
 The syntax of this setting is
-.Pa cmd_alias = alias,cmd .
+.Cm cmd_alias = alias,cmd .
 For example, if you wanted to set an alias for the
-.Pa tabnew
+.Cm tabnew
 command to
-.Pa tn ,
+.Cm tn ,
 add the line
-.Pa cmd_alias = tn,tabnew
+.Cm cmd_alias = tn,tabnew
 to your
 .Pa ~/.xombrero.conf .
 This setting may not begin with a number.
 .It Cm cmd_font
 Set the command prompt font.
 E.g.
-.Pa cmd_font = monospace bold 12 .
+.Cm cmd_font = monospace bold 12 .
 The default is "monospace normal 9".
 .It Cm color_visited_uris
 When enabled
@@ -1527,9 +1527,9 @@ This is a cookie whitelist item.
 Use multiple times to add multiple entries.
 Valid entries are for example *.moo.com and the equivalent .moo.com.
 This matches both moo.com, as well as all subdomains.
-A fully qualified host is also valid and is for example www.moo.com or
+The complete name of a host is also valid and is for example www.moo.com or
 moo.com.
-Fully qualified hosts do not modify whitelist settings for any
+Such entries do not modify whitelist settings for any
 subdomains.
 In the cookie whitelist, such an entry does not permit a cookie that a site
 sets for its complete domain.
@@ -1538,17 +1538,17 @@ If a login does not work, use the entry .moo.com or the command
 A port number at the end of such an entry is ignored.
 .Pp
 Unix extended regular expressions may also be used to match any set of
-FQDNs.
+hosts.
 Regular expressions must begin with the prefix "re:".
 As an example, the regular expression equivalent to moo.com would be
-.Pa re:^moo\e.com$ ,
+.Cm re:^moo\e.com$ ,
 and the equivalent to .moo.com would be
-.Pa re:^(.*\e.)*moo\e.com$ .
+.Cm re:^(.*\e.)*moo\e.com$ .
 If using regular expressions for whitelist items, be careful to not
 accidentally match other domains;
 you will almost always want to add the ^ and $ characters to the
 beginning and end of the regex so that, for example,
-.Pa re:moo\e.com
+.Cm re:moo\e.com
 would not match not-moo.com.
 .Nm
 does not remove a port number from a regular expression.
@@ -1584,11 +1584,11 @@ See
 for the permitted values.
 .It Cm custom_uri
 This setting provides the ability to run custom executables for
-special URIs.
+special URLs.
 The syntax for this setting is
-.Pa custom_uri\ =\ protocol,command .
-The URI is passed as a single argument to
-.Pa command
+.Cm custom_uri\ =\ protocol,command .
+The URL is passed as a single argument to
+.Cm command
 to be parsed and executed.
 The command cannot contain arguments; use a script if the program needs them.
 .Pp
@@ -1600,18 +1600,18 @@ WebKit does not tell which frame of a page asks for the address.
 Thus a frame can also use the action.
 .Pp
 For example, to add the ability to use custom
-.Pa mailto
-URIs, add the setting
-.Pa custom_uri = mailto,command
+.Cm mailto
+URLs, add the setting
+.Cm custom_uri = mailto,command
 where
-.Pa command
+.Cm command
 is a program that will parse the
-.Pa mailto
-URI and open your mail client.
+.Cm mailto
+URL and open your mail client.
 .It Cm default_font_family
 Set the font family for the text of web pages that do not select a font.
 The value is the name of one installed font, for example
-.Pa default_font_family = DejaVu Serif .
+.Cm default_font_family = DejaVu Serif .
 Do not add a style or a size.
 A list with commas is not valid.
 If the font is not installed, WebKit uses a different font.
@@ -1873,17 +1873,17 @@ The default is 1.
 .It Cm encoding
 Set the default encoding.
 E.g.
-.Pa encoding = ISO-8859-1 .
+.Cm encoding = ISO-8859-1 .
 The default is UTF-8.
 .It Cm external_editor
 Set which editor to use for external editing.
 The string <file> will be replaced by the current filename.
 E.g.
-.Pa external_editor = gvim -f <file>
+.Cm external_editor = gvim -f <file>
 Note!
 .Cm xombrero
 relies on the editor
-.Pa not forking
+.Em not forking
 into the background.
 The default is empty.
 .It Cm fancy_bar
@@ -1905,7 +1905,7 @@ This setting is used to define the domains of sites that should be
 only accessed over the HTTPS scheme.
 Any requests to these domains over HTTP will be rewritten to use HTTPS
 instead.
-This does not change a WebSocket address (ws://).
+This does not change a WebSocket URL (ws://).
 A page without TLS can open such a connection to a listed domain.
 This setting needs the web process extension, see
 .Ev XOMBRERO_EXT_DIR .
@@ -1920,12 +1920,12 @@ puts it in the G_TLS_GNUTLS_PRIORITY environment variable.
 If the string is not valid,
 .Nm
 ignores it and shows an error on the start page.
-This may be used to change the supported TLS/SSL versions and the
+This may be used to change the supported TLS versions and the
 ciphers that are used when making HTTPS connections.
 .Pp
 See the section "Priority Strings" of the GnuTLS documentation.
 For example, to disable TLS 1.0 and TLS 1.1, change this setting to
-.Pa NORMAL:-VERS-TLS1.0:-VERS-TLS1.1 .
+.Cm NORMAL:-VERS-TLS1.0:-VERS-TLS1.1 .
 .Pp
 If the G_TLS_GNUTLS_PRIORITY environment variable is already set, this
 setting has no effect.
@@ -1947,15 +1947,15 @@ The default is 0.
 To simplify configuring
 .Nm
 allows you to pick between two GUI modes:
-.Pa classic
+.Cm classic
 and
-.Pa minimal .
+.Cm minimal .
 The default is classic.
 In the
-.Pa classic
+.Cm classic
 mode the GUI looks similar to that of most mainstream browsers.
 While in
-.Pa minimal
+.Cm minimal
 mode the GUI looks more vi-like.
 One can get a GUI between the two by
 tweaking the low-level GUI settings found under the advanced GUI setting
@@ -1978,7 +1978,7 @@ Upon restarting
 .Nm
 the saved command and search history will be restored.
 The default is 0.
-The file gets each command as it was typed, also a password in a URI.
+The file gets each command as it was typed, also a password in a URL.
 .It Cm home
 Homepage in URL format.
 The default is
@@ -2037,7 +2037,7 @@ If set to 0, the http_proxy will be disabled at startup.
 The user can later
 enable the proxy with the
 .Cm proxy toggle
-command or keybinding.
+command or its key.
 The default is 1.
 .It Cm icon_size
 Permits icon sizes to be changed if
@@ -2092,7 +2092,7 @@ See
 for semantics and more details.
 .It Cm keybinding
 Sets the action of a key, for example
-.Pa keybinding = tabnew,C-t .
+.Cm keybinding = tabnew,C-t .
 The value clearall removes all key bindings.
 See
 .Sx KEY BINDINGS .
@@ -2111,18 +2111,18 @@ The default is 5.
 .It Cm mime_type
 Sets an action for a specific or default MIME type.
 For example, to view a pdf with zathura set
-.Pa mime_type = application/pdf,zathura .
+.Cm mime_type = application/pdf,zathura .
 To set a default value use *, for example,
-.Pa mime_type = video/*,mpv .
+.Cm mime_type = video/*,mpv .
 .Pp
 The action is the name of one program without arguments.
 Do not write a space after the comma.
 The program gets the URL of the file, without a user name and a password.
 Not all programs can load a URL.
 Write
-.Pa @
+.Cm @
 in front of the MIME type to download the file first, for example
-.Pa mime_type = @application/pdf,mupdf .
+.Cm mime_type = @application/pdf,mupdf .
 Then
 .Nm
 saves the file in
@@ -2139,7 +2139,7 @@ does not start the program and shows a message.
 .Pp
 When a download is complete, the action for the type of the file starts, also
 without
-.Pa @ .
+.Cm @ .
 This also needs an action of the user.
 .It Cm minimum_font_size
 Set the smallest font size of web pages in pixels.
@@ -2156,7 +2156,7 @@ for the permitted values.
 .It Cm oops_font
 Set the font used to display error messages.
 E.g.
-.Pa oops_font = monospace bold 12 .
+.Cm oops_font = monospace bold 12 .
 The default is "monospace normal 9".
 .It Cm pl_wl
 This setting has no effect, see
@@ -2370,7 +2370,7 @@ A component is empty if it has no information, for example at a zoom of 100%.
 .It Cm statusbar_font
 Set the status bar font.
 E.g.
-.Pa statusbar_font = monospace bold 12 .
+.Cm statusbar_font = monospace bold 12 .
 The default is "monospace normal 9".
 .It Cm statusbar_style
 The text in the status bar:
@@ -2420,7 +2420,7 @@ minimal.
 .It Cm tabbar_font
 Set the compact tab bar font.
 E.g.
-.Pa tabbar_font = monospace bold 12 .
+.Cm tabbar_font = monospace bold 12 .
 The default is "monospace normal 9".
 .It Cm tabless
 Disable tabs, and open new windows instead.
@@ -2452,7 +2452,7 @@ A site can thus see that the two values are different.
 This setting needs the web process extension, see
 .Ev XOMBRERO_EXT_DIR .
 .It Cm userstyle
-Set the stylesheet to be used as a default for the
+Set the style sheet to be used as a default for the
 .Cm userstyle
 and
 .Cm userstyle_global
@@ -2461,13 +2461,13 @@ The value is a full path; ~ is possible.
 If this is not set, the commands use a style that is easy to read.
 .It Cm userstyle_global
 When enabled new tabs will automatically be displayed using the custom
-stylesheet specified by the
+style sheet specified by the
 .Cm userstyle
 setting.
 A change at runtime also applies to all open tabs.
 The default is 0.
 .It Cm warn_cert_changes
-When enabled all SSL certificates from HTTPS websites will be
+When enabled all certificates from HTTPS websites will be
 cached in the
 .Cm ~/.xombrero/certs_cache/
 directory.
