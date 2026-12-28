@@ -21,8 +21,10 @@ import os
 import re
 import signal
 import socket
+import subprocess
 import time
 
+import isolation
 from timing import LIMIT, SLOW, stays, wait_for
 
 
@@ -306,8 +308,8 @@ def test_single_instance(t):
     result = b.run_again("-e", f"tabnew {t.url('/plain')}")
     b.shows("Plain", "the option -e sends a command")
     result = b.run_again("-e")
-    t.check(result.returncode == 0 and "url" in result.stderr,
-            "-e without a command shows the usage",
+    t.check(result.returncode == 1 and "url" in result.stderr,
+            "-e without a command is an error and shows the usage",
             f"status {result.returncode}: {result.stderr[-300:]}")
     b.restart()
     t.check(b.window and b.process.poll() is None,
@@ -315,3 +317,16 @@ def test_single_instance(t):
     b.shows(re.compile("Form|Single|Plain"), "the tabs are there again")
     send(b, f"tabnew {t.url('/plain', id='end')}".encode() + b"\0")
     b.shows("Plain end", "the socket works after the restart")
+
+
+def test_no_display(t):
+    """-V and a wrong option work without a display."""
+    env = isolation.environment(t.new_home(), {}, t.library, t.program)
+    for option, status, wanted in (("-V", 0, t.version), ("-x", 1, "url ..."),
+                                   ("--none", 1, "url ...")):
+        result = subprocess.run([t.program, option], env=env, text=True,
+                                stdin=subprocess.DEVNULL, capture_output=True,
+                                timeout=60 * SLOW)
+        t.check(result.returncode == status and wanted in result.stderr,
+                f"{option} ends with the status {status} and its text",
+                f"{result.returncode} {result.stderr}")
