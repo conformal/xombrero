@@ -154,3 +154,13 @@ def test_markup_name(t):
     b.is_value("[...document.querySelectorAll('td')].some("
                "x=>x.textContent==\"_xi_&'x.bin\")", "true",
                "the list shows the safe name as text")
+
+
+def test_same_name(t):
+    """Files with the same name that start together do not replace a file."""
+    b = t.browser(url=t.url("/own-download", way="frame", click=1))
+    b.shows("Own frame", "a page loads")
+    b.click()
+    t.check(wait_for(lambda: len(b.files("dl")) == 5 and all(
+        len(b.read(f"dl/{name}")) == 5000 for name in b.files("dl"))),
+            "one click downloads five files", b.files("dl"))
