@@ -2352,7 +2352,7 @@ set_enable_cache(char *value)
 	const char	*errstr;
 
 	if (value == NULL || strlen(value) == 0)
-		enable_cache = 1;
+		enable_cache = 0;
 	else {
 		tmp = (int)strtonum(value, 0, 1, &errstr);
 		if (errstr)
@@ -3469,12 +3469,8 @@ set_statusbar_style_rt(char *value)
 		if (statusbar_style == XT_DS_STATUSBAR_STYLE)
 			return (0);
 		statusbar_style = XT_DS_STATUSBAR_STYLE;
-	} else {
-		if (!strcmp(value, "url"))
-			statusbar_style = XT_STATUSBAR_URL;
-		else if (!strcmp(value, "title"))
-			statusbar_style = XT_STATUSBAR_TITLE;
-	}
+	} else if (set_statusbar_style(NULL, value))
+		return (-1);
 
 	/* apply changes */
 	TAILQ_FOREACH(t, &tabs, entry) {
