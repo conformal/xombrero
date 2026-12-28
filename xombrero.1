@@ -635,10 +635,9 @@ Without this setting, the command shows an error.
 Display the certificates that the current HTTPS page sent.
 .It Cm cert save
 Save certificate into a local store.
-The next time the site is visited it is compared against the store.
-If the certificate matches,
-the address bar will be blue;
-if it doesn't the bar will be red.
+The next time the site is visited it is compared against the store, and the
+address bar shows the result, see
+.Sx CERTIFICATES .
 A saved certificate does not make a site trusted.
 To trust it, use
 .Cm ssl_ca_file .
@@ -1281,6 +1280,36 @@ command does not apply to a local file.
 .Pp
 When a permitted page replaces a page without permission, a frame of the old
 page that loads at that moment can rarely run a script.
+.Sh CERTIFICATES
+The color of the address bar tells the state of the certificate of an HTTPS
+page:
+.Pp
+.Bl -tag -width "yellowXXX" -offset indent -compact
+.It blue
+The certificate is the same as the certificate that
+.Cm cert save
+saved.
+.It green
+The certificate is trusted.
+.It yellow
+The certificate is not trusted.
+.It red
+The certificate is not the same as the saved certificate, or there is no
+certificate, for example after a failed load.
+If the certificate is a different one,
+.Nm
+shows a message.
+.El
+.Pp
+The setting
+.Cm ssl_ca_file ,
+or else the trust store of the system, decides if a certificate is trusted.
+Only a page with a trusted certificate loads, unless
+.Cm ssl_strict_certs
+is 0.
+The colors tell nothing about the images, the scripts and the frames of a page.
+To get a warning page when a certificate changes, set
+.Cm warn_cert_changes .
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from
@@ -1317,6 +1346,29 @@ For example:
 .Pp
 Enabling or disabling an option is done by using 1 or 0 respectively.
 .Pp
+The page about:runtime shows and changes the settings while
+.Nm
+runs, and the command
+.Cm :set
+changes them until
+.Nm
+exits.
+These settings need a new start:
+.Bd -ragged -offset indent
+.Cm alias , allow_volatile_cookies , anonymize_headers , browser_mode ,
+.Cm cmd_alias , cookie_wl , custom_uri , download_dir , edit_mode ,
+.Cm enable_socket , encoding , force_https , gnutls_priority_string ,
+.Cm gui_mode , history_autosave , http_accept , http_proxy_starts_enabled ,
+.Cm icon_size , include_config , js_host_wl , js_wl , keybinding ,
+.Cm max_connections , max_host_connections , mime_type , pl_wl ,
+.Cm preload_strict_transport , read_only_cookies , resource_dir ,
+.Cm save_global_history , save_rejected_cookies , single_instance ,
+.Cm statusbar_elems , tabless , user_agent , window_height , window_maximize ,
+.Cm window_width
+and
+.Cm work_dir .
+.Ed
+.Pp
 The file supports the following keywords:
 .Pp
 .Bl -tag -width "enable_cookie_whitelistXXX" -offset indent -compact
@@ -1329,18 +1381,19 @@ For example, if g,http://www.google.com/search?q=%s is defined as an alias,
 then the URL http://www.google.com/search?q=foo is loaded when navigating to
 "g foo".
 .It Cm allow_insecure_content
-If set, all content referenced by a page will be loaded.
-If unset, encrypted pages will refuse to load content that is linked
-from an insecure location.
+If this is 1,
+.Nm
+loads all content of a page.
+If this is 0, an encrypted page cannot load content from an insecure location.
 WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
-The default value is 0.
+The default is 0.
 .It Cm allow_insecure_scripts
-If set, all scripts referenced by a page will be loaded and run using
-the current JavaScript policy.
-If unset, encrypted pages will refuse to run scripts that are linked
-from an insecure location.
+If this is 1,
+.Nm
+loads all scripts of a page and runs them, if the page can run JavaScript.
+If this is 0, an encrypted page cannot run scripts from an insecure location.
 WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
-The default value is 0.
+The default is 0.
 .It Cm allow_volatile_cookies
 This setting has an effect only when
 .Cm enable_cookie_whitelist
@@ -1349,6 +1402,7 @@ If set, a site that is not in the cookie whitelist can use cookies until
 .Nm
 exits.
 Unfortunately enabling this does allow for some limited tracking on the web.
+The default is 0.
 .Pp
 WebKit writes these cookies to the cookie file during the session.
 .Nm
@@ -1358,65 +1412,71 @@ If
 does not exit correctly, the next start removes them.
 The same is true for the cookies of session entries in the whitelist.
 .It Cm anonymize_headers
-If set, HTTP headers taken from the
-.Lk https://www.bitrig.org/ "Bitrig website"
-will be used to feed additional values to the
-.Nm xombrero
-HTTP header settings.
-Currently only the User-Agent and Http-Accept headers are modified,
-corresponding to the
+If this is 1,
+.Nm
+adds the entries of the files
+.Pa user-agent-headers
+and
+.Pa http-accept-headers
+in
+.Cm resource_dir
+to the settings
 .Cm user_agent
 and
-.Cm http_accept
-settings, respectively.
-These headers are set after any header settings are read in from your
-.Cm ~/.xombrero.conf .
-Default is 0.
+.Cm http_accept .
+The default is 0.
+.Pp
+The files are a part of the installation and have the headers of other
+browsers.
+A site can see that such a value does not belong to WebKit, and some sites can
+refuse it.
 .It Cm append_next
 When set a new tab is appended after the current tab instead of being appended
 as the last tab.
+The default is 1.
 .It Cm auto_load_images
 If disabled, images will not be loaded automatically.
+The default is 1.
 .It Cm autofocus_onload
 When set a tab that is loaded will attempt to autofocus the default input
 entry.
 This is only done for tabs that are currently visible.
+If this is 0,
+.Nm
+removes the focus that a page gives to an entry.
+The default is 0.
 .It Cm browser_mode
-The
-.Nm
-browser has 3 default operating modes:
-.Pa normal
-(the default),
-.Pa whitelist
-and
-.Pa kiosk .
+The browser has 3 modes.
+The default is normal.
+.Pp
 In the
-.Pa normal
-mode the browser allows all cookies, plugins and JavaScript as any other
-browser would.
-This means that all cookies are saved to persistent storage and that all
-JavaScript and plugins run.
+.Cm normal
+mode, the browser allows all cookies and JavaScript as any other browser would.
+It saves the cookies on the disk.
 .Pp
-On the other hand, using the
-.Pa whitelist
-mode enables whitelists.
-This requires the user to add all the required
-.Pa cookie_wl ,
-.Pa js_wl
+The
+.Cm whitelist
+mode permits cookies and JavaScript only for the sites in
+.Cm cookie_wl
 and
-.Pa pl_wl
-items.
-If a domain does not appear in the whitelists
-.Nm
-disallows cookies, JavaScript and plugin execution.
-If insecure web content or scripts are referenced by a secure website,
-they will be blocked from loading or running.
+.Cm js_wl .
+It also rejects 3rd party cookies, sends the referer only in the same domain,
+sets
+.Cm do_not_track
+to 1 and
+.Cm enable_localstorage
+to 0.
 .Pp
-In
-.Pa kiosk
-mode the browser works just like
-.Pa normal
-mode however the toolbar only has the backward, forward and home button.
+The
+.Cm kiosk
+mode is the same as
+.Cm normal ,
+but the toolbar has only the backward, forward and home buttons.
+It also sets
+.Cm show_tabs
+to 0 and
+.Cm tabless
+to 1.
 .Pp
 This setting must be the first entry in
 .Pa ~/.xombrero.conf
@@ -1438,23 +1498,30 @@ This setting may not begin with a number.
 .It Cm cmd_font
 Set the command prompt font.
 E.g.
-.Pa cmd_font = monospace normal 9 .
+.Pa cmd_font = monospace bold 12 .
+The default is "monospace normal 9".
 .It Cm color_visited_uris
-When enabled (the default)
+When enabled
 .Nm
 will color visited links.
-A script sets the color on each visited link while the web page loads.
+A script sets the color of each visited link after the web page loads.
 The color is not consistent across tabs until the tabs are reloaded.
 .Pp
 This setting leaks history data.
 A web page that can run scripts can read the color of its links.
 Thus the page can find which of these links are in the global history.
 Set this to 0 to prevent this.
+The default is 1.
 .It Cm cookie_policy
-This field delineates the cookie policy.
-Possible values are: no3rdparty, reject 3rd party cookies.
-accept, accept all cookies.
-reject, reject all cookies.
+Which cookies
+.Nm
+accepts:
+.Bd -literal -offset indent
+accept     - accept all cookies
+no3rdparty - no 3rd party cookies
+reject     - reject all cookies
+.Ed
+The default is accept, or no3rdparty in the whitelist mode.
 .It Cm cookie_wl
 This is a cookie whitelist item.
 Use multiple times to add multiple entries.
@@ -1464,20 +1531,24 @@ A fully qualified host is also valid and is for example www.moo.com or
 moo.com.
 Fully qualified hosts do not modify whitelist settings for any
 subdomains.
+In the cookie whitelist, such an entry does not permit a cookie that a site
+sets for its complete domain.
+If a login does not work, use the entry .moo.com or the command
+.Cm cookie save domain .
 A port number at the end of such an entry is ignored.
 .Pp
 Unix extended regular expressions may also be used to match any set of
 FQDNs.
 Regular expressions must begin with the prefix "re:".
 As an example, the regular expression equivalent to moo.com would be
-.Pa ^moo\e.com$ ,
+.Pa re:^moo\e.com$ ,
 and the equivalent to .moo.com would be
-.Pa ^(.*\e.)*moo\e.com$ .
+.Pa re:^(.*\e.)*moo\e.com$ .
 If using regular expressions for whitelist items, be careful to not
 accidentally match other domains;
 you will almost always want to add the ^ and $ characters to the
 beginning and end of the regex so that, for example,
-.Pa moo\e.com
+.Pa re:moo\e.com
 would not match not-moo.com.
 .Nm
 does not remove a port number from a regular expression.
@@ -1500,8 +1571,11 @@ does not accept cookies and does not send the saved cookies.
 The saved cookies stay in the cookie file.
 A change at runtime applies to all tabs.
 It also ends the cookies that are not in the cookie file.
+The default is 1.
 .It Cm ctrl_click_focus
-Give focus in newly created tab instead of opening it in the background.
+If this is 1, a new tab from a link gets the focus.
+This applies to a click with Control, a click with MB2, and a hint.
+The default is 0.
 .It Cm cursive_font_family
 Set the font family that web pages use for the generic family
 .Dq cursive .
@@ -1516,10 +1590,12 @@ The syntax for this setting is
 The URI is passed as a single argument to
 .Pa command
 to be parsed and executed.
+The command cannot contain arguments; use a script if the program needs them.
 .Pp
 A page cannot start the command without an action of the user.
 An action is a click, a key, or an address that the user types.
-Each action starts at most one program.
+Each action starts at most one program: the command of the first entry that
+matches the start of the address.
 WebKit does not tell which frame of a page asks for the address.
 Thus a frame can also use the action.
 .Pp
@@ -1559,8 +1635,12 @@ If this setting is not set, WebKit selects the size, usually 13.
 .It Cm default_script
 Path to the script used as the default value for the run_script
 command.
+The default is empty.
 .It Cm default_zoom_level
-Set the default browsing zoom level.
+Set the default zoom level of web pages as a factor.
+The value 1.5 is 150%.
+A change at runtime applies to all tabs.
+The default is 1.0.
 .It Cm do_not_track
 Sets the HTTP Do Not Track header to tell sites that you wish to be
 opted-out of 3rd-party tracking for the use of behavioral advertising.
@@ -1569,11 +1649,18 @@ suggestion of a user preference.
 Sites may still perform 3rd-party tracking even when this feature is
 enabled.
 A change at runtime applies to the next request of each tab.
+This setting needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
+The default is 0, or 1 in the whitelist mode.
 .It Cm download_dir
-Locations where files are downloaded to.
-This directory must exist and
+The directory where
 .Nm
-validates that during startup.
+saves files.
+.Nm
+creates the directory at the start and sets its mode to 0700.
+The parent directory must exist.
+The default is
+.Pa ~/downloads .
 .It Cm download_mode
 Controls how downloads are handled.
 Possible values are:
@@ -1586,18 +1673,29 @@ add   - add to downloadmanager, but
 The default is "start".
 .It Cm download_notifications
 When enabled a message is shown when downloads are finished.
-Default is 0.
+The default is 0.
+.It Cm edit_mode
+The values are hybrid and vi.
+With vi, a page gets the keys with Control or Alt in insert mode.
+With hybrid, the key bindings also work there.
+The default is hybrid.
 .It Cm enable_autoscroll
-When enabled clicking MB3 will spawn the autoscroll ball, scrolling can
-then proceed by dragging the mouse away from the ball.
+When enabled, a click with MB2 on a page starts the automatic scroll.
+Move the mouse away from the ball to scroll.
+Click again to stop.
+A change at runtime applies to new tabs.
+The default is 0.
 .It Cm enable_cache
-When enabled (disabled by default), web content will be cached into
-memory.
+When enabled, WebKit keeps web content in memory and on the disk, in
+.Pa ~/.xombrero/cache/webkit .
+The default is 0.
 .It Cm enable_cookie_whitelist
 When enabled all cookies must be in the whitelist or they are rejected.
 Additionally whitelisted cookies also enable HTML5 local storage, the
-cache storage, service workers and the private file system for the domain.
+cache storage, service workers and the private file system for the page.
+A frame of a different site in this page can also use this storage.
 The data in this storage stays on disk, also for a session entry.
+The default is 0, or 1 in the whitelist mode.
 .Pp
 When this mode starts,
 .Nm
@@ -1618,22 +1716,27 @@ But it does occur with an empty whitelist if
 .Cm save_rejected_cookies
 is 1.
 .It Cm enable_favicon_entry
-When enabled (the default)
+When enabled
 .Nm
-displays the favicon of the web page at the URI entry.
-This setting
-affects both
+displays the favicon of the web page in the address bar.
+This setting affects both
 .Cm normal
 and
 .Cm compact
 tabs.
+The default is 1.
 .It Cm enable_favicon_tabs
-When enabled (disabled by default)
+When enabled
 .Nm
 displays favicons at each tab.
 This setting only affects
 .Cm compact
 tabs.
+For
+.Cm normal
+tabs, see
+.Cm tab_elems .
+The default is 0.
 .It Cm enable_js_autorun
 Enables support for autorunning JavaScript after page loads.
 When
@@ -1648,9 +1751,10 @@ If
 does not exist,
 .Pa domain.js
 will be tried instead.
-The content of the both default and
-host/domain files are read and executed on each page load.
-Default is 1.
+The content of both the default and the
+host/domain files are read and executed on each load of an http or https page.
+The files also run on a page that cannot run its own scripts.
+The default is 1.
 .Pp
 As an example, if you add the line
 .Ql alert("Hello, world")
@@ -1703,13 +1807,23 @@ If a permitted host sends the browser to a blocked host, the command
 shows the permitted host as blocked.
 .El
 .It Cm enable_js_whitelist
-When enabled all domains must be in the js whitelist in order to run
-JavaScript.
-NOTE: Make sure
+When enabled, the site of a page must be in
+.Cm js_wl
+to run JavaScript.
+A permitted page also runs the scripts and the frames of all other hosts.
+To limit these hosts, see
+.Cm enable_js_host_whitelist .
+When this setting is 1,
 .Cm enable_scripts
-is set to 0.
+does not permit scripts.
+The default is 0, or 1 in the whitelist mode.
 .It Cm enable_localstorage
-Enable html5 Local Storage.
+Enable HTML5 local storage, the cache storage, service workers and the private
+file system.
+If
+.Cm enable_cookie_whitelist
+is 1, this setting has no effect and the cookie whitelist decides.
+The default is 1, or 0 in the whitelist mode.
 .It Cm enable_plugin_whitelist
 When enabled all domains must be in the plugin whitelist in order to run
 plugins.
@@ -1719,7 +1833,14 @@ is set to 0.
 .It Cm enable_plugins
 Enable external plugins such as Flash and Java.
 .It Cm enable_scripts
-Enable JavaScript.
+Let web pages run JavaScript.
+If
+.Cm enable_js_whitelist
+is 1, only
+.Cm js_wl
+decides which pages run scripts.
+Then the value 0 also stops the new windows of the other pages.
+The default is 1, or 0 in the whitelist mode.
 .It Cm enable_socket
 When enabled the first instance of
 .Nm
@@ -1730,22 +1851,25 @@ Using the -n url option on subsequent
 .Nm
 invocations will cause the specified URL to be loaded in a new tab.
 Only a user with identical UID and GID can use this option.
+The default is 0.
 .It Cm enable_spell_checking
 Enables spell checking.
 Preferred languages can be set using
 .Cm spell_check_languages
 option.
+The default is 0.
 .It Cm enable_strict_transport
 Enable support for the Strict-Transport-Security HTTP-header.
 When enabled, sites that set this flag will only be visited via HTTPS.
 When disabled,
 .Nm
 deletes the stored flags at the start and after each page.
-Default value is 1
+The default is 1.
 .It Cm encoding
 Set the default encoding.
 E.g.
 .Pa encoding = ISO-8859-1 .
+The default is UTF-8.
 .It Cm external_editor
 Set which editor to use for external editing.
 The string <file> will be replaced by the current filename.
@@ -1756,11 +1880,15 @@ Note!
 relies on the editor
 .Pa not forking
 into the background.
+The default is empty.
 .It Cm fancy_bar
-Enables a backward, forward, and stop button to the toolbar.
-Additionally if
+Show the backward, forward, stop and JavaScript buttons in the toolbar.
+If
 .Cm search_string
-is set it'll enable an entry box for searches.
+is set, the toolbar also has an entry for searches.
+The default is 1, or 0 with
+.Cm gui_mode
+minimal.
 .It Cm fantasy_font_family
 Set the font family that web pages use for the generic family
 .Dq fantasy .
@@ -1772,6 +1900,10 @@ This setting is used to define the domains of sites that should be
 only accessed over the HTTPS scheme.
 Any requests to these domains over HTTP will be rewritten to use HTTPS
 instead.
+This does not change a WebSocket address (ws://).
+A page without TLS can open such a connection to a listed domain.
+This setting needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
 See
 .Cm cookie_wl
 for semantics.
@@ -1786,30 +1918,34 @@ ignores it and shows an error on the start page.
 This may be used to change the supported TLS/SSL versions and the
 ciphers that are used when making HTTPS connections.
 .Pp
-Full details on how to modify this setting may be found in the GnuTLS
-documentation, Section 8.9: Priority Strings.
-For example, to disable the 128-bit RC4 cipher, change this setting to
-.Pa NORMAL:!ARCFOUR-128 .
+See the section "Priority Strings" of the GnuTLS documentation.
+For example, to disable TLS 1.0 and TLS 1.1, change this setting to
+.Pa NORMAL:-VERS-TLS1.0:-VERS-TLS1.1 .
 .Pp
 If the G_TLS_GNUTLS_PRIORITY environment variable is already set, this
 setting has no effect.
 It also has no effect if glib-networking does not use GnuTLS.
+The default is empty.
 .It Cm guess_search
-When enabled
+When enabled,
 .Nm
-will try to guess if the string you entered, in the URI entry widget or
-the command widget, is a term you want to search for using search_string
-(see below).
-If the string does not contain a dot nor a slash, is not a
-path to a local file and does not resolve to an IP then it is assumed
-to be a search term.
+uses
+.Cm search_string
+to search for a string that does not match
+.Cm url_regex .
+An alias, an about page and a string that starts with http://, https://,
+ftp:// or file:// are not search terms.
+By default a string without a dot between two names is a search term, also
+localhost and /etc/passwd.
+The default is 0.
 .It Cm gui_mode
 To simplify configuring
 .Nm
-allows you pick between two GUI modes:
+allows you to pick between two GUI modes:
 .Pa classic
-(the default) and
+and
 .Pa minimal .
+The default is classic.
 In the
 .Pa classic
 mode the GUI looks similar to that of most mainstream browsers.
@@ -1819,6 +1955,11 @@ mode the GUI looks more vi-like.
 One can get a GUI between the two by
 tweaking the low-level GUI settings found under the advanced GUI setting
 section in the configuration file.
+Put this setting before
+.Cm fancy_bar , show_scrollbars , show_statusbar , show_tabs , show_url
+and
+.Cm tab_style ,
+because it sets them.
 .It Cm hinting_font_size
 The font size, in pixels, of the numbers that the hint mode shows on the
 links.
@@ -1827,10 +1968,11 @@ The default is 10.
 .It Cm history_autosave
 When enabled
 .Nm
-will save all command and search history.
+will save the last 1000 commands and the last 1000 searches.
 Upon restarting
 .Nm
 the saved command and search history will be restored.
+The default is 0.
 The file gets each command as it was typed, also a password in a URI.
 .It Cm home
 Homepage in URL format.
@@ -1840,21 +1982,14 @@ The default is
 Replaces the HTTP Accept header of each request.
 If this setting is set multiple times,
 .Nm
-selects one of the headers for each site.
-A site gets the same header until
+selects one of the headers for each host.
+A host gets the same header until
 .Nm
 exits.
 .Pp
-Please be aware that not all websites report browser headers correctly.
-Most notably, EFF's panopticlick service also reports the HTTP
-Accept-Encoding headers on the same line as the Accept headers.
-If you are trying to find the headers of another browser to model that
-browser's fingerprint, it is recommended to not use panopticlick for
-this reason.
-.Pp
-Note that this setting only rewrites the Accept header for text/html
-requests.
-Other requests will use WebKit's default Accept header.
+This setting changes all requests of a page, also for images and scripts.
+It needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
 .It Cm http_proxy
 Proxy server in URL format.
 The http_proxy or HTTP_PROXY environment variable, if it is not empty,
@@ -1875,6 +2010,10 @@ socks   - try socks5, then socks4a, then socks4
 The certificate of an https proxy must be valid for the IP address of the
 proxy.
 .Pp
+Connections to 127.0.0.1, ::1 and the addresses in fc00::/7 do not use the
+proxy.
+The name localhost uses it.
+.Pp
 For example, for Tor:
 .Bd -literal -offset indent
 http_proxy = socks5://127.0.0.1:9050
@@ -1887,17 +2026,20 @@ writes an error message to the standard error and exits.
 If the value is not valid at runtime,
 .Nm
 shows an error and continues to use the current proxy.
+The default is empty.
 .It Cm http_proxy_starts_enabled
 If set to 0, the http_proxy will be disabled at startup.
 The user can later
 enable the proxy with the
 .Cm proxy toggle
 command or keybinding.
+The default is 1.
 .It Cm icon_size
 Permits icon sizes to be changed if
 .Cm fancy_bar
 is enabled.
-Size 1 is small; 2 is normal; 3 through 6 are progressively larger.
+Sizes 1, 2 and 4 are 16 pixels, 3 is 24, 5 is 32 and 6 is 48.
+The default is 2.
 .It Cm include_config
 This must be a path to another configuration file.
 Configuration files are usually read from top to bottom, however, if
@@ -1913,21 +2055,23 @@ settings set in the included file may be overridden later by settings
 after the include or at runtime using the
 .Cm :set
 command.
-However, database settings (for example,
-.Cm cookie_wl , js_host_wl , js_wl , pl_wl ,
+However, the entries of a whitelist (for example,
+.Cm cookie_wl , js_host_wl
 and
-.Cm keybinding )
-are only ever added to the database, and so the order of an included
-configuration file is not pertinent to these database settings.
+.Cm js_wl )
+are only added, and their order has no effect.
+For
+.Cm keybinding
+and
+.Cm cmd_alias ,
+a later entry replaces an earlier entry for the same key or alias.
 .Pp
 This feature is likely best used as the last item in
 .Pa ~/.xombrero.conf .
 .It Cm js_auto_open_windows
-If enabled, JavaScript will be allowed to automatically open windows
-based on the current
-.Cm browser_mode .
-If disabled, it will never be allowed.
-The default setting is 1 (enabled).
+If this is 1, a script can open a window without an action of the user.
+If this is 0, it cannot.
+The default is 1.
 .It Cm js_host_wl
 This is the name of a host that can supply scripts to the pages of all sites.
 See
@@ -1941,48 +2085,57 @@ This is a JavaScript whitelist item.
 See
 .Cm cookie_wl
 for semantics and more details.
+.It Cm keybinding
+Sets the action of a key, for example
+.Pa keybinding = tabnew,C-t .
+The value clearall removes all key bindings.
+See
+.Sx KEY BINDINGS .
 .It Cm max_connections
 The maximum number of connections that
 .Nm
 can open at once.
 WebKit sets this limit itself, so this setting has no effect.
+The default is 25.
 .It Cm max_host_connections
 The maximum number of connections that
 .Nm
 can open at once to a given host.
 WebKit sets this limit itself, so this setting has no effect.
+The default is 5.
 .It Cm mime_type
 Sets an action for a specific or default MIME type.
-For example, to download and view a pdf using kpdf set
-.Pa mime_type = application/pdf,kpdf .
+For example, to view a pdf with zathura set
+.Pa mime_type = application/pdf,zathura .
 To set a default value use *, for example,
-.Pa mime_type = video/*,mplayer .
-Note that the action is only passed the URL and not all applications are
-capable of dealing with a URL and therefore one might have to create a wrapper
-script to download the content first.
-Alternatively one can add the
-.Pa @
-in front of the MIME type to indicate "download first".
-For example,
-.Pa mime_type = @application/pdf,xpdf .
-When
-.Pa @
-is used, the file will be downloaded to the
-.Pa download_dir
-before the MIME handler is called.
+.Pa mime_type = video/*,mpv .
 .Pp
-The special binary name "donothing" may be used to ignore a MIME type
-without displaying any warnings from being unable to execute the
-binary.
+The action is the name of one program without arguments.
+Do not write a space after the comma.
+The program gets the URL of the file, without a user name and a password.
+Not all programs can load a URL.
+Write
+.Pa @
+in front of the MIME type to download the file first, for example
+.Pa mime_type = @application/pdf,mupdf .
+Then
+.Nm
+saves the file in
+.Cm download_dir
+and gives the name of the file to the program.
+.Pp
+The action "donothing" ignores a MIME type without a message.
 .Pp
 The action starts only for the page itself, not for a frame in the page.
 It also needs a click, a key, or an address that the user types.
 Without this,
 .Nm
-ignores the file and shows a message.
-An action with
-.Pa @
-starts when the download is complete.
+does not start the program and shows a message.
+.Pp
+When a download is complete, the action for the type of the file starts, also
+without
+.Pa @ .
+This also needs an action of the user.
 .It Cm minimum_font_size
 Set the smallest font size of web pages in pixels.
 WebKit makes smaller text larger, also if the page selects the size.
@@ -1998,27 +2151,31 @@ for the permitted values.
 .It Cm oops_font
 Set the font used to display error messages.
 E.g.
-.Pa oops_font = monospace normal 9 .
+.Pa oops_font = monospace bold 12 .
+The default is "monospace normal 9".
 .It Cm pl_wl
 This is a plugin whitelist item.
 See
 .Cm cookie_wl
 for semantics and more details.
 .It Cm preload_strict_transport
-If enabled, a preloaded list of sites which set the HTTP Strict
-Transport Security header will be used to automatically set the
-.Cm force_https
-setting for these sites.
-This is used to prevent SSL stripping attacks when first visiting
-these sites, before they have been added to the strict-transport file.
-This list is comprised of domains chosen by the
+If this is 1,
 .Nm
-authors, as well as domains included in Chromium's preloaded HSTS
-list.
-Default is 1.
+reads a list of sites that need HTTPS, and adds them to
+.Cm force_https .
+This prevents an attack at the first visit, before WebKit knows that such a
+site needs HTTPS.
+.Pp
+The list is small and old.
+It has about 150 entries: domains that the
+.Nm
+authors chose, and some domains of an old list of Chromium.
+All other sites have no protection at the first visit.
+The default is 1.
 .It Cm read_only_cookies
-Do not write the cookie file and discard all new cookies once the session is
-terminated.
+Do not write the cookie file, and discard all new cookies when the browser
+exits.
+The default is 0.
 .It Cm referer
 Control how
 .Dq referer
@@ -2026,23 +2183,32 @@ is handled in http-requests.
 .Bd -literal -offset indent
 always      - always send referer
 never       - never send referer
-same-domain - only send referer if it's
-              for the same public suffix - this means that
-              it's OK for subdomains to refer to each other
-same-fqdn   - only send referer if it's FQDN match
+same-domain - same domain, for
+              example www.moo.com
+              and moo.com
+same-fqdn   - only the same host
 .Ed
 Any other value that is also a valid URL will use this
 custom value as referer. (E.g. you could set it to http://no-referer.com)
-The default value is
-.Dq always .
+The default is always, or same-domain in the whitelist mode.
 A change at runtime applies to the next request of each tab.
+This setting needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
 .It Cm refresh_interval
-Refresh interval while in the download manager.
+The time in seconds between two updates of the download manager.
+The value 0 stops the updates.
 The default is 10.
 .It Cm resource_dir
 Directory that contains various
 .Nm
 resources such as icons.
+If this is not set, it is the directory from the installation.
+Write a full path.
+The default of
+.Cm userstyle
+is the file
+.Pa style.css
+in this directory.
 This is OS-specific and should be handled by the porter.
 .It Cm sans_serif_font_family
 Set the font family that web pages use for the generic family
@@ -2058,19 +2224,27 @@ and restored at startup.
 See the
 .Sx KEY BINDINGS
 section above for how the global history is accessed.
-Global history is not saved to disk by default.
+The default is 0.
 .It Cm save_rejected_cookies
-Saves rejected cookies in cookie format in {work_dir}/rejected.txt.
-All cookies are saved and unlike a cookie jar they are never replaced.
+Saves rejected cookies in cookie format in
+.Pa ~/.xombrero/rejected.txt .
+All rejected cookies are saved and unlike a cookie jar they are never replaced.
 Make sure there is enough disk space to enable this feature.
+The file does not have the cookies that WebKit itself rejects.
+It has the values of the cookies, which can be secret.
 See
 .Cm enable_cookie_whitelist
 for the effect of this setting with an empty whitelist.
+The default is 0.
 .It Cm search_string
-Default search engine string.
+The URL of the search engine.
+The search term replaces the first %s.
 See the
 .Pa xombrero.conf
-file for details.
+file for examples.
+The default is
+.Pa about:search ,
+a page to select a search engine.
 .It Cm serif_font_family
 Set the font family that web pages use for the generic family
 .Dq serif .
@@ -2084,9 +2258,16 @@ The session name is what is currently in use and is described in the
 and
 .Cm session open
 commands.
+The default is 0.
 .It Cm session_timeout
-This value is the time that is added in seconds to a session cookie.
-If it is 0, a session cookie ends with the browser.
+The life of a session cookie, in seconds.
+A session cookie can thus stay on the disk after
+.Nm
+exits.
+If this is 0, a session cookie ends with the browser.
+The default is 3600.
+This setting has no effect with
+.Cm read_only_cookies .
 .Pp
 .Nm
 adds the time after WebKit stores the cookie.
@@ -2094,13 +2275,22 @@ If a site changes the same cookie at that moment, the change can be lost.
 Set this to 0 if a site has a problem with its login.
 .It Cm show_scrollbars
 Enable or disable the showing of the horizontal and vertical scrollbars.
-Disabling this setting requires GTK3.
+The default is 1, or 0 with
+.Cm gui_mode
+minimal.
 .It Cm show_statusbar
 Enable or disable showing the status bar.
+The default is 0, or 1 with
+.Cm gui_mode
+minimal.
 .It Cm show_tabs
 Enable or disable showing tabs.
+The default is 1, or 0 in the kiosk mode.
 .It Cm show_url
-Enable or disable showing the url and toolbar.
+Enable or disable showing the toolbar with the address bar.
+The default is 1, or 0 with
+.Cm gui_mode
+minimal.
 .It Cm single_instance
 If set and
 .Cm enable_socket
@@ -2109,22 +2299,24 @@ is enabled only one
 will be permitted to run.
 If there is a URL specified it will be opened in a new tab in the already
 running
-.Nm
-session.
+.Nm .
+The default is 0.
 .It Cm spell_check_languages
-The languages to be used for spell checking, separated by commas.
-For example,
-en_US.
+The languages to be used for spell checking, separated by commas without a
+space, for example en_US,de_DE.
+The default is en_US.
 .It Cm ssl_ca_file
 If set to a valid PEM file,
 .Nm
 compares the certificate of each page with it.
-The URL bar will be colored green (or blue when saved) when the certificate is
-trusted and yellow when untrusted.
+See
+.Sx CERTIFICATES
+for the color of the address bar.
 .Pp
 If
 .Cm ssl_ca_file
 is not set, the trust store of the system is used.
+The default is empty.
 .Pp
 This file does not replace the trust store of the system.
 WebKit has no function for a private trust store.
@@ -2148,8 +2340,8 @@ Reload the page to see the missing part.
 .El
 .Pp
 WebKit only supports a single PEM file.
-Many operating systems or distributions have many PEM files.
-One can simply concatenate all separate files into one large one.
+If the system has many PEM files,
+one can simply concatenate all separate files into one large one.
 E.g.
 .Cm for i in `ls`; do cat $i >> cert.pem; done
 and use the resulting cert.pem file as the input to
@@ -2157,33 +2349,33 @@ and use the resulting cert.pem file as the input to
 It is advisable to periodically recreate the cert.pem file.
 .It Cm ssl_strict_certs
 If this value is set connections to untrusted sites will be aborted.
-The default value is 1.
+The default is 1.
 .It Cm statusbar_elems
 Define the components of the status bar.
 The possible components are:
 .Bd -literal -offset indent
 | - separator
-P - page progress percent
+P - position in the page
 p - proxy enabled/disabled
 B - buffer command
 Z - page zoom level
-T - current tab number
+T - current tab and number of tabs
 .Ed
 The default is "BP".
-These components show nothing if there is nothing worth showing, like
-zoom amount 100%.
+The position is All, Top, Bot or a percentage.
+A component is empty if it has no information, for example at a zoom of 100%.
 .It Cm statusbar_font
 Set the status bar font.
 E.g.
-.Pa statusbar_font = monospace normal 9 .
+.Pa statusbar_font = monospace bold 12 .
+The default is "monospace normal 9".
 .It Cm statusbar_style
-Set the status bar style to either
-.Cm url
-- display the current url, or
-.Cm title
-- display the page title.
-The default is
-.Cm url .
+The text in the status bar:
+.Bd -literal -offset indent
+url   - the current URL
+title - the page title
+.Ed
+The default is url.
 .It Cm tab_elems
 Define the elements of a tab and their order, from left to right.
 The possible elements are:
@@ -2191,7 +2383,7 @@ The possible elements are:
 T - title
 C - close button
 F - favicon
-S - spinner, visible while the page loads
+S - spinner, while the page loads
 .Ed
 .Pp
 The default is "CTS".
@@ -2211,47 +2403,66 @@ tabs always show the title, and
 .Cm enable_favicon_tabs
 adds their favicon.
 .It Cm tab_style
-Set the tab style to either
-.Cm normal
-- the default gtk notebook tabs, or
-.Cm compact
-for an alternative.
+The style of the tabs:
+.Bd -literal -offset indent
+normal  - the notebook tabs of GTK
+compact - smaller tabs
+.Ed
 You can switch the tab style with the
-.Pa tabnextstyle
+.Cm tabnextstyle
 command.
+The default is normal, or compact with
+.Cm gui_mode
+minimal.
 .It Cm tabbar_font
 Set the compact tab bar font.
 E.g.
-.Pa tabbar_font = monospace normal 9 .
+.Pa tabbar_font = monospace bold 12 .
+The default is "monospace normal 9".
 .It Cm tabless
 Disable tabs, and open new windows instead.
+A link that asks for a new window opens in the current window.
+If
+.Cm single_instance
+is also 1, no new window opens.
 Note that this feature does not disable the display of tabs.
 Change your
 .Cm show_tabs
 setting also if you wish to disable the display of tabs.
-Default is 0.
+The default is 0, or 1 in the kiosk mode.
 .It Cm url_regex
 This is the regular expression that is used to match what constitutes a valid
 URL when using
-.Pa guess_search .
+.Cm guess_search .
+The page about:runtime shows its default.
 .It Cm user_agent
-Set to override the default
+Replaces the User-Agent header of each request.
+If this setting is set multiple times,
 .Nm
-user-agent string.
-May be specified several times for switching between
-user-agents.
+selects one of the values for each host.
+A host gets the same value until
+.Nm
+exits.
+.Pp
+A script in a page can still read the real user agent of WebKit.
+A site can thus see that the two values are different.
+This setting needs the web process extension, see
+.Ev XOMBRERO_EXT_DIR .
 .It Cm userstyle
 Set the stylesheet to be used as a default for the
 .Cm userstyle
 and
 .Cm userstyle_global
 commands when no extra parameters are given.
-The default is a style that is easy to read.
+The value is a full path; ~ is possible.
+If this is not set, the commands use a style that is easy to read.
 .It Cm userstyle_global
 When enabled new tabs will automatically be displayed using the custom
 stylesheet specified by the
 .Cm userstyle
 setting.
+A change at runtime also applies to all open tabs.
+The default is 0.
 .It Cm warn_cert_changes
 When enabled all SSL certificates from HTTPS websites will be
 cached in the
@@ -2260,24 +2471,32 @@ directory.
 On each page load, if the remote certificate differs from the cached
 local version, a warning page with options of what to do next will be displayed
 instead of the requested page.
-This feature may be used in addition to the coloring of the URL bar and
-can be used to help prevent against man-in-the-middle attacks, even if
-the new remote certificate is signed by a trusted certificate
-authority in
-.Cm ssl_ca_file .
-Default is 0.
+This can show an attack, even if a trusted authority signed the new certificate.
+.Pp
+The check occurs when the data of the page arrives.
+At that time, the request and its cookies are already sent.
+The parts of a page, for example images, scripts and frames, are not checked.
+The default is 0.
 .It Cm window_height
-Set the default height of the browser window.
+Set the default height of the browser window in pixels.
+The default is 768.
 .It Cm window_maximize
 Maximize the browser window at startup.
+Then
+.Cm window_height
+and
+.Cm window_width
+have no effect.
+The default is 0.
 .It Cm window_width
-Set the default width of the browser window.
+Set the default width of the browser window in pixels.
+The default is 1024.
 .It Cm work_dir
 Set the work directory where all
 .Nm
-scratch files are stored.
-Default is
-.Cm ~/.xombrero .
+files are stored.
+The default is
+.Pa ~/.xombrero .
 .El
 .Sh ENVIRONMENT
 .Bl -tag -width "XOMBRERO_EXT_DIRXXX" -compact
