@@ -13,6 +13,8 @@ LDADD+= $(shell pkg-config --libs $(LIBS)) -ldl
 PREFIX?= /usr/local
 BINDIR?= $(PREFIX)/bin
 APPDIR?= $(PREFIX)/share/applications
+ICONDIR?= $(PREFIX)/share/icons/hicolor
+ICONSIZES= 16 32 48 64 128 256
 MANDIR?= $(PREFIX)/share/man
 RESDIR?= $(PREFIX)/share/xombrero
 EXTDIR?= $(PREFIX)/lib/xombrero
@@ -82,6 +84,12 @@ install: all
 	install -m 644 ../xombreroicon64.png $(DESTDIR)$(RESDIR)
 	install -m 644 ../xombreroicon128.png $(DESTDIR)$(RESDIR)
 	install -m 644 ../xombreroicon256.png $(DESTDIR)$(RESDIR)
+	for i in $(ICONSIZES); do \
+		d=$(DESTDIR)$(ICONDIR)/$${i}x$$i/apps; \
+		install -m 755 -d $$d && \
+		install -m 644 ../xombreroicon$$i.png $$d/xombrero.png || \
+		exit 1; \
+	done
 	install -m 644 ../favicon.ico $(DESTDIR)$(RESDIR)
 	install -m 644 ../tld-rules $(DESTDIR)$(RESDIR)
 	install -m 644 ../style.css $(DESTDIR)$(RESDIR)
@@ -100,6 +108,9 @@ uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/xombrero
 	rm -f $(DESTDIR)$(MANDIR)/man1/xombrero.1
 	rm -f $(DESTDIR)$(APPDIR)/xombrero.desktop
+	for i in $(ICONSIZES); do \
+		rm -f $(DESTDIR)$(ICONDIR)/$${i}x$$i/apps/xombrero.png; \
+	done
 	rm -f $(DESTDIR)$(RESDIR)/xombreroicon16.png
 	rm -f $(DESTDIR)$(RESDIR)/xombreroicon32.png
 	rm -f $(DESTDIR)$(RESDIR)/xombreroicon48.png

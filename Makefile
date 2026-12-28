@@ -93,6 +93,12 @@ beforeinstall: ${EXT}
 	install -m 644 ${.CURDIR}/xombreroicon64.png ${DESTDIR}${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/xombreroicon128.png ${DESTDIR}${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/xombreroicon256.png ${DESTDIR}${PREFIX}/share/xombrero
+	for i in 16 32 48 64 128 256; do \
+		d=${DESTDIR}${PREFIX}/share/icons/hicolor/$${i}x$$i/apps; \
+		install -m 755 -d $$d && \
+		install -m 644 ${.CURDIR}/xombreroicon$$i.png \
+		    $$d/xombrero.png || exit 1; \
+	done
 	install -m 644 ${.CURDIR}/favicon.ico ${DESTDIR}${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/tld-rules ${DESTDIR}${PREFIX}/share/xombrero
 	install -m 644 ${.CURDIR}/style.css ${DESTDIR}${PREFIX}/share/xombrero
