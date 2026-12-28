@@ -1310,6 +1310,25 @@ is 0.
 The colors tell nothing about the images, the scripts and the frames of a page.
 To get a warning page when a certificate changes, set
 .Cm warn_cert_changes .
+.Sh EXTERNAL PROGRAMS
+The settings
+.Cm custom_uri
+and
+.Cm mime_type
+start a program for a URL or a file.
+.Pp
+A program starts only for a URL that you open yourself, or for a request
+that a page makes directly after your click or key.
+Each action starts at most one program.
+The answer to the download question, a session and a tab that you open again
+give a page no right to start a program.
+If a program does not start for a file,
+.Nm
+shows a message.
+.Pp
+WebKit counts a click as the reason for about one second.
+It does not tell which frame of a page makes the request.
+Thus a page and its frames can use your click to start a program.
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from
@@ -1592,12 +1611,11 @@ The URL is passed as a single argument to
 to be parsed and executed.
 The command cannot contain arguments; use a script if the program needs them.
 .Pp
-A page cannot start the command without an action of the user.
-An action is a click, a key, or an address that the user types.
-Each action starts at most one program: the command of the first entry that
-matches the start of the address.
-WebKit does not tell which frame of a page asks for the address.
-Thus a frame can also use the action.
+The first entry that matches the start of the URL starts its command, and no
+other entry does.
+See
+.Sx EXTERNAL PROGRAMS
+for the actions that start it.
 .Pp
 For example, to add the ability to use custom
 .Cm mailto
@@ -2129,18 +2147,18 @@ saves the file in
 .Cm download_dir
 and gives the name of the file to the program.
 .Pp
-The action "donothing" ignores a MIME type without a message.
+This also applies to a type that WebKit can show, for example a PDF or a text.
 .Pp
-The action starts only for the page itself, not for a frame in the page.
-It also needs a click, a key, or an address that the user types.
-Without this,
-.Nm
-does not start the program and shows a message.
+The action "donothing" ignores a MIME type without a message, also after a
+download.
 .Pp
+The action applies only to the page itself, not to a frame in the page.
 When a download is complete, the action for the type of the file starts, also
 without
 .Cm @ .
-This also needs an action of the user.
+See
+.Sx EXTERNAL PROGRAMS
+for the actions of the user that start a program.
 .It Cm minimum_font_size
 Set the smallest font size of web pages in pixels.
 WebKit makes smaller text larger, also if the page selects the size.
