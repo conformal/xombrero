@@ -3749,6 +3749,8 @@ done:
 void
 xt_icon_from_name(struct tab *t, gchar *name)
 {
+	gtk_image_set_from_icon_name(GTK_IMAGE(t->favicon), "text-html",
+	    GTK_ICON_SIZE_MENU);
 	if (!enable_favicon_entry)
 		return;
 
@@ -3788,7 +3790,9 @@ xt_icon_from_pixbuf(struct tab *t, GdkPixbuf *pb)
 			    GTK_ENTRY_ICON_PRIMARY, NULL);
 	}
 
-	/* XXX: Only supports the minimal tabs atm. */
+	gtk_image_set_from_pixbuf(GTK_IMAGE(t->favicon), pb_scaled);
+
+	/* compact tabs */
 	if (enable_favicon_tabs)
 		gtk_image_set_from_pixbuf(GTK_IMAGE(t->tab_elems.favicon),
 		    pb_scaled);
@@ -3964,7 +3968,8 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 		    XT_LOAD_PROVISIONAL;
 		t->load_skip = 0;
 		abort_favicon_download(t);
-		gtk_widget_show(t->spinner);
+		if (strchr(normal_tab_elems, 'S'))
+			gtk_widget_show(t->spinner);
 		gtk_spinner_start(GTK_SPINNER(t->spinner));
 		t->download_requested = 0;
 
@@ -7059,13 +7064,60 @@ statusbar_create(struct tab *t)
 	return (0);
 }
 
+static GtkWidget *
+get_tab_elem(struct tab *t, char elem)
+{
+	switch (elem) {
+	case 'C':
+		return (t->close);
+	case 'F':
+		return (t->favicon);
+	case 'S':
+		return (t->spinner);
+	default:
+		return (t->label);
+	}
+}
+
+/* show the elements of a normal tab in the order of tab_elems */
+void
+pack_tab_elems(struct tab *t)
+{
+	GtkBox			*b = GTK_BOX(t->tab_content);
+	GtkWidget		*w;
+	const char		*p;
+	gboolean		loading;
+	int			after = 0;
+
+	g_object_get(G_OBJECT(t->spinner), "active", &loading, (char *)NULL);
+
+	for (p = "CFST"; *p != '\0'; p++) {
+		w = get_tab_elem(t, *p);
+		gtk_widget_set_no_show_all(w,
+		    strchr(normal_tab_elems, *p) == NULL);
+		gtk_widget_hide(w);
+	}
+	for (p = normal_tab_elems; *p != '\0'; p++) {
+		w = get_tab_elem(t, *p);
+		gtk_box_set_child_packing(b, w, FALSE, FALSE, 0,
+		    after ? GTK_PACK_END : GTK_PACK_START);
+		/* on the right side, the first child is the last element */
+		gtk_box_reorder_child(b, w, after ? 0 : -1);
+		if (w == t->label)
+			after = 1;
+	}
+	gtk_widget_show_all(t->tab_content);
+	if (!loading)
+		gtk_widget_hide(t->spinner);
+}
+
 struct tab *
 create_new_tab(const char *title, struct undo *u, int focus, int position)
 {
 	static unsigned int		mark;
 	struct tab			*t;
 	int				load = 1, id;
-	GtkWidget			*b, *bb;
+	GtkWidget			*b;
 	WebKitBackForwardListItem	*item;
 	char				*sv[3], *label;
 #if !GTK_CHECK_VERSION(3, 0, 0)
@@ -7116,12 +7168,12 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	t->tab_content = b;
 	gtk_widget_set_can_focus(t->tab_content, FALSE);
 
-#if GTK_CHECK_VERSION(2, 20, 0)
 	t->spinner = gtk_spinner_new();
-#endif
+	t->favicon = gtk_image_new();
+	gtk_widget_set_size_request(t->favicon, 16, 16);
 	label = new_tab_label(title);
 	t->label = gtk_label_new(label);
-	bb = create_button("Close", "window-close", 1);
+	t->close = create_button("Close", "window-close", 1);
 	gtk_label_set_max_width_chars(GTK_LABEL(t->label), 20);
 	gtk_label_set_ellipsize(GTK_LABEL(t->label), PANGO_ELLIPSIZE_END);
 	gtk_label_set_line_wrap(GTK_LABEL(t->label), FALSE);
@@ -7138,11 +7190,11 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	gtk_widget_set_size_request(t->label, 100, 0);
 #endif
 
-	gtk_box_pack_start(GTK_BOX(t->tab_content), bb, FALSE, FALSE, 0);
-	gtk_box_pack_start(GTK_BOX(t->tab_content), t->label, FALSE, FALSE, 0);
-#if GTK_CHECK_VERSION(2, 20, 0)
-	gtk_box_pack_end(GTK_BOX(b), t->spinner, FALSE, FALSE, 0);
-#endif
+	gtk_container_add(GTK_CONTAINER(b), t->close);
+	gtk_container_add(GTK_CONTAINER(b), t->label);
+	gtk_container_add(GTK_CONTAINER(b), t->spinner);
+	gtk_container_add(GTK_CONTAINER(b), t->favicon);
+	pack_tab_elems(t);
 
 	/* toolbar */
 	if (browser_mode == XT_BM_KIOSK) {
@@ -7271,13 +7323,11 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 		}
 	}
 
-#if GTK_CHECK_VERSION(2, 20, 0)
 	/* turn spinner off if we are a new tab without uri */
 	if (!load) {
 		gtk_spinner_stop(GTK_SPINNER(t->spinner));
 		gtk_widget_hide(t->spinner);
 	}
-#endif
 	/* make notebook tabs reorderable */
 	gtk_notebook_set_tab_reorderable(notebook, t->vbox, TRUE);
 
@@ -7334,7 +7384,8 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 	//    "signal-after::key-press-event", G_CALLBACK(wv_keypress_after_cb), t,
 	//    (char *)NULL);
 
-	g_signal_connect(G_OBJECT(bb), "clicked", G_CALLBACK(tab_close_cb), t);
+	g_signal_connect(G_OBJECT(t->close), "clicked",
+	    G_CALLBACK(tab_close_cb), t);
 
 	/* setup history */
 	t->bfl = webkit_web_view_get_back_forward_list(t->wv);
@@ -8046,6 +8097,7 @@ main(int argc, char **argv)
 	statusbar_font_name = g_strdup(XT_DS_STATUSBAR_FONT_NAME);
 	tabbar_font_name = g_strdup(XT_DS_TABBAR_FONT_NAME);
 	statusbar_elems = g_strdup("BP");
+	normal_tab_elems = g_strdup(XT_DS_TAB_ELEMS);
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	encoding = g_strdup(XT_DS_ENCODING);
 	init_page_fonts();

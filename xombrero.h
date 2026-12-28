@@ -202,6 +202,8 @@ struct tab {
 	} tab_elems;
 	GtkWidget		*label;
 	GtkWidget		*spinner;
+	GtkWidget		*close;
+	GtkWidget		*favicon;
 	GtkWidget		*uri_entry;
 #if !GTK_CHECK_VERSION(3, 0, 0)
 	GtkStyle		*default_style;
@@ -652,6 +654,7 @@ int		command_mode(struct tab *, struct karg *);
 
 /* runtime default settings */
 #define XT_DS_SHOW_TABS		(1)
+#define XT_DS_TAB_ELEMS		("CTS")
 #define XT_DS_TAB_STYLE		XT_TABS_NORMAL
 #define XT_DS_STATUSBAR_STYLE	XT_STATUSBAR_URL
 #define XT_DS_SHOW_URL		(1)
@@ -883,6 +886,7 @@ struct tab	*get_current_tab(void);
 int		resizetab(struct tab *, struct karg *);
 int		cert_cmd(struct tab *, struct karg *);
 void		focus_webview(struct tab *);
+void		pack_tab_elems(struct tab *);
 void		reload_page(struct tab *);
 int		set_scrollbar_visibility(struct tab *, int);
 int		save_runtime_setting(const char *, const char *);
@@ -907,6 +911,7 @@ extern int	fancy_bar;
 extern int	browser_mode;
 extern int	enable_localstorage;
 extern char	*statusbar_elems;
+extern char	*normal_tab_elems;
 
 extern gchar		*proxy_exclude[];
 

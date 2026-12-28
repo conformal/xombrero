@@ -44,6 +44,7 @@ int		fancy_bar = 1;	/* fancy toolbar */
 int		browser_mode = XT_BM_NORMAL;
 int		gui_mode = XT_GM_CLASSIC;
 char		*statusbar_elems = NULL;
+char		*normal_tab_elems = NULL;
 int		window_height = 768;
 int		window_width = 1024;
 int		window_maximize = 0;
@@ -187,6 +188,8 @@ int		set_enable_strict_transport(char *);
 int		set_encoding_rt(char *);
 int		set_runtime_dir(struct settings *, char *);
 int		set_tabbar_font(char *value);
+int		set_tab_elems(struct settings *, char *);
+int		set_tab_elems_rt(char *);
 int		set_tab_style(struct settings *, char *);
 int		set_tab_style_rt(char *);
 int		set_statusbar_style(struct settings *, char *);
@@ -305,6 +308,7 @@ int		check_ssl_strict_certs(char **);
 int		check_statusbar_elems(char **);
 int		check_statusbar_font(char **);
 int		check_statusbar_style(char **);
+int		check_tab_elems(char **);
 int		check_tab_style(char **);
 int		check_tabless(char **);
 int		check_tabbar_font(char **);
@@ -451,6 +455,13 @@ struct special		s_download_dir = {
 struct special		s_work_dir = {
 	set_work_dir,
 	get_work_dir,
+	NULL,
+	{ NULL }
+};
+
+struct special		s_tab_elems = {
+	set_tab_elems,
+	NULL,
 	NULL,
 	{ NULL }
 };
@@ -646,6 +657,7 @@ struct settings		rs[] = {
 	{ "statusbar_elems",		XT_S_STR, 0, NULL,	&statusbar_elems, NULL, NULL, NULL, check_statusbar_elems, TT_STATUSBAR_ELEMS },
 	{ "statusbar_font",		XT_S_STR, 0, NULL, &statusbar_font_name, NULL, NULL, set_statusbar_font, check_statusbar_font, TT_STATUSBAR_FONT },
 	{ "statusbar_style",		XT_S_STR, 0, NULL, NULL,&s_statusbar_style, NULL, set_statusbar_style_rt, check_statusbar_style, TT_STATUSBAR_STYLE },
+	{ "tab_elems",			XT_S_STR, 0, NULL,	&normal_tab_elems, &s_tab_elems, NULL, set_tab_elems_rt, check_tab_elems, TT_TAB_ELEMS },
 	{ "tab_style",			XT_S_STR, 0, NULL, NULL,&s_tab_style, NULL, set_tab_style_rt, check_tab_style, TT_TAB_STYLE },
 	{ "tabbar_font",		XT_S_STR, 0, NULL, &tabbar_font_name, NULL, NULL, set_tabbar_font, check_tabbar_font, TT_TABBAR_FONT },
 	{ "tabless",			XT_S_BOOL, 0,		&tabless, NULL, NULL, NULL, NULL, check_tabless, TT_TABLESS },
@@ -3330,6 +3342,42 @@ setup_proxy(const char *uri)
 		    "torenabled.ico" : "tordisabled.ico");
 	}
 	return (0);
+}
+
+int
+set_tab_elems(struct settings *s, char *val)
+{
+	struct tab		*t;
+	char			*p;
+
+	if (val == NULL || strlen(val) == 0)
+		val = XT_DS_TAB_ELEMS;
+
+	/* a tab needs its title, and has each element one time */
+	if (strchr(val, 'T') == NULL)
+		return (1);
+	for (p = val; *p != '\0'; p++)
+		if (strchr("CFST", *p) == NULL || strchr(p + 1, *p))
+			return (1);
+
+	g_free(normal_tab_elems);
+	normal_tab_elems = g_strdup(val);
+	TAILQ_FOREACH(t, &tabs, entry)
+		pack_tab_elems(t);
+	return (0);
+}
+
+int
+set_tab_elems_rt(char *value)
+{
+	return (set_tab_elems(NULL, value));
+}
+
+int
+check_tab_elems(char **tt)
+{
+	*tt = g_strdup_printf("Default: %s", XT_DS_TAB_ELEMS);
+	return (g_strcmp0(normal_tab_elems, XT_DS_TAB_ELEMS));
 }
 
 char *

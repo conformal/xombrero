@@ -1950,6 +1950,32 @@ Set the status bar style to either
 .Cm title
 - display the page title. The default is
 .Cm url .
+.It Cm tab_elems
+Define the elements of a tab and their order, from left to right.
+The possible elements are:
+.Bd -literal -offset indent
+T - title
+C - close button
+F - favicon
+S - spinner, visible while the page loads
+.Ed
+.Pp
+The default is "CTS".
+For example, "TSC" puts the close button on the right, and "FT" shows
+only the favicon and the title.
+The value must contain T, and must not contain an element two times.
+A page without a favicon shows a general icon.
+More elements make a tab wider.
+If the spinner is not the only element on the right side of the title,
+other elements move while a page loads.
+This setting only affects
+.Cm normal
+tabs.
+The
+.Cm compact
+tabs always show the title, and
+.Cm enable_favicon_tabs
+adds their favicon.
 .It Cm tab_style
 Set the tab style to either
 .Cm normal

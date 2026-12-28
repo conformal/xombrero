@@ -63,6 +63,7 @@ my @unsupported = qw(
   oops_font      oops_font_name
   tabbar_font    tabbar_font_name
   statusbar_font statusbar_font_name
+  tab_elems      normal_tab_elems
 
   runtime_settings
   cookie_wl
