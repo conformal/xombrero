@@ -104,3 +104,8 @@ before the first test. It stops if the browser does not use that folder.
 xombrero is ISC licensed unless otherwise specified in individual files.
 The file LICENSE contains the license text and the copyright holders.
 The file THIRD-PARTY lists the files with work of other copyright holders.
+
+## Contributors
+
+The file CONTRIBUTORS has the names of the people who wrote xombrero, and of
+all who gave patches, ideas and corrections. Thank you!
