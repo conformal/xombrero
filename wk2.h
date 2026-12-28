@@ -27,9 +27,15 @@
 
 #define XT_WORLD		("xombrero")
 
-/* the page follows the light or dark theme of GTK */
-#define XT_SCHEME_STYLE	"<style>:root{color-scheme: light dark; " \
-				"background: Canvas}</style>\n"
+/* our pages follow the light or dark theme of GTK, and look like style.css */
+#define XT_SCHEME_STYLE	"<style>:root{color-scheme: light dark; "	\
+				"background: #ffffff; color: #202124; "	\
+				"font-family: Inter, 'Inter Variable', " \
+				"'SF Pro Text', 'Helvetica Neue', "	\
+				"'Nimbus Sans', sans-serif}\n"		\
+				"@media (prefers-color-scheme: dark){"	\
+				":root{background: #202124; "		\
+				"color: #dadce0}}</style>\n"
 
 /* load status; WebKit2 only reports events so the tab keeps the state */
 enum xt_load_status {

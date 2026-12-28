@@ -43,59 +43,72 @@
 #define XT_CSP			"<meta http-equiv='Content-Security-Policy' " \
 				"content=\"default-src 'none'; "	\
 				"style-src 'unsafe-inline'\" />\n"
-/* all internal pages follow the light or dark theme of GTK */
+/* the colors are from style.css, but a table has a quiet title */
 #define XT_BASE_STYLE		XT_SCHEME_STYLE				\
 				"<style type='text/css'>\n"		\
-				":root{--xt-line: #000;"		\
-				" --xt-hover: #ffff99;"			\
-				" --xt-head: #cccccc;"			\
-				" --xt-odd: #f6f6f6;"			\
-				" --xt-even: #eeeeee;"			\
-				" --xt-mod: #ffffba;"			\
-				" --xt-rt: #22cc22}\n"			\
+				":root{--xt-line: #dadce0;"		\
+				" --xt-hover: #f1f3f4;"			\
+				" --xt-field: #f1f3f4;"			\
+				" --xt-title: #5f6368;"			\
+				" --xt-link: #1967d2;"			\
+				" --xt-seen: #681da8;"			\
+				" --xt-mod: #fef7e0;"			\
+				" --xt-rt: #e6f4ea}\n"			\
 				"@media (prefers-color-scheme: dark){"	\
-				":root{--xt-line: #777;"		\
-				" --xt-hover: #4a4a1c;"			\
-				" --xt-head: #3a3a3a;"			\
-				" --xt-odd: #262626;"			\
-				" --xt-even: #2e2e2e;"			\
-				" --xt-mod: #4a4a1c;"			\
-				" --xt-rt: #1c5c1c}}\n"			\
+				":root{--xt-line: #3c4043;"		\
+				" --xt-hover: #303134;"			\
+				" --xt-field: #303134;"			\
+				" --xt-title: #9aa0a6;"			\
+				" --xt-link: #8ab4f8;"			\
+				" --xt-seen: #c58af9;"			\
+				" --xt-mod: #413c26;"			\
+				" --xt-rt: #1e3a2b}}\n"			\
+				"body{font-size: 15px; line-height: 1.5;" \
+				" max-width: 1100px;"			\
+				" margin: 0 auto; padding: 8px 24px}\n"	\
+				"h1{font-size: 26px}\n"			\
+				"h2{font-size: 19px}\n"			\
+				"a{color: var(--xt-link);"		\
+				" text-decoration: none}\n"		\
+				"a:visited{color: var(--xt-seen)}\n"	\
+				"a:hover, a:focus{"			\
+				"text-decoration: underline}\n"		\
+				"pre, code, tt{font-family: Menlo,"	\
+				" 'DejaVu Sans Mono', monospace;"	\
+				" font-size: 14px}\n"			\
+				"input:not([type=checkbox]), select,"	\
+				" textarea, button{"			\
+				"font: inherit; color: inherit;"	\
+				" background: var(--xt-field);"		\
+				" border: 1px solid var(--xt-line);"	\
+				" border-radius: 6px;"			\
+				" padding: 4px 8px}\n"			\
 				"</style>\n"
 #define XT_PAGE_STYLE		"<style type='text/css'>\n"		\
-				"td{overflow: hidden;"			\
-				" padding: 2px 2px 2px 2px;"		\
-				" border: 1px solid var(--xt-line);"		\
-				" vertical-align:top;"			\
-				" word-wrap: break-word}\n"		\
-				"tr:hover{background: var(--xt-hover)}\n"	\
-				"th{background-color: var(--xt-head);"		\
-				" border: 1px solid var(--xt-line)}\n"		\
 				"table{width: 100%;"			\
-				" border: 1px solid var(--xt-line);"		\
-				" border-collapse:collapse}\n"		\
+				" border-collapse: collapse}\n"		\
+				"td, th{overflow: hidden;"		\
+				" padding: 6px 10px;"			\
+				" border-bottom: 1px solid"		\
+				" var(--xt-line);"			\
+				" vertical-align: top;"			\
+				" word-wrap: break-word}\n"		\
+				"th{color: var(--xt-title);"		\
+				" text-align: left}\n"			\
+				"tr:hover{background: var(--xt-hover)}\n" \
 				".progress-outer{"			\
-				"border: 1px solid var(--xt-line);"		\
+				"background: var(--xt-line);"		\
+				" border-radius: 4px;"			\
+				" overflow: hidden;"			\
 				" height: 8px;"				\
 				" width: 90%}\n"			\
 				".progress-inner{float: left;"		\
 				" height: 8px;"				\
-				" background: green}\n"			\
+				" background: var(--xt-link)}\n"	\
 				".dlstatus{font-size: small;"		\
 				" text-align: center}\n"		\
-				"table#settings{background-color: var(--xt-even);"\
-				" border: 0px;"				\
-				" margin: 15px;}\n"			\
-				"table#settings td{border: 0px;}\n"	\
-				"table#settings th{border: 0px;}\n"	\
-				"table#settings tr{"			\
-				" background: var(--xt-odd);}\n"		\
-				"table#settings tr:nth-child(even){"	\
-				" background: var(--xt-even);}\n"		\
 				"table#settings tr#modified{"		\
-				" background: var(--xt-mod);}\n"		\
-				"table#settings tr#modified:nth-child(even){"	\
-				" background: var(--xt-mod);}\n"		\
+				" background: var(--xt-mod)}\n"		\
 				"</style>\n"
 
 int			js_show_wl(struct tab *, struct karg *);

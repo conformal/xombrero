@@ -277,6 +277,11 @@ def test_style(t):
         word = "dark" if dark else "light"
         t.check(wait_for(lambda: b.value(color) == wanted),
                 f"the style is {word} in a {word} theme", b.title())
+        b.key("s")
+        b.open("about:favorites", "Favorites")
+        found = b.value(color.replace("body", "documentElement"))
+        t.check(found == wanted, f"an internal page has the same {word} colour",
+                found)
 
 
 def test_first_page(t):
