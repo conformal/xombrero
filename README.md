@@ -5,14 +5,26 @@ xombrero is a minimalist web browser with sophisticated security
 features designed-in, rather than through an add-on after-the-fact. In
 particular, it provides both persistent and per-session controls for
 scripts and cookies, making it easy to thwart tracking and scripting
-attacks.  In additional to providing a familiar mouse-based interface
+attacks.  In addition to providing a familiar mouse-based interface
 like other web browsers, it offers a set of vi-like keyboard commands
-for users who prefer to keep their hands on their keyboard.  The default
-settings provide a secure environment. With simple keyboard commands,
-the user can "whitelist" specific sites, allowing cookies and scripts
-from those sites.
+for users who prefer to keep their hands on their keyboard.
 
-For more information, please visit https://github.com/conformal/xombrero/wiki
+The default mode permits all cookies and scripts, like other browsers. Set
+`browser_mode = whitelist` to permit them only for the sites in your
+whitelists. Then short keyboard commands permit a site.
+
+## Quick start
+
+    xombrero https://www.openbsd.org
+
+- F6 goes to the address bar.
+- `f` shows a number on each link. Type the number to open the link.
+- Ctrl-j permits or blocks scripts: for the current tab in the default mode, for
+  the site in the whitelist mode.
+- F1 shows the manual. It is also the manual page `xombrero(1)`.
+
+Copy `xombrero.conf` to `~/.xombrero.conf` to change the settings. The manual
+describes each setting.
 
 ## Build
 
@@ -72,8 +84,9 @@ The directory `test` holds browser tests. They start the browser that you built
 and use it with the keyboard and the mouse.
 
 The tests need Python 3.9 or later, a C compiler, `openssl`, `xdotool` and
-`Xvfb`. The colour tests also need ImageMagick, and the test of the locale
-needs `localedef`. Without these tools the runner skips the tests.
+`Xvfb`. Without one of them the runner stops. The colour tests also need
+ImageMagick, and the test of the locale needs `localedef`. Without these two
+tools the runner skips these tests.
 
 Build the browser first. Then run all tests:
 
@@ -84,7 +97,8 @@ Use the runner to select tests:
 
     python3 test/run.py --list                      # show the names
     python3 test/run.py -k cookies                  # run some tests
-    python3 test/run.py -j 1 --browser ./xombrero   # run one test at a time
+    python3 test/run.py -j 1                        # run one test at a time
+    python3 test/run.py --browser linux/xombrero    # select the browser
 
 - The exit status is 0 only if all checks pass.
 - A check that the system cannot support is skipped. The runner shows the
