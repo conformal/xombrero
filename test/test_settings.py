@@ -236,6 +236,19 @@ def test_url_regex(t):
             "a wrong url_regex does not replace the expression")
 
 
+def test_wrong_and_empty(t):
+    """A wrong value is refused, an empty value sets the default."""
+    b = t.browser("enable_cache=1\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    b.command("set enable_cache=")
+    value = shown(b, "enable_cache")
+    t.check(value == "0", "enable_cache has the default 0", value)
+    save(b, "statusbar_style=x")
+    text = b.value("document.body.innerText")
+    t.check(re.search("invalid.*statusbar_style", text, re.DOTALL),
+            "a wrong statusbar_style is refused", text[:300])
+
+
 def test_resource_dir(t):
     """The default userstyle is in the folder of the setting resource_dir."""
     def prepare(b):
