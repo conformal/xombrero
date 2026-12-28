@@ -1985,10 +1985,8 @@ custom_uri_add(char *uri, char *cmd)
 	struct custom_uri	*u;
 
 	TAILQ_FOREACH(u, &cul, entry)
-		if (!strcmp((uri), u->uri) && !strcmp(cmd, u->cmd)) {
-			TAILQ_REMOVE(&cul, u, entry);
-			g_free(u);
-		}
+		if (!strcmp((uri), u->uri) && !strcmp(cmd, u->cmd))
+			return (0);
 
 	u = g_malloc(sizeof (struct custom_uri));
 	u->uri = g_strdup(uri);
@@ -1997,7 +1995,7 @@ custom_uri_add(char *uri, char *cmd)
 	DNPRINTF(XT_D_CUSTOM_URI, "custom_uri_add: %s %s\n", u->uri, u->cmd);
 
 	/* don't check here if the script is valid, wait until running it */
-	TAILQ_INSERT_HEAD(&cul, u, entry);
+	TAILQ_INSERT_TAIL(&cul, u, entry);
 	return (0);
 }
 

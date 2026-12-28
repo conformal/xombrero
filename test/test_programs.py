@@ -388,6 +388,22 @@ def test_download_first(t):
     t.check(not message(b), "donothing shows no error")
 
 
+def test_first_custom_uri(t):
+    """Only the first custom_uri entry that matches starts a program."""
+    b = t.browser("custom_uri=foo:b,{home}/run.sh\n"
+                  "custom_uri=foo:,{home}/second.sh\n", t.url("/form"),
+                  prepare=lambda b: (prepare(b), b.write(
+                      "second.sh", b.read("run.sh").replace("$@", "second"),
+                      0o700)))
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    b.open("/link", "Link", to="foo:bar")
+    b.click()
+    programs.one("two entries match, and one program starts")
+    t.check(b.read("ran") == "foo:bar\n", "it is the first entry",
+            b.read("ran"))
+
+
 def test_local_files(t):
     """A web page has no access to local files."""
     b = t.browser(SETTINGS, t.url("/form"), prepare=prepare)

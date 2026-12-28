@@ -3569,25 +3569,24 @@ int
 parse_custom_uri(struct tab *t, const char *uri)
 {
 	struct custom_uri	*u;
-	int			handled = 0;
 	char			*sv[3];
 
 	TAILQ_FOREACH(u, &cul, entry) {
 		if (strncmp(uri, u->uri, strlen(u->uri)))
 			continue;
 
-		if (!handled && !user_act_take(t))
+		if (!user_act_take(t))
 			return (0);
-		handled = 1;
 		sv[0] = u->cmd;
 		sv[1] = (char *)uri;
 		sv[2] = NULL;
 		if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL,
 		    NULL, NULL, NULL))
 			show_oops(t, "%s: could not spawn process", __func__);
+		return (1);
 	}
 
-	return (handled);
+	return (0);
 }
 
 void
