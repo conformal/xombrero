@@ -225,7 +225,6 @@ int		set_ssl_ca_file_rt(char *);
 int		set_ssl_strict_certs(char *);
 int		set_statusbar_font(char *);
 int		set_url_regex(char *);
-int		set_userstyle(struct settings *, char *);
 int		set_userstyle_rt(char *);
 int		set_userstyle_global(char *);
 int		set_external_editor(char *);
