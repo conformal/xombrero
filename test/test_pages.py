@@ -23,6 +23,7 @@ an xi element did not escape its text.
 import os
 import re
 
+from server import ClosedPort
 from timing import stays, wait_for
 
 TITLES = {
@@ -412,6 +413,41 @@ def test_opened_tab_style(t):
     styled(False, "the first tab has no style after the new tab closed")
     b.key("s")
     styled(True, "s still works in the first tab")
+
+
+def test_favicon(t):
+    """The address entry shows the favicon of the page."""
+    t.need_tool("import")
+
+    def icon(red, message):
+        def good():
+            return ((255, 0, 0) in b.pixels(140, 60, 20, 30)) == red
+        t.check(wait_for(good, 5) and stays(good, 0.5), message)
+
+    b = t.browser("enable_favicon_entry=1\n", t.url("/red-icon"))
+    b.shows("Icon", "the page loads")
+    icon(True, "the entry shows the favicon")
+    b.key("ctrl+r")
+    t.check(wait_for(lambda: len(t.server.requests("/red-icon")) == 2),
+            "the page loads again")
+    b.shows("Icon", "the page is there after the reload")
+    icon(True, "the favicon stays after a reload")
+    count = len(t.server.requests("/slow"))
+    b.command(f"open {t.url('/slow', seconds=300)}")
+    t.check(wait_for(lambda: len(t.server.requests("/slow")) > count),
+            "a slow page starts to load")
+    icon(False, "the favicon is away while a page loads")
+    b.command("stop")
+    icon(True, "the favicon is there again after a stop")
+    b.command(f"open http://localhost:{ClosedPort().port}/")
+    t.check(wait_for(lambda: b.title() != "Icon"), "an error page opens")
+    icon(False, "an error page does not show the favicon")
+    b.open("/red-icon", "Icon again", id="again")
+    icon(True, "the entry shows the favicon again")
+    b.open("/single", "Single")
+    icon(False, "a page without a favicon does not show the old one")
+    b.open("about:stats", "Statistics")
+    icon(False, "an internal page does not show the old one")
 
 
 def test_popup_address(t):
