@@ -312,7 +312,7 @@ def page_has(b, text):
 def list_closes(b, start, rest):
     """Type two texts in the address entry: only the first one has a match."""
     count = len(windows(b))
-    b.key("F6", "ctrl+a")
+    b.key("F6")
     b.type(start)
     if not wait_for(lambda: len(windows(b)) > count):
         return False
@@ -329,7 +329,7 @@ def test_complete_address(t):
     b.shows("Form", "a page loads")
     for downs, title in ((1, "one"), (2, "two")):
         count = len(windows(b))
-        b.key("F6", "ctrl+a")
+        b.key("F6")
         b.type(t.url("/pl"))
         t.check(wait_for(lambda n=count: len(windows(b)) > n),
                 "a list opens below the entry", windows(b))
