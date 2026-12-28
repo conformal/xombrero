@@ -220,6 +220,22 @@ def test_gui_mode(t):
             "the text for show_tabs has the correct default", value)
 
 
+def test_url_regex(t):
+    """An empty url_regex is the default, a wrong one changes nothing."""
+    b = t.browser("guess_search=1\n"
+                  f"search_string={t.url('/headers')}?s=%s\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    b.command("set url_regex=.")
+    b.command("set url_regex=")
+    b.command("open one")
+    t.check(wait_for(lambda: t.server.requests("/headers", s="one")),
+            "an empty url_regex uses the default expression")
+    b.command("set url_regex=(")
+    b.command("open two")
+    t.check(wait_for(lambda: t.server.requests("/headers", s="two")),
+            "a wrong url_regex does not replace the expression")
+
+
 def test_resource_dir(t):
     """The default userstyle is in the folder of the setting resource_dir."""
     def prepare(b):
