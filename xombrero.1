@@ -1350,7 +1350,7 @@ is a server for an AI assistant.
 The assistant uses the web in this browser.
 The server speaks the Model Context Protocol on the standard input and the
 standard output.
-It ends when the standard input ends, or when the user closes the window.
+It ends when the standard input ends.
 .Pp
 The other options of
 .Nm
@@ -1362,6 +1362,8 @@ Show the window of the browser on the display of the user.
 The user can watch the assistant, and can use the page at any time, for example
 for a login or a CAPTCHA.
 The status bar shows what the assistant does.
+If the user closes the window, its pages are gone.
+The next page that the assistant opens shows a new window.
 This needs an X display and WebKitGTK 2.52 or later.
 .It Fl -mcp-hidden
 Show no window.
@@ -1380,6 +1382,10 @@ Give each additional server its own directory.
 The assistant gets the text of a page.
 Each link, button and entry in the text has a number, for example
 .Li "[12 link: News]" .
+A square bracket in the text of the page itself becomes a double bracket, U+27E6
+or U+27E7, so a page cannot write such a mark.
+Marks with the name of the site enclose the text of a frame from a different
+site.
 The assistant has these tools:
 .Bl -tag -width "selectXX" -compact
 .It Cm search
@@ -1389,7 +1395,7 @@ Open an address.
 .It Cm read
 Read the text of the page in parts of 10000 characters.
 .It Cm find
-Find a text in the page.
+Find a text in the page, in groups of 30 lines.
 .It Cm click
 Click on an element.
 .It Cm type
@@ -1412,6 +1418,10 @@ The pages always use a private X server,
 also with
 .Fl -mcp .
 Thus they cannot reach the clipboard, the keys and the windows of the user.
+A paste into the window gives the private clipboard, not that of the user.
+.It
+Only a click of the user opens a list, a menu or a calendar in the window.
+It closes when the assistant uses the page.
 .It
 The server does not read the configuration file, and it has its own cookies.
 It has no key bindings, commands, saved sessions or scripts of the user.
@@ -1459,6 +1469,10 @@ Large pages need much memory.
 On OpenBSD, increase the limit
 .Li datasize
 of the login class if a large page ends its process.
+.Pp
+The file
+.Pa MCP.md
+in the source code describes how to use the server in a container.
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from

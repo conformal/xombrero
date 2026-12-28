@@ -26,6 +26,17 @@ whitelists. Then short keyboard commands permit a site.
 Copy `xombrero.conf` to `~/.xombrero.conf` to change the settings. The manual
 describes each setting.
 
+## A browser for an AI assistant
+
+With `--mcp`, xombrero is an MCP server: an AI assistant uses web pages in its
+window, and you can watch and help. It has its own profile, and it cannot start
+programs, read files or save downloads. For example, for Claude Code:
+
+    claude mcp add xombrero -- xombrero --mcp
+
+`--mcp-hidden` needs no display. The manual describes both.
+[MCP.md](MCP.md) shows how to use the server in a container.
+
 ## Build
 
 The build needs a C compiler, `make`, `pkg-config`, Perl, `nroff` or `mandoc`,
@@ -99,6 +110,11 @@ Use the runner to select tests:
     python3 test/run.py -k cookies                  # run some tests
     python3 test/run.py -j 1                        # run one test at a time
     python3 test/run.py --browser linux/xombrero    # select the browser
+
+The tests of the MCP server are a C program. It needs `Xvfb` and `openssl`, and
+`xclip` and `xdotool` for the checks of the window:
+
+    make test-mcp                                   # in linux/ on Linux
 
 - The exit status is 0 only if all checks pass.
 - A check that the system cannot support is skipped. The runner shows the
