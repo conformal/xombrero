@@ -4655,7 +4655,7 @@ int
 run_mimehandler(struct tab *t, char *mime_type, const char *uri, int user)
 {
 	struct mime_type	*m;
-	char			*sv[3];
+	char			*sv[3], *shown;
 	GError			*gerr = NULL;
 
 	m = find_mime_type(mime_type);
@@ -4663,10 +4663,6 @@ run_mimehandler(struct tab *t, char *mime_type, const char *uri, int user)
 		return (1);
 	if (m->mt_download)
 		return (1);
-
-	sv[0] = m->mt_action;
-	sv[1] = (char *)uri;
-	sv[2] = NULL;
 
 	/* ignore donothing from example config */
 	if (m->mt_action && !strcmp(m->mt_action, "donothing"))
@@ -4678,12 +4674,17 @@ run_mimehandler(struct tab *t, char *mime_type, const char *uri, int user)
 		return (0);
 	}
 
+	shown = uri_hide_login(uri);
+	sv[0] = m->mt_action;
+	sv[1] = shown;
+	sv[2] = NULL;
 	if (!g_spawn_async(NULL, sv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL,
 	    NULL, &gerr)) {
 		show_oops(t, "%s: could not spawn process (%s)", __func__,
 		    gerr ? gerr->message : "N/A");
 		g_clear_error(&gerr);
 	}
+	g_free(shown);
 	return (0);
 }
 
