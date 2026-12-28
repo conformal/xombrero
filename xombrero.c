@@ -8093,7 +8093,7 @@ usage(void)
 	fprintf(stderr,
 	    "%s [-nSTVt][-e command][-f file][-s session] url ...\n",
 	    __progname);
-	exit(0);
+	exit(1);
 }
 
 #if GTK_CHECK_VERSION(3, 0, 0)
@@ -8163,8 +8163,8 @@ main(int argc, char **argv)
 
 	wk2_environment();
 
-	/* prepare gtk */
-	gtk_init(&argc, &argv);
+	/* remove the options of gtk; this does not need a display */
+	gtk_parse_args(&argc, &argv);
 
 	gnutls_global_init();
 
@@ -8261,6 +8261,9 @@ main(int argc, char **argv)
 	}
 	argc -= optind;
 	argv += optind;
+
+	/* prepare gtk */
+	gtk_init(NULL, NULL);
 
 	init_keybindings();
 
