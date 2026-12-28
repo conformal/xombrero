@@ -39,8 +39,27 @@ Then build:
 Use `make install` for a complete installation. The browser needs its web
 process extension (`xombrero-ext.so`) and its data files.
 
-FreeBSD, NetBSD, DragonFly BSD and macOS do not build now. Their makefiles still
-use the old WebKit1.
+The builds for FreeBSD, DragonFly BSD, NetBSD and macOS are **untested**. They
+follow the headers, the make files and the package lists of these systems, but
+nobody has built or used the browser there. The packages are:
+
+- FreeBSD and DragonFly BSD: `pkgconf perl5 gtk3 webkit2-gtk_41 libsoup3 gnutls
+  libX11`
+- NetBSD (pkgsrc): `pkgconf perl gtk3+ webkit-gtk41 libsoup3 gnutls`, and the
+  X11 sets of the base system
+- macOS (MacPorts): `pkgconfig perl5 mandoc gtk3 webkit2-gtk libsoup gnutls
+  xorg-libX11`. The ports `gtk3` and `webkit2-gtk` must have the variant `+x11`,
+  and the browser needs an X server such as XQuartz. Homebrew has WebKitGTK
+  only for Linux.
+
+Start the build with:
+
+    make                            # FreeBSD, DragonFly BSD and NetBSD
+    cd osx && make PREFIX=/opt/local    # macOS
+
+A cross build needs the name of the system, for example `make XT_OS=netbsd`.
+
+The tests cannot run on macOS, because it has no `LD_PRELOAD`.
 
 The pages look best with the free font Inter. It is optional, and a similar font
 takes its place. The packages are `fonts-inter` (Debian and Ubuntu),
