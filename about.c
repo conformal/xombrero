@@ -433,7 +433,7 @@ int
 cookie_show_wl(struct tab *t, struct karg *args)
 {
 	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
-	wl_show(t, args, "Cookie White List", &c_wl);
+	wl_show(t, args, "Cookie Whitelist", &c_wl);
 
 	return (0);
 }
@@ -442,7 +442,7 @@ int
 js_show_wl(struct tab *t, struct karg *args)
 {
 	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
-	wl_show(t, args, "JavaScript White List", &js_wl);
+	wl_show(t, args, "JavaScript Whitelist", &js_wl);
 
 	return (0);
 }
@@ -451,7 +451,7 @@ int
 js_host_show_wl(struct tab *t, struct karg *args)
 {
 	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
-	wl_show(t, args, "Script Host White List", &js_host_wl);
+	wl_show(t, args, "Script Host Whitelist", &js_host_wl);
 
 	return (0);
 }
@@ -460,7 +460,7 @@ int
 cookie_cmd(struct tab *t, struct karg *args)
 {
 	if (args->i & XT_SHOW)
-		wl_show(t, args, "Cookie White List", &c_wl);
+		wl_show(t, args, "Cookie Whitelist", &c_wl);
 	else if (args->i & XT_WL_TOGGLE) {
 		args->i |= XT_WL_RELOAD;
 		toggle_cwl(t, args);
@@ -479,7 +479,7 @@ int
 js_cmd(struct tab *t, struct karg *args)
 {
 	if (args->i & XT_SHOW)
-		wl_show(t, args, "JavaScript White List", &js_wl);
+		wl_show(t, args, "JavaScript Whitelist", &js_wl);
 	else if (args->i & XT_SAVE) {
 		args->i |= XT_WL_RELOAD;
 		wl_save(t, args, XT_WL_JAVASCRIPT);
@@ -495,7 +495,7 @@ int
 pl_show_wl(struct tab *t, struct karg *args)
 {
 	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
-	wl_show(t, args, "Plugin White List", &pl_wl);
+	wl_show(t, args, "Plugin Whitelist", &pl_wl);
 
 	return (0);
 }
@@ -504,7 +504,7 @@ int
 pl_cmd(struct tab *t, struct karg *args)
 {
 	if (args->i & XT_SHOW)
-		wl_show(t, args, "Plugin White List", &pl_wl);
+		wl_show(t, args, "Plugin Whitelist", &pl_wl);
 	else if (args->i & XT_SAVE) {
 		args->i |= XT_WL_RELOAD;
 		wl_save(t, args, XT_WL_PLUGIN);
@@ -2097,7 +2097,7 @@ xtp_page_jh(struct tab *t, struct karg *args)
 	}
 	g_string_append(s, "<table style='table-layout:fixed'><tr>"
 	    "<th>Host</th><th style='width: 100px'>Scripts</th>"
-	    "<th style='width: 200px'>Script host white list</th></tr>\n");
+	    "<th style='width: 200px'>Script host whitelist</th></tr>\n");
 	for (i = 0; i < t->js_seen->len; i++) {
 		e = g_ptr_array_index(t->js_seen, i);
 		g_string_append_printf(s, "<tr><td>%s</td><td>%s</td><td>",

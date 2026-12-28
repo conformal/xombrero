@@ -24,13 +24,13 @@
 
 /*
  * The network process owns the cookies.  We keep a copy for the about pages
- * and remove the cookies that are not white listed when the jar changes.
+ * and remove the cookies that are not in the whitelist when the jar changes.
  *
  * The network process writes all cookies to the cookie file.  With the cookie
- * white list, only the cookies of persistent entries can stay there after the
+ * whitelist, only the cookies of persistent entries can stay there after the
  * session.  We remove the other cookies from the file when we quit.  The keep
  * file has the patterns of the persistent entries.  It shows the next start
- * what to remove after a crash, also if the white list is off at that time.
+ * what to remove after a crash, also if the whitelist is off at that time.
  */
 GList			*cookies;
 static int		refreshing, refresh_again;
@@ -376,7 +376,7 @@ cookies_set_enabled(void)
 	cookies_refresh();
 }
 
-/* the white list or its mode changed */
+/* the whitelist or its mode changed */
 void
 cookies_wl_changed(void)
 {
