@@ -640,6 +640,58 @@ xtp_handle_hl(struct tab *t, uint8_t cmd, int id, const char *query)
 /* titles and addresses are raw text: no escape, continuation or comment */
 static const char	favs_delim[3] = { '\0', '\0', '\0' };
 
+/* read the addresses of the favorites for the completion */
+void
+load_favorites(void)
+{
+	char			file[PATH_MAX], *title, *uri, *shown;
+	FILE			*f;
+	struct history		*h, *next;
+	struct history_list	old;
+
+	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_FAVS_FILE);
+	/* without a file there are no favorites */
+	if ((f = fopen(file, "r")) == NULL && errno != ENOENT)
+		return;
+
+	old = favs;
+	RB_INIT(&favs);
+	while (f && (title = fparseln(f, NULL, NULL, favs_delim, 0)) != NULL) {
+		if (strlen(title) == 0) {
+			free(title);
+			continue;
+		}
+		free(title);
+		if ((uri = fparseln(f, NULL, NULL, favs_delim, 0)) == NULL)
+			break;
+
+		/* skip what an entry cannot show or a command cannot hold */
+		if (strlen(uri) > 0 && strlen(uri) < XT_MAX_URL_LENGTH &&
+		    g_utf8_validate(uri, -1, NULL)) {
+			shown = uri_hide_login(uri);
+			h = g_malloc0(sizeof *h);
+			/* not freed, cmd_status can still point to the text */
+			h->uri = (gchar *)g_intern_string(shown);
+			g_free(shown);
+			if (RB_INSERT(history_list, &favs, h) == NULL)
+				completion_add_uri(h->uri);
+			else
+				g_free(h);
+		}
+		free(uri);
+	}
+	if (f)
+		fclose(f);
+
+	RB_FOREACH_SAFE(h, history_list, &old, next) {
+		RB_REMOVE(history_list, &old, h);
+		if (RB_FIND(history_list, &favs, h) == NULL &&
+		    RB_FIND(history_list, &hl, h) == NULL)
+			completion_remove_uri(h->uri);
+		g_free(h);
+	}
+}
+
 /* remove a favorite */
 void
 remove_favorite(struct tab *t, int index)
@@ -782,6 +834,7 @@ done:
 		free(line);
 	fclose(f);
 
+	load_favorites();
 	update_favorite_tabs(NULL);
 
 	return (0);
@@ -1444,6 +1497,9 @@ xtp_page_fl(struct tab *t, struct karg *args)
 	}
 
 	generate_xtp_session_key(&t->session_key);
+
+	/* an entry was removed, or a different browser changed the file */
+	load_favorites();
 
 	/* open favorites */
 	snprintf(file, sizeof file, "%s" PS "%s", work_dir, XT_FAVS_FILE);

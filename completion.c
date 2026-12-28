@@ -50,14 +50,38 @@ completion_hover_cb(GtkEntryCompletion *widget, GtkTreeModel *model,
 	return (TRUE);
 }
 
+/* the row of each address, the history and the favorites share the rows */
+static GHashTable	*completion_rows;
+
 void
 completion_add_uri(const gchar *uri)
 {
 	GtkTreeIter		iter;
 
+	if (completion_rows == NULL)
+		completion_rows = g_hash_table_new_full(g_str_hash,
+		    g_str_equal, g_free, (GDestroyNotify)gtk_tree_iter_free);
+	if (g_hash_table_contains(completion_rows, uri))
+		return;
+
 	/* add uri to list_store */
 	gtk_list_store_append(completion_model, &iter);
 	gtk_list_store_set(completion_model, &iter, 0, uri, -1);
+	g_hash_table_insert(completion_rows, g_strdup(uri),
+	    gtk_tree_iter_copy(&iter));
+}
+
+void
+completion_remove_uri(const gchar *uri)
+{
+	GtkTreeIter		*iter;
+
+	if (completion_rows == NULL ||
+	    (iter = g_hash_table_lookup(completion_rows, uri)) == NULL)
+		return;
+
+	gtk_list_store_remove(completion_model, iter);
+	g_hash_table_remove(completion_rows, uri);
 }
 
 gboolean

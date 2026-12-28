@@ -96,7 +96,6 @@ TAILQ_HEAD(command_list, command_entry);
 #define XT_SEARCH_FILE		("search_history")
 #define XT_COMMAND_FILE		("command_history")
 #define XT_DLMAN_REFRESH	"10"
-#define XT_MAX_URL_LENGTH	(4096) /* 1 page is atomic, don't make bigger */
 #define XT_MAX_UNDO_CLOSE_TAB	(32)
 #define XT_PRINT_EXTRA_MARGIN	10
 #define XT_URL_REGEX		("^[[:blank:]]*[^[:blank:]]*([[:alnum:]-]+\\.)+[[:alnum:]-][^[:blank:]]*[[:blank:]]*$")
@@ -212,6 +211,7 @@ GtkWidget		*arrow, *abtn;
 GdkEvent		*fevent = NULL;
 struct tab_list		tabs;
 struct history_list	hl;
+struct history_list	favs;	/* the addresses for the completion */
 int			hl_purge_count = 0;
 struct session_list	sessions;
 struct wl_list		c_wl;
@@ -5576,8 +5576,8 @@ match_uri(const gchar *uri, const gchar *key) {
 
 	if (!strncmp(key, uri, len))
 		match = TRUE;
-	else {
-		voffset = strstr(uri, "/") + 2;
+	else if ((voffset = strstr(uri, "://")) != NULL) {
+		voffset += strlen("://");
 		if (!strncmp(key, voffset, len))
 			match = TRUE;
 		else if (g_str_has_prefix(voffset, "www.")) {
@@ -5617,6 +5617,13 @@ cmd_getlist(int id, char *key)
 					if (++c > 255)
 						break;
 				}
+			RB_FOREACH_REVERSE(h, history_list, &favs) {
+				if (c > 255)
+					break;
+				if (match_uri(h->uri, key) &&
+				    RB_FIND(history_list, &hl, h) == NULL)
+					cmd_status.list[c++] = h->uri;
+			}
 			cmd_status.len = c;
 			return;
 		} else if (cmds[id].type & XT_SESSARG) {
@@ -7985,6 +7992,7 @@ main(int argc, char **argv)
 	strlcpy(named_session, XT_SAVED_TABS_FILE, sizeof named_session);
 
 	RB_INIT(&hl);
+	RB_INIT(&favs);
 	RB_INIT(&downloads);
 	RB_INIT(&svl);
 	RB_INIT(&ua_list);
@@ -8338,6 +8346,7 @@ main(int argc, char **argv)
 
 	if (save_global_history)
 		restore_global_history();
+	load_favorites();
 
 	/* restore session list */
 	restore_sessions_list();

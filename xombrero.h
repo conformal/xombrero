@@ -379,6 +379,7 @@ RB_PROTOTYPE(http_accept_list, http_accept, entry, http_accept_rb_cmp);
 #define XT_CONF_FILE		("xombrero.conf")
 #define XT_CSS_FILE		("xombrero.css")
 #define XT_FAVS_FILE		("favorites")
+#define XT_MAX_URL_LENGTH	(4096) /* 1 page is atomic, don't make bigger */
 #define XT_SOD_FILE		("startofday")
 #define XT_HSTS_PRELOAD_FILE	("hsts-preload")
 #define XT_USER_AGENT_FILE	("user-agent-headers")
@@ -439,6 +440,7 @@ int			color_visited(struct tab *t, char *visited);
 /* completion */
 void			completion_add(struct tab *);
 void			completion_add_uri(const gchar *uri);
+void			completion_remove_uri(const gchar *uri);
 
 /* external editor */
 #define XT_EE_BUFSZ	(64 * 1024)
@@ -525,6 +527,7 @@ int			xtp_page_sl(struct tab *, struct karg *);
 int			xtp_page_sv(struct tab *, struct karg *);
 int			parse_xtp_url(struct tab *, const char *);
 int			add_favorite(struct tab *, struct karg *);
+void			load_favorites(void);
 void			update_favorite_tabs(struct tab *);
 void			update_history_tabs(struct tab *);
 void			update_download_tabs(struct tab *);
@@ -1010,6 +1013,7 @@ extern uint64_t		blocked_cookies;
 
 
 extern struct history_list	hl;
+extern struct history_list	favs;
 extern int			hl_purge_count;
 extern struct download_list	downloads;
 extern struct tab_list		tabs;
