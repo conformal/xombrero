@@ -423,6 +423,7 @@ const gchar		*get_uri(struct tab *);
 void			set_xtp_meaning(struct tab *, int);
 const gchar		*get_title(struct tab *, bool);
 void			load_uri(struct tab *t, const gchar *uri);
+void			load_uri_page(struct tab *, const gchar *);
 void			apply_page_state(struct tab *, const gchar *);
 gboolean		match_uri(const gchar *uri, const gchar *key);
 int			valid_url_type(const char *);
