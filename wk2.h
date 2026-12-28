@@ -56,6 +56,13 @@ enum xt_load_origin {
 	XT_LO_SOURCE		/* our source view */
 };
 
+/* the progress of user_load */
+enum xt_user_load {
+	XT_UL_NONE,
+	XT_UL_ASKED,		/* webkit asked us about the address */
+	XT_UL_STARTED
+};
+
 enum xt_dl_status {
 	XT_DLS_CREATED,
 	XT_DLS_STARTED,
@@ -97,6 +104,7 @@ void		wk2_webview_new(struct tab *, WebKitWebView *);
 void		wk2_update_styles(struct tab *);
 void		wk2_show_styles(struct tab *);
 void		wk2_forget_styles(struct tab *);
+void		user_load_set(struct tab *, const char *);
 void		wk2_set_canvas(struct tab *, int);
 struct tab	*wk2_find_tab(WebKitWebView *);
 int		run_page_js(struct tab *, const char *);
