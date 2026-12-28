@@ -941,6 +941,15 @@ done:
 		g_free(newuri);
 }
 
+/* load an address that the user did not choose */
+void
+load_uri_page(struct tab *t, const gchar *uri)
+{
+	load_uri(t, uri);
+	t->load_next = XT_LO_PAGE;
+	user_load_drop(t);
+}
+
 /* for the screen, for files and for programs; webkit knows the login */
 const gchar *
 get_uri(struct tab *t)
@@ -4638,13 +4647,12 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	if (tabless) {
 		/* open in current tab */
 		if (uri && strlen(uri)) {
-			act = user_act_take(t);
-			load_uri(t, uri);
-			t->user_act = act;
-			if (!webkit_navigation_action_is_user_gesture(na)) {
-				t->load_next = XT_LO_PAGE;
-				user_load_drop(t);
-			}
+			if (webkit_navigation_action_is_user_gesture(na)) {
+				act = user_act_take(t);
+				load_uri(t, uri);
+				t->user_act = act;
+			} else
+				load_uri_page(t, uri);
 		}
 		return (NULL);
 	}
