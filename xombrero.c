@@ -3765,6 +3765,10 @@ show_ca_status(struct tab *t, const char *uri)
 	chain = g_strdup("");
 	if ((trust = check_local_certs(file, cert, &chain)) == CERT_LOCAL)
 		col_str = XT_COLOR_BLUE;
+	else if (trust == CERT_BAD) {
+		col_str = XT_COLOR_RED;
+		show_oops(t, "the certificate is not the saved certificate");
+	}
 	if (t->pem)
 		g_free(t->pem);
 	t->pem = chain;

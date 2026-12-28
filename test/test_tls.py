@@ -23,6 +23,7 @@ from timing import stays, wait_for
 GREEN = (153, 255, 102)     # a certificate that the browser trusts
 YELLOW = (255, 255, 102)    # a certificate that the browser does not trust
 BLUE = (173, 216, 230)      # a certificate that the user saved
+RED = (204, 0, 0)           # a certificate that is not the saved one
 
 
 def has_color(browser, color):
@@ -61,6 +62,17 @@ def test_lenient(t):
             "cert save writes a file")
     b.open("/form", "Form saved", id="saved", tls="self")
     t.check(has_color(b, BLUE), "a saved certificate gives a blue entry")
+    with open(t.certificate("signed"), encoding="utf-8") as file:
+        b.write(".xombrero/certs/localhost", file.read())
+    b.open("/form", "Form changed", id="changed", tls="self")
+    t.check(has_color(b, RED), "a different certificate gives a red entry")
+    b.open("/form", "Form plain", id="plain")
+    t.check(wait_for(lambda: collections.Counter(
+        b.pixels(height=120))[RED] < 2000), "a page without TLS is not red")
+    b.open("/plain", "Plain", tls="self")
+    b.command("cert save")
+    b.open("/form", "Form again", id="again", tls="self")
+    t.check(has_color(b, BLUE), "cert save accepts the new certificate")
 
 
 def refused(t, browser, ident):
