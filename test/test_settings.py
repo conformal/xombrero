@@ -220,6 +220,19 @@ def test_gui_mode(t):
             "the text for show_tabs has the correct default", value)
 
 
+def test_resource_dir(t):
+    """The default userstyle is in the folder of the setting resource_dir."""
+    def prepare(b):
+        os.symlink(SOURCE, b.path("res"))
+        b.write(".xombrero.conf", f"resource_dir={b.path('res')}\n")
+
+    b = t.browser(url=t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    value = runtime(b, "userstyle")
+    t.check(value == b.path("res/style.css"), "userstyle is in this folder",
+            value)
+
+
 def test_zoom(t):
     """NZ sets the zoom to N percent, z0 sets default_zoom_level."""
     b = t.browser("default_zoom_level=1.5\n", t.url("/form"))

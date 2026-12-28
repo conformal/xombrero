@@ -8153,7 +8153,6 @@ main(int argc, char **argv)
 	char			file[PATH_MAX];
 	char			sodversion[32];
 	char			*env_proxy = NULL;
-	char			*path;
 	FILE			*f = NULL;
 	struct karg		a;
 
@@ -8293,10 +8292,6 @@ main(int argc, char **argv)
 	encoding = g_strdup(XT_DS_ENCODING);
 	init_page_fonts();
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
-	path = g_strdup_printf("%s" PS "style.css", resource_dir);
-	userstyle = g_filename_to_uri(path, NULL, NULL);
-	g_free(path);
-	stylesheet = g_strdup(userstyle);
 
 	/* set statically allocated (struct special) settings */
 	if (strlen(default_script) == 0)
@@ -8379,6 +8374,9 @@ main(int argc, char **argv)
 	if (optt)
 		tabless = 1;
 
+	/* the default style is in resource_dir, if this has a full path */
+	if (userstyle == NULL && set_userstyle(NULL, NULL))
+		set_userstyle(NULL, XT_DS_RESOURCE_DIR PS "style.css");
 
 	/* download dir */
 	if (!strcmp(download_dir, pwd->pw_dir))
