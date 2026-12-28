@@ -88,7 +88,8 @@ class Display:
         self.process = subprocess.Popen(
             ["Xvfb", f":{number}", "-displayfd", str(write_end),
              "-screen", "0", f"{SCREEN[0]}x{SCREEN[1]}x24", "-noreset",
-             "-nolisten", "tcp", "-auth", key],
+             "-nolisten", "tcp", "-auth", key,
+             "-r"],     # a slow system must not repeat a key
             pass_fds=(write_end,), stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         os.close(write_end)
