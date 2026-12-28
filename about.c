@@ -1394,6 +1394,8 @@ xtp_page_ab(struct tab *t, struct karg *args)
 	    "<li>Josh Rickmar &lt;jrick@devio.us&gt;</li>"
 	    "<li>David Hill &lt;dhill@mindcry.org&gt;</li>"
 	    "</ul>"
+	    "Many other people gave patches, ideas and corrections. "
+	    "The section AUTHORS of about:help has their names.<br><br>"
 	    "Copyrights and licenses can be found on the xombrero "
 	    "<a href=\"https://github.com/conformal/xombrero/wiki\">website</a>"
 	    "</p>",
