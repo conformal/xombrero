@@ -101,6 +101,9 @@ def environment(home, display, library, browser, ca_file=None):
         "GSETTINGS_BACKEND": "memory",
         "NO_AT_BRIDGE": "1",
         "LIBGL_ALWAYS_SOFTWARE": "1",
+        # no threads in the software renderer: Mesa can release a fence that
+        # a thread still uses, and then the web process crashes
+        "LP_NUM_THREADS": "0",
         "LD_PRELOAD": library,
         "XT_TEST_HOME": home,
     })
