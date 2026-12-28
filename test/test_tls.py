@@ -137,6 +137,24 @@ def test_parts(t):
     b.shows("Image ok", "after a reload the image is there")
 
 
+def test_home_folder(t):
+    """The character ~ is the home folder in ssl_ca_file and in script."""
+    def copy(browser):
+        with open(t.certificate("self"), encoding="utf-8") as file:
+            browser.write("self.crt", file.read())
+        browser.write("title.js", "document.title='Script'")
+
+    page = t.url("/form", tls="self")
+    b = t.browser("ssl_ca_file=~/self.crt\n", page, prepare=copy)
+    b.shows("Form", "the configuration file can use ~")
+    b = t.browser(url=t.url("/plain"), prepare=copy)
+    b.shows("Plain", "a page loads")
+    b.command("script ~/title.js")
+    b.shows("Script", "the command script can use ~")
+    b.command("set ssl_ca_file=~/self.crt")
+    b.open(page, "Form", "the command set can use ~")
+
+
 def test_changed_certificate(t):
     """warn_cert_changes compares the certificate with the one before."""
     b = t.browser("ssl_strict_certs=0\nwarn_cert_changes=1\n",
