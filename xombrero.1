@@ -793,8 +793,8 @@ Send all keys to the web page until you press Escape.
 .It Cm plugin
 The same as
 .Cm plugin show all .
-WebKit has no plugins.
-The plugin commands only keep the list and have no other effect.
+The plugin commands only change the list and load the page again, see
+.Cm enable_plugins .
 .It Cm plugin save , plugin save fqdn
 Save the host to the persistent plugin whitelist.
 .It Cm plugin save domain
@@ -1825,13 +1825,18 @@ If
 is 1, this setting has no effect and the cookie whitelist decides.
 The default is 1, or 0 in the whitelist mode.
 .It Cm enable_plugin_whitelist
-When enabled all domains must be in the plugin whitelist in order to run
-plugins.
-NOTE: Make sure
-.Cm enable_plugins
-is set to 0.
+This setting has no effect, see
+.Cm enable_plugins .
+The default is 0, or 1 in the whitelist mode.
 .It Cm enable_plugins
-Enable external plugins such as Flash and Java.
+WebKit has no plugins.
+Thus the settings
+.Cm enable_plugins , enable_plugin_whitelist
+and
+.Cm pl_wl
+have no effect.
+They exist because old configuration files use them.
+The default is 1, or 0 in the whitelist mode.
 .It Cm enable_scripts
 Let web pages run JavaScript.
 If
@@ -2154,10 +2159,8 @@ E.g.
 .Pa oops_font = monospace bold 12 .
 The default is "monospace normal 9".
 .It Cm pl_wl
-This is a plugin whitelist item.
-See
-.Cm cookie_wl
-for semantics and more details.
+This setting has no effect, see
+.Cm enable_plugins .
 .It Cm preload_strict_transport
 If this is 1,
 .Nm
