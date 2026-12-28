@@ -163,7 +163,6 @@ struct search_type {
 	{ "DuckDuckGo",		"https://duckduckgo.com/?q=%s" },
 	{ "DuckDuckGo (HTML)",	"https://duckduckgo.com/html?q=%s" },
 	{ "DuckDuckGo (Lite)",	"https://duckduckgo.com/lite?q=%s" },
-	{ "Ixquick",		"https://ixquick.com/do/search?q=%s" },
 	{ "Startpage",		"https://startpage.com/do/search?q=%s" },
 };
 
@@ -1457,8 +1456,9 @@ xtp_page_ab(struct tab *t, struct karg *args)
 	    "</ul>"
 	    "Many other people gave patches, ideas and corrections. "
 	    "The section AUTHORS of about:help has their names.<br><br>"
-	    "Copyrights and licenses can be found on the xombrero "
-	    "<a href=\"https://github.com/conformal/xombrero/wiki\">website</a>"
+	    "The files LICENSE and THIRD-PARTY in the "
+	    "<a href=\"https://github.com/conformal/xombrero\">source</a> "
+	    "have the copyrights and licenses."
 	    "</p>",
 #ifdef XOMBRERO_BUILDSTR
 	    version, XOMBRERO_BUILDSTR,
@@ -2199,22 +2199,31 @@ xtp_page_sv(struct tab *t, struct karg *args)
 int
 startpage(struct tab *t, struct karg *args)
 {
-	char			*page, *body, *b;
+	char			*page, *title = "Welcome";
+	GString			*body;
 	struct sp		*s;
 
 	if (t == NULL)
 		show_oops(NULL, "startpage invalid parameters");
 
-	body = g_strdup_printf("<b>Startup Exception(s):</b><p>");
+	body = g_string_new("");
+	if (show_welcome || TAILQ_EMPTY(&spl))
+		g_string_append_printf(body,
+		    "<b>Welcome to xombrero %s!</b>"
+		    "<p>The command <tt>:help</tt> shows the manual. "
+		    "The source is at "
+		    "<a href='https://github.com/conformal/xombrero'>"
+		    "github.com/conformal/xombrero</a>.<p>", version);
 
-	TAILQ_FOREACH(s, &spl, entry) {
-		b = body;
-		body = g_strdup_printf("%s%s<br>", body, s->line);
-		g_free(b);
+	if (!TAILQ_EMPTY(&spl)) {
+		title = "Startup Exception";
+		g_string_append(body, "<b>Startup Exception(s):</b><p>");
 	}
+	TAILQ_FOREACH(s, &spl, entry)
+		g_string_append_printf(body, "%s<br>", s->line);
 
-	page = get_html_page("Startup Exception", body, "", 0);
-	g_free(body);
+	page = get_html_page(title, body->str, "", 0);
+	g_string_free(body, TRUE);
 
 	load_webkit_string(t, page, XT_URI_ABOUT_STARTPAGE, 0);
 	g_free(page);
