@@ -101,6 +101,9 @@ test: all
 
 .PHONY: test
 
-${PROG} ${OBJS} beforedepend: javascript.h tooltip.h help.h
+beforedepend: javascript.h tooltip.h help.h
 
 .include <bsd.prog.mk>
+
+# bsd.prog.mk sets OBJS
+${OBJS}: javascript.h tooltip.h help.h
