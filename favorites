@@ -1,6 +1,6 @@
 #
-# Each link uses 2 lines.  Line 1 is the title and line 2 is the link
-# This file must therefore have an even number of lines
+# Each link uses 2 lines.  Line 1 is the title and line 2 is the link.
+# Comments and empty lines can be before line 1, but not before line 2.
 #
 peereboom.us
-http://www.peereboom.us
+https://www.peereboom.us
