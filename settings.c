@@ -1424,9 +1424,9 @@ int
 check_cookie_policy(char **tt)
 {
 	*tt = g_strdup("Default (depends on browser_mode):\n"
-	    "\tnormal:\talways\n"
+	    "\tnormal:\taccept\n"
 	    "\twhitelist:\tno3rdparty\n"
-	    "\tkiosk:\talways");
+	    "\tkiosk:\taccept");
 	if (browser_mode == XT_BM_WHITELIST &&
 	    cookie_policy != XT_COOKIE_NO_THIRD_PARTY)
 		return (1);
@@ -3657,7 +3657,7 @@ check_window_maximize(char **tt)
 int
 check_window_width(char **tt)
 {
-	*tt = g_strdup_printf("Default: %d", 768);
+	*tt = g_strdup_printf("Default: %d", 1024);
 	return (window_width != 1024);
 }
 
