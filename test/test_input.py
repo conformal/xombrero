@@ -389,6 +389,16 @@ def test_entry_key(t):
     b.shows("Plain", "the result is in a new tab")
 
 
+def test_entry_key_without_tabs(t):
+    """A search for a new tab does not stop a browser without tabs."""
+    b = t.browser("single_instance=1\n", t.url("/plain"), options=["-t"])
+    b.shows("Plain", "a page loads")
+    b.key("F7")
+    b.type("one")
+    b.key("ctrl+Return")
+    b.open("/single", "Single", "the browser works after the key")
+
+
 def test_meta_key(t):
     """The name M- is the same modifier as M1-."""
     b = t.browser(f"keybinding=open {t.url('/single')},M-x\n",

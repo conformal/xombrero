@@ -1168,6 +1168,8 @@ modsearchentry(struct tab *t, struct karg *args)
 		if ((s = gtk_entry_get_text(GTK_ENTRY(t->search_entry))) &&
 		    (strlen(s))) {
 			tt = create_new_tab(NULL, NULL, 1, -1);
+			if (tt == NULL)
+				return (0);
 			gtk_entry_set_text(GTK_ENTRY(tt->search_entry), s);
 			activate_search_entry_cb(t->search_entry,tt);
 			gtk_entry_set_text(GTK_ENTRY(t->search_entry), "");
