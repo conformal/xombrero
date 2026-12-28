@@ -8148,6 +8148,7 @@ main(int argc, char **argv)
 {
 	struct stat		sb;
 	int			c, optn = 0, opte = 0, focus = 1;
+	int			optS = 0, optT = 0, optt = 0;
 	char			conf[PATH_MAX] = { '\0' };
 	char			file[PATH_MAX];
 	char			sodversion[32];
@@ -8226,10 +8227,10 @@ main(int argc, char **argv)
 	while ((c = getopt(argc, argv, "STVf:s:tne")) != -1) {
 		switch (c) {
 		case 'S':
-			show_url = 0;
+			optS = 1;
 			break;
 		case 'T':
-			show_tabs = 0;
+			optT = 1;
 			break;
 		case 'V':
 #ifdef XOMBRERO_BUILDSTR
@@ -8246,7 +8247,7 @@ main(int argc, char **argv)
 			strlcpy(named_session, optarg, sizeof(named_session));
 			break;
 		case 't':
-			tabless = 1;
+			optt = 1;
 			break;
 		case 'n':
 			optn = 1;
@@ -8369,6 +8370,15 @@ main(int argc, char **argv)
 	/* runtime settings that can override config file */
 	if (runtime_settings[0] != '\0')
 		config_parse(runtime_settings, 1);
+
+	/* the options replace the values of the files */
+	if (optS)
+		show_url = 0;
+	if (optT)
+		show_tabs = 0;
+	if (optt)
+		tabless = 1;
+
 
 	/* download dir */
 	if (!strcmp(download_dir, pwd->pw_dir))
