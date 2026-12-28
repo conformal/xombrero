@@ -267,6 +267,16 @@ def test_statusbar_font(t):
             "the number of the tab has the new font")
 
 
+def test_setting_text(t):
+    """The text for cookie_policy names a valid value."""
+    b = t.browser(url="about:runtime")
+    b.shows("Runtime Settings", "the page loads")
+    text = b.value("document.getElementsByName('cookie_policy')[0]"
+                   ".closest('td').title")
+    t.check(re.search(r"normal:\s*accept", text),
+            "the default is accept", text)
+
+
 def test_resource_dir(t):
     """The default userstyle is in the folder of the setting resource_dir."""
     def prepare(b):
