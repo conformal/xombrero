@@ -643,36 +643,32 @@ A saved certificate does not make a site trusted.
 To trust it, use
 .Cm ssl_ca_file .
 .It Cm cookie
-The
-.Cm cookie
-command is used to manipulate the cookie whitelist.
-Used by itself it expands to
+The same as
 .Cm cookie show all .
+This command and the commands
+.Cm https , js
+and
+.Cm plugin
+use the same words, see
+.Sx WHITELISTS .
 .It Cm cookiejar
 Show cookie jar contents.
 .It Cm cookie purge
 Remove all cookies from the cookie jar.
-.It Cm cookie save, cookie save fqdn
-Save the current fully qualified domain name (FQDN)
-to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving www.peereboom.us.
+.It Cm cookie save , cookie save fqdn
+Save the host to the persistent cookie whitelist.
 .It Cm cookie save domain
-Save the top level domain name to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving .peereboom.us.
-.Pp
-This action enables cookies if it is currently disabled for this entry.
-.It Cm cookie show all
-Show all persistent and session entries in the cookie whitelist.
+Save the domain to the persistent cookie whitelist.
+.It Cm cookie show , cookie show all
+Show all entries in the cookie whitelist.
 .It Cm cookie show persistent
-Show all persistent entries in the cookie whitelist.
+Show the persistent entries in the cookie whitelist.
 .It Cm cookie show session
-Show all session entries in the cookie whitelist.
+Show the session entries in the cookie whitelist.
+.It Cm cookie toggle , cookie toggle fqdn
+Permit or block cookies for the current host.
 .It Cm cookie toggle domain
-Toggle cookie support for the current top level domain.
-.It Cm cookie toggle, cookie toggle fqdn
-Toggle cookie support for the current FQDN.
+Permit or block cookies for the current domain.
 .It Cm downloadmgr , dl
 Show download manager.
 .It Cm encoding Op Ar encoding
@@ -714,38 +710,28 @@ Show help page.
 .It Cm home
 Go to home URL.
 .It Cm https
-The
-.Cm https
-command is used to manipulate the items in the HTTPS force list.
-Used by itself it expands to
+The same as
 .Cm https show all .
-.It Cm https save, save fqdn
-Save the FQDN to the persistent force HTTPS list.
-For example,
-the www.peereboom.us domain would result in saving www.peereboom.us.
+.It Cm https save , https save fqdn
+Save the host to the persistent HTTPS force list.
 .It Cm https save domain
-Save the top level domain name to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving .peereboom.us.
-.It Cm https show all
-Show all persistent and session entries in the HTTPS force list.
+Save the domain to the persistent HTTPS force list.
+.It Cm https show , https show all
+Show all entries in the HTTPS force list.
 .It Cm https show persistent
-Show all persistent entries in the HTTPS force list.
+Show the persistent entries in the HTTPS force list.
 .It Cm https show session
-Shows all session entries in the HTTPS force list.
-.It Cm https toggle, https toggle fqdn
-Toggle this FQDN in the HTTPS force list.
+Show the session entries in the HTTPS force list.
+.It Cm https toggle , https toggle fqdn
+Add the current host to the HTTPS force list, or remove it.
 .It Cm https toggle domain
-Toggle the top level domain in the HTTPS force list.
+Add the current domain to the HTTPS force list, or remove it.
 .It Cm inspector , inspector show
 Open the WebKit inspector for the current tab.
 .It Cm inspector hide
 Close the WebKit inspector.
 .It Cm js
-The
-.Cm js
-command is used to manipulate the JavaScript whitelist.
-Used by itself it expands to
+The same as
 .Cm js show all .
 .It Cm js hosts
 Show the hosts that supply scripts to the current page, and the hosts that
@@ -770,26 +756,20 @@ Then select the address at the top to load the page again.
 .It Cm js hosts show
 Show all persistent and session entries in
 .Cm js_host_wl .
-.It Cm js save, save fqdn
-Save the FQDN to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving www.peereboom.us.
+.It Cm js save , js save fqdn
+Save the host to the persistent JavaScript whitelist.
 .It Cm js save domain
-Save the top level domain name to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving .peereboom.us.
-.Pp
-This action enables JavaScript if it is currently disabled for this entry.
-.It Cm js show all
-Show all persistent and session entries in the JavaScript whitelist.
+Save the domain to the persistent JavaScript whitelist.
+.It Cm js show , js show all
+Show all entries in the JavaScript whitelist.
 .It Cm js show persistent
-Show all persistent entries in the JavaScript whitelist.
+Show the persistent entries in the JavaScript whitelist.
 .It Cm js show session
-Show all session entries in the JavaScript whitelist.
-.It Cm js toggle, js toggle fqdn
-Toggle JavaScript execution for the current FQDN.
+Show the session entries in the JavaScript whitelist.
+.It Cm js toggle , js toggle fqdn
+Permit or block JavaScript for the current host.
 .It Cm js toggle domain
-Toggle JavaScript execution for the current top level domain.
+Permit or block JavaScript for the current domain.
 .It Cm loadimages
 If the setting
 .Cm auto_load_images
@@ -812,33 +792,24 @@ Open
 .It Cm passthrough
 Send all keys to the web page until you press Escape.
 .It Cm plugin
-The
-.Cm plugin
-command is used to manipulate the plugin whitelist.
-WebKit has no plugins any more, so the plugin commands and settings only
-keep the list and have no other effect.
-Used by itself it expands to
+The same as
 .Cm plugin show all .
-.It Cm plugin save, save fqdn
-Save the FQDN to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving www.peereboom.us.
+WebKit has no plugins.
+The plugin commands only keep the list and have no other effect.
+.It Cm plugin save , plugin save fqdn
+Save the host to the persistent plugin whitelist.
 .It Cm plugin save domain
-Save the top level domain name to the persistent whitelist.
-For example,
-the www.peereboom.us domain would result in saving .peereboom.us.
-.Pp
-This action enables plugins if they are currently disabled for this entry.
-.It Cm plugin show all
-Show all persistent and session entries in the plugin whitelist.
+Save the domain to the persistent plugin whitelist.
+.It Cm plugin show , plugin show all
+Show all entries in the plugin whitelist.
 .It Cm plugin show persistent
-Show all persistent entries in the plugin whitelist.
+Show the persistent entries in the plugin whitelist.
 .It Cm plugin show session
-Show all session entries in the plugin whitelist.
-.It Cm plugin toggle, plugin toggle fqdn
-Toggle plugin execution for the current FQDN.
+Show the session entries in the plugin whitelist.
+.It Cm plugin toggle , plugin toggle fqdn
+Add the current host to the plugin whitelist, or remove it.
 .It Cm plugin toggle domain
-Toggle plugin execution for the current top level domain.
+Add the current domain to the plugin whitelist, or remove it.
 .It Cm print
 Print page.
 .It Cm proxy
@@ -982,9 +953,8 @@ Show tabs in GUI.
 .It Cm tabundoclose
 Open the last closed tab again.
 .It Cm toplevel , toplevel toggle
-Toggle the top level domain name cookie and JS session whitelist.
-This is to enable/disable short lived full site functionality without
-permanently adding the top level domain to the persistent whitelist.
+Permit or block cookies and JavaScript for the domain of the current tab.
+A permitted domain is a session entry in both whitelists.
 .It Cm urlhide , urlh
 Hide url entry and toolbar.
 .It Cm urlmod plus
@@ -1215,94 +1185,102 @@ show the problems that the browser found when it started
 show the WebKit settings of the current tab
 .El
 .Sh WHITELISTS
-This section describes advanced usage settings.
-Most users should use
+Most users should set
 .Cm browser_mode
-instead to setup
-.Nm
-and skip over this section.
+to whitelist, and skip over the other settings of this section.
 .Pp
 .Nm
-has a number of whitelists to control blocking cookies and JavaScript
-execution for FQDNs or domains.
-When properly enabled these whitelists require either the FQDN or top level
-domain to exist in the whitelists in order to allow cookies to be stored or
-JavaScript to execute.
-Both JavaScript and cookies have two whitelists associated with them.
-The whitelists are called session and persistent.
-Items in the session whitelists are only allowed for the lifetime of the
-.Nm
-instance.
-Items in the persistent whitelists are stored on disk and are restored
-upon restarting.
+has whitelists to control which sites can store cookies and run JavaScript.
+When a whitelist is on, a site must have an entry in it.
+When it is off, all sites can do this.
+These settings control the whitelists:
 .Pp
-In a local file, the commands that change the cookie, JavaScript and plugin
-whitelists apply to all local files.
-.Pp
-Setting up the whitelists is a little tricky due to intricacies of WebKit.
-In fact the semantics are different for cookies and JavaScript.
-.Pp
-Cookie whitelist requires the following configuration to be set:
-.Pp
-.Bl -tag -width "enable_cookie_whitelistXXX" -offset indent -compact
-.It Cm cookies_enabled
-This is a WebKit setting and must be set to
-.Pa 1
-(ENABLED)
-in order to be able to use a
-cookie whitelist.
-.It Cm enable_cookie_whitelist
-This needs to be set to
-.Pa 1
-to enable the cookie whitelist functionality.
-.It Cm cookie_wl
-These entries in the configuration file are the actual domains names in the
-cookie whitelist.
+.Bl -tag -width "enable_js_host_whitelistXXX" -offset indent -compact
+.It Cm enable_cookie_whitelist , cookie_wl
+The switch and the entries of the cookie whitelist.
+The setting
+.Cm cookies_enabled
+must also be 1.
+.It Cm enable_js_whitelist , js_wl
+The switch and the entries of the JavaScript whitelist.
+.It Cm enable_js_host_whitelist , js_host_wl
+The switch and the entries of the list of hosts that can supply scripts.
+.It Cm force_https
+The entries of the HTTPS force list.
 .El
 .Pp
-JavaScript whitelist requires the following configuration to be set:
+Each list has session entries and persistent entries.
+A session entry stays until
+.Nm
+exits.
+.Nm
+writes a persistent entry to
+.Pa ~/.xombrero/runtime
+and reads it again at the next start.
+An entry in the configuration file is also persistent.
 .Pp
-.Bl -tag -width "enable_js_whitelistXXX" -offset indent -compact
-.It Cm enable_scripts
-This is a WebKit setting and must be set to
-.Pa 0
-(DISABLED)
-in order to be able to use a
-JavaScript whitelist.
-.It Cm enable_js_whitelist
-This needs to be set to
-.Pa 1
-to enable the JavaScript whitelist functionality.
-.It Cm js_wl
-These entries in the configuration file are the actual domains names in the
-JavaScript whitelist.
+The commands
+.Cm cookie , https , js
+and
+.Cm plugin
+change these lists for the page in the current tab.
+They use the same words:
+.Pp
+.Bl -tag -width "persistentXXX" -offset indent -compact
+.It Cm save
+Add a persistent entry, and permit the site.
+.It Cm toggle
+Add a session entry, or remove all entries for the host until
+.Nm
+exits.
+Then
+.Nm
+loads the page again.
+.It Cm show
+Show the entries:
+.Cm all ,
+only
+.Cm persistent
+or only
+.Cm session .
+.It Cm fqdn
+The entry is the complete name of the host.
+For example, the page www.peereboom.us gives the entry www.peereboom.us.
+This is the default.
+.It Cm domain
+The entry is the domain with all its hosts.
+For example, the page www.peereboom.us gives the entry .peereboom.us.
 .El
+.Pp
+For example,
+.Cm js save domain
+permits the domain.
+The key
+.Cm C-j
+runs
+.Cm js toggle .
+The command
+.Cm js hosts
+shows and changes the list of the script hosts.
+.Pp
+If
+.Cm enable_js_whitelist
+is 0,
+.Cm js toggle
+only changes the current tab.
+If
+.Cm enable_cookie_whitelist
+is 0, the
+.Cm cookie
+command only changes the list.
+.Pp
+In a local file, these commands apply to all local files.
+The
+.Cm https
+command does not apply to a local file.
 .Pp
 When a permitted page replaces a page without permission, a frame of the old
 page that loads at that moment can rarely run a script.
-.Pp
-Plugin whitelist requires the following configuration to be set:
-.Pp
-.Bl -tag -width "enable_plugin_whitelistXXX" -offset indent -compact
-.It Cm enable_plugins
-This is a WebKit setting and must be set to
-.Pa 1
-(ENABLED)
-in order to be able to use a
-plugin whitelist.
-.It Cm enable_plugin_whitelist
-This needs to be set to
-.Pa 1
-to enable the plugin whitelist functionality.
-.It Cm pl_wl
-These entries in the configuration file are the actual domains names in the
-plugin whitelist.
-.El
-.Pp
-See the
-.Sx CONFIGURATION
-section for additional configuration file entries and details
-that alter runtime behavior.
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from
