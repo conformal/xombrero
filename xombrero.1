@@ -50,13 +50,30 @@ The
 section below documents the various defaults and possible customizations.
 .Pp
 On Linux, each page process runs in the WebKit sandbox.
-It cannot read the home directory.
-It cannot open a network connection if
+It cannot see the home directory, with these exceptions:
+.Bl -bullet -compact
+.It
+It can read and write
+.Pa ~/.cache/xombrero ,
+.Pa ~/.cache/fontconfig
+and the directory
+.Pa webkit/mediakeys
+in
+.Cm work_dir .
+.It
+It can read the directories for fonts, themes and icons,
+.Pa ~/.config/fontconfig
+and
+.Pa ~/.config/gtk-3.0 .
+.El
+.Pp
+A page process cannot open a network connection if
 .Ev DISPLAY
 starts with a colon.
 If the X server is on a different host, for example with
 .Ic ssh -X ,
 the sandbox does not block the network.
+The network process of WebKit does not run in the sandbox.
 .Pp
 The options are as follows:
 .Bl -tag -width Ds
@@ -69,6 +86,9 @@ for each specified URL.
 This option requires
 .Cm enable_socket
 to be enabled.
+If no
+.Nm
+listens on the socket, the option prints a warning and opens nothing.
 .It Fl e Ar command
 Execute arbitrary command (see the
 .Sx COMMAND PROMPT
@@ -78,6 +98,10 @@ instance.
 This option requires
 .Cm enable_socket
 to be enabled.
+Put the command in quotation marks if it has more than one word.
+If no
+.Nm
+listens on the socket, the option prints a warning and does nothing.
 Example run: xombrero -e "tabnew openbsd.org"; xombrero -e
 tabclose; xombrero -e wq.
 .It Fl S
@@ -88,10 +112,18 @@ Open session that was saved with ":session save" command.
 Disable visualization of tabs.
 .It Fl t
 Disable tabs.
-Pages that would open in tabs open in new windows instead.
+A new tab opens in a new window instead.
+A link that asks for a new window opens in the current window.
 .It Fl V
 Display version and exit.
+This does not need a display.
 .El
+.Pp
+The options
+.Fl S , T
+and
+.Fl t
+have priority over the settings in the configuration file.
 .Sh FAST STARTUP
 To open a page, give its address as an argument, or use the command
 .Cm open :
@@ -523,6 +555,9 @@ The style has light grey text on a dark grey background if the GTK theme is
 dark, and dark text on a white background if the theme is light.
 It uses the font Inter, or a similar font if Inter is not installed.
 The internal pages always have this look.
+To keep this style for all pages, set
+.Cm userstyle_global
+to 1.
 If the
 .Cm userstyle
 setting is changed, that stylesheet will be used instead.
@@ -2272,13 +2307,28 @@ Default is
 The directory that contains the web process extension,
 .Pa xombrero-ext.so .
 The default is the directory from the installation.
-.It Ev http_proxy
+.It Ev http_proxy , HTTP_PROXY
 Replaces the
 .Cm http_proxy
 setting.
+The variable
+.Ev http_proxy
+has priority.
+An empty variable has no effect.
+.It Ev G_TLS_GNUTLS_PRIORITY
+Replaces the
+.Cm gnutls_priority_string
+setting.
+.It Ev GST_REGISTRY
+The file for the list of GStreamer plugins.
+A page process can write to the directory of this file.
+The default is
+.Pa ~/.cache/xombrero/registry.bin .
 .El
 .Sh FILES
 .Bl -tag -width Ds -compact
+.It Pa ~/.cache/xombrero/
+The list of GStreamer plugins.
 .It Pa ~/.xombrero.conf
 The settings of the user.
 .It Pa ~/.xombrero/
@@ -2342,6 +2392,56 @@ The files for the external editor.
 .It Pa ~/.xombrero/webkit/
 The storage of web pages.
 .El
+.Sh EXIT STATUS
+.Nm
+exits 0 on success, and 1 if an error occurs.
+It also exits 0 if
+.Fl e
+or
+.Fl n
+finds no running
+.Nm .
+.Sh EXAMPLES
+Open a page:
+.Pp
+.Dl $ xombrero https://www.openbsd.org
+.Pp
+This
+.Pa ~/.xombrero.conf
+permits cookies and JavaScript only on selected sites.
+It also permits one script host, sets a proxy, changes a key and sets the easy
+page style for all tabs:
+.Bd -literal -offset indent
+browser_mode = whitelist
+js_wl = .example.com
+cookie_wl = .example.com
+enable_js_host_whitelist = 1
+js_host_wl = cdn.example.net
+http_proxy = socks5://127.0.0.1:9050
+keybinding = tabclose,!C-x
+userstyle_global = 1
+.Ed
+.Pp
+Remove the
+.Cm http_proxy
+line if no proxy listens there.
+.Pp
+Permit JavaScript on the domain of the current tab, and keep this after a
+restart:
+.Pp
+.Dl :js save domain
+.Pp
+Use an alias to search, then type "w sombrero" in the address bar:
+.Pp
+.Dl alias = w,https://en.wikipedia.org/w/index.php?search=%s
+.Pp
+Use a different key for a command, and remove a default key:
+.Bd -literal -offset indent
+keybinding = tabundoclose,!C-u
+keybinding = unbind,M1-q
+.Ed
+.Sh SEE ALSO
+.Xr vi 1
 .Sh HISTORY
 .Nm
 was inspired by vimprobable2 and the bloat in other
@@ -2431,3 +2531,18 @@ Many other people gave patches, ideas and corrections:
 .An Ypnose
 and
 .An Zplay .
+.Sh CAVEATS
+.Nm
+denies each request of a page for the location, the camera, the microphone and
+notifications.
+It shows no question.
+.Pp
+IndexedDB is always off.
+.Pp
+The requests of service workers and WebSockets do not pass the web process
+extension.
+Thus the settings
+.Cm do_not_track , force_https , http_accept , referer
+and
+.Cm user_agent
+have no effect on them.
