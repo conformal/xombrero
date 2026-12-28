@@ -273,10 +273,11 @@ wk2_set_canvas(struct tab *t, int use_theme)
 {
 	GdkRGBA			c = { 1, 1, 1, 1 };
 
-	if (use_theme)
-		gtk_style_context_lookup_color(
-		    gtk_widget_get_style_context(GTK_WIDGET(t->wv)),
-		    "theme_base_color", &c);
+	if (use_theme && gtk_style_context_lookup_color(
+	    gtk_widget_get_style_context(GTK_WIDGET(t->wv)),
+	    "theme_base_color", &c))
+		/* the page colours of XT_SCHEME_STYLE */
+		gdk_rgba_parse(&c, c.green < 0.5 ? "#202124" : "#ffffff");
 	webkit_web_view_set_background_color(t->wv, &c);
 }
 
