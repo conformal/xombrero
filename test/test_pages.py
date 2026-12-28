@@ -120,7 +120,7 @@ def test_help(t):
     b.shows("xombrero", "the help page opens")
     # a page that is not complete has the same title
     b.keeps("xombrero", "the help page stays")
-    b.is_value("['NAME','COMMAND MODE','allow_volatile_cookies']"
+    b.is_value("['NAME','COMMAND PROMPT','allow_volatile_cookies']"
                ".every(x=>document.body.textContent.includes(x))", "true",
                "the help page has the text of the manual")
     b.is_value("document.body.textContent.length>50000", "true",

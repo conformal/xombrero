@@ -71,7 +71,7 @@ This option requires
 to be enabled.
 .It Fl e Ar command
 Execute arbitrary command (see the
-.Sx COMMAND MODE
+.Sx COMMAND PROMPT
 section below) in a running
 .Nm
 instance.
@@ -364,13 +364,13 @@ Page far left
 .Pq Cm scrollfarleft
 .It Cm M1-f
 Favorites
-.Pq Cm fav
+.Pq Cm favorites
 .It Cm M1-j
 Cookie jar
 .Pq Cm cookiejar
 .It Cm M1-d
 Download manager
-.Pq Cm dl
+.Pq Cm downloadmgr
 .It Cm C-p
 Print page
 .Pq Cm print
@@ -511,7 +511,7 @@ Commands to exit the browser.
 .Bl -tag -width Ds -offset indent -compact
 .It Cm C-q
 Quit
-.Pq Cm quitall
+.Pq Cm qall
 .It Cm M1-q
 Restart the browser and load all tabs again
 .Pq Cm restart
@@ -559,28 +559,54 @@ must have a value.
 If
 .Cm edit_mode
 is vi, the page gets all keys with Control or Alt in insert mode, also this key.
-.Sh COMMAND MODE
-Command mode works in a similar fashion to the
+.Sh COMMAND PROMPT
+The command prompt works in a similar fashion to the
 .Xr vi 1
 editor;
-it is entered by typing a colon and exited by pressing Esc.
+it is entered by typing a colon and exited by pressing Escape.
+You can shorten a command if the short name is unique.
+For example, statust is the same as statustoggle.
+Press Tab to complete a command.
+Press Up or Down to select an earlier command.
+.Pp
+A number before
+.Cm tabnew
+puts the new tab after the tab with this number, if
+.Cm append_next
+is 1.
+A number before or after
+.Cm tabclose
+and
+.Cm tabnext
+selects the tab, for example 3tabclose.
+For
+.Cm tabprevious
+it is the number of tabs to go back.
+Other commands do not accept a number.
+.Pp
 The commands and their descriptions are listed below.
 .Bl -tag -width Ds -offset indent
 .It Cm about , version
 Display the About page.
 .It Cm buffers , ls , tabs
 Display the currently opened tabs and let the user switch tabs by typing
-the tab number or by using the mouse.
+the tab number and Return, or by using the mouse.
 .It Cm ca
-Display CA certificates.
+Display the certificates in the file of the
+.Cm ssl_ca_file
+setting.
+Without this setting, the command shows an error.
 .It Cm cert , cert show
-Download and display certificates of the domain on current tab.
+Display the certificates that the current HTTPS page sent.
 .It Cm cert save
 Save certificate into a local store.
 The next time the site is visited it is compared against the store.
 If the certificate matches,
 the address bar will be blue;
 if it doesn't the bar will be red.
+A saved certificate does not make a site trusted.
+To trust it, use
+.Cm ssl_ca_file .
 .It Cm cookie
 The
 .Cm cookie
@@ -612,7 +638,7 @@ Show all session entries in the cookie whitelist.
 Toggle cookie support for the current top level domain.
 .It Cm cookie toggle, cookie toggle fqdn
 Toggle cookie support for the current FQDN.
-.It Cm dl
+.It Cm downloadmgr , dl
 Show download manager.
 .It Cm encoding Op Ar encoding
 Set the current tab's encoding to
@@ -620,7 +646,10 @@ Set the current tab's encoding to
 and reload the tab.
 If
 .Ar encoding
-is not provided, the current tab's encoding is displayed.
+is not provided, show the encoding that you set for this tab.
+If you set none, show the
+.Cm encoding
+setting.
 .It Cm editsrc
 Open the source for the current tab in the editor specified by the
 setting
@@ -633,7 +662,7 @@ If a text-element is currently active (<input> or <textarea>), its
 contents will be opened in the same fashion as for the command
 .Cm editsrc
 above
-.It Cm fav
+.It Cm favorites , fav
 Show favorites.
 .It Cm favadd Op Ar title
 Add the current page to favorites.
@@ -673,6 +702,10 @@ Shows all session entries in the HTTPS force list.
 Toggle this FQDN in the HTTPS force list.
 .It Cm https toggle domain
 Toggle the top level domain in the HTTPS force list.
+.It Cm inspector , inspector show
+Open the WebKit inspector for the current tab.
+.It Cm inspector hide
+Close the WebKit inspector.
 .It Cm js
 The
 .Cm js
@@ -726,9 +759,23 @@ Toggle JavaScript execution for the current top level domain.
 If the setting
 .Cm auto_load_images
 is disabled, load all images for current site.
+.It Cm modentry
+The same as
+.Cm modurl
+if the address bar has the focus, and the same as
+.Cm modsearchentry
+if the search entry has it.
+.It Cm modsearchentry
+Search for the text of the search entry in a new tab.
+The search entry must have the focus.
+.It Cm modurl
+Add "www." before and ".com" after the text of the address bar and open it.
+The address bar must have the focus.
 .It Cm open , op , o Ar URL
 Open
 .Ar URL .
+.It Cm passthrough
+Send all keys to the web page until you press Escape.
 .It Cm plugin
 The
 .Cm plugin
@@ -795,16 +842,27 @@ If
 is not provided, the script specified by the
 .Cm default_script
 setting is used instead.
+.It Cm runtime
+Show the runtime settings in a form.
+Use the form to change the settings and to save them.
 .It Cm script Ar filename
 Run an external JavaScript script file in the current tab context.
-.It Cm session , Cm session show
+A
+.Pa ~
+at the start of the name is the home directory.
+.It Cm scrollhalfdown
+Scroll down half a page.
+.It Cm scrollhalfup
+Scroll up half a page.
+.It Cm session , session show
 Display the current session name.
 By default the session name is
 .Dq main_session .
 To create a new session use the
 .Cm session save
 command.
-A session is defined as the lifetime of the browser application.
+A session is a list of tabs with a name.
+A name cannot start with a period or a slash.
 .It Cm session delete Ar session_name
 Delete session
 .Ar session_name
@@ -814,24 +872,27 @@ If
 is the current session then the session will revert to
 .Dq main_session .
 .It Cm session open Ar session_name
-Close all tabs and open session
+Close all tabs, without a save, and open session
 .Ar session_name .
 Going forward this session is named
 .Ar session_name .
 .It Cm session save Ar session_name
 Save current tabs to session
 .Ar session_name .
-This will close the current session and going forward this session is named
+The tabs stay open, and going forward this session is named
 .Ar session_name .
 .It Cm set
 The
 .Cm set
 command is used to inspect, clear or change runtime options.
-There are 3 methods to use
+There are 4 methods to use
 .Cm set .
 When used by itself as
 .Dq Cm :set
 the command displays all options as currently set.
+.Pp
+To show one value use
+.Dq Cm :set Ar option .
 .Pp
 To set a value use
 .Dq Cm :set Ao Ar option Ac Ns = Ns Aq Ar value .
@@ -843,11 +904,16 @@ To clear a value use
 For example,
 .Dq Cm :set http_proxy= .
 .Pp
-Note, not all options can be set at runtime.
+Note, not all options can be set at runtime, see
+.Sx CONFIGURATION .
 .It Cm stats
 Show blocked cookie statistics.
-These statistics vary based on settings and are not persistent.
-They do not include cookies that WebKit rejects.
+These statistics vary based on settings.
+The count for this session is not persistent.
+With
+.Cm save_rejected_cookies ,
+the page also shows the total from the file of rejected cookies.
+The statistics do not include cookies that WebKit rejects.
 WebKit rejects cookies because of
 .Cm cookies_enabled ,
 because of
@@ -857,27 +923,39 @@ or because the cookie whitelist is empty.
 Toggle status bar.
 .It Cm stop
 Stop loading the current web page.
-.It Cm tabclose
-Close current tab.
+.It Cm tabclose Op Ar number
+Close the current tab, or the tab with this number.
+.It Cm tabfirst , tabrewind
+Go to the first tab.
 .It Cm tabhide
 Hide tabs.
+.It Cm tablast
+Go to the last tab.
 .It Cm tabnew , tabedit Op Ar URL
 Create a new tab and optionally open provided
 .Ar URL .
-.It Cm tabnext
-Go to the next tab.
+.It Cm tabnext Op Ar number
+Go to the next tab, or to the tab with this number.
+.It Cm tabnextstyle
+Change between the normal and the compact tab style.
 .It Cm tabonly
 Close all tabs except the currently focused one.
-.It Cm tabprevious
-Go to the previous tab.
+.It Cm tabprevious Op Ar number
+Go to the previous tab, or go back this number of tabs.
 .It Cm tabshow
 Show tabs in GUI.
+.It Cm tabundoclose
+Open the last closed tab again.
 .It Cm toplevel , toplevel toggle
 Toggle the top level domain name cookie and JS session whitelist.
 This is to enable/disable short lived full site functionality without
 permanently adding the top level domain to the persistent whitelist.
 .It Cm urlhide , urlh
 Hide url entry and toolbar.
+.It Cm urlmod plus
+Add 1 to the last number between two slashes in the address and open it.
+.It Cm urlmod , urlmod min
+Subtract 1 from the last number between two slashes in the address and open it.
 .It Cm urlshow , urls
 Show url entry and toolbar.
 .It Cm userstyle Op Ar stylesheet
@@ -974,12 +1052,13 @@ set a mark denoted by
 at the current page position.
 These marks behave like those in vi or
 less.
+Each tab has its own marks, and a page load removes them.
 .It Cm ['][a-zA-Z0-9']
 go to the position where mark
 .Cm arg
 was set.
-The special mark "'" points to the previous page position, after a
-"gg", "gG", "zz", "%" or "'" buffer command.
+The special mark "'" points to the page position before the last jump.
+The jumps are "gg", "gG", "zz", "%", "'", G, End, Home, 0 and $.
 .It Cm M[a-zA-Z0-9]
 set the current uri as quickmark
 .Cm arg
@@ -998,13 +1077,12 @@ go to first tab
 .It Cm g$
 go to last tab
 .It Cm [0-9]*gt
-go to the
+go to the next tab, or to tab number
 .Cm arg
-next tab
 .It Cm [0-9]*gT
-go to the
+go to the previous tab, or go back
 .Cm arg
-previous tab
+tabs
 .It Cm ZZ
 quit
 .Nm
@@ -1016,11 +1094,16 @@ zoom in by 4%
 .It Cm zo
 zoom out by 4%
 .It Cm z0
-set zoom level to 100%
+set zoom level to
+.Cm default_zoom_level
 .It Cm [0-9]+Z
 set zoom level to
 .Cm arg
 %
+.It Cm [0-9]+:\&
+open the command prompt with
+.Cm arg
+before the command, for example 3:tabclose
 .El
 .Sh QUICKMARKS
 Quickmarks are like bookmarks, except they are referred to by a single
@@ -1052,12 +1135,17 @@ in the configuration file.
 .Bl -tag -width "downloadsXXX" -offset indent -compact
 .It Cm about
 show the about screen
+.It Cm allthethings
+show the internal properties of the web view and the windows
 .It Cm blank
 show a blank screen
-.It Cm cookiewl
-show the cookie whitelist screen
+.It Cm certs
+show the certificates in the file of
+.Cm ssl_ca_file
 .It Cm cookiejar
 show the cookiejar screen
+.It Cm cookiewl
+show the cookie whitelist screen
 .It Cm downloads
 show the downloads screen
 .It Cm favorites
@@ -1066,18 +1154,30 @@ show the favorites screen
 show this manual
 .It Cm history
 show the history screen
+.It Cm https
+show the HTTPS force list screen
 .It Cm jshosts
 show the hosts that supply scripts to the current page
 .It Cm jshostwl
 show the script host whitelist screen
 .It Cm jswl
 show the JavaScript whitelist screen
+.It Cm marco
+show a random quote
 .It Cm plwl
 show the plugin whitelist screen
+.It Cm runtime
+show the settings in a form that can change and save them
+.It Cm search
+show the screen to select a search engine
 .It Cm set
 show the settings screen
 .It Cm stats
 show the statistics screen
+.It Cm startpage
+show the problems that the browser found when it started
+.It Cm webkit
+show the WebKit settings of the current tab
 .El
 .Sh WHITELISTS
 This section describes advanced usage settings.
