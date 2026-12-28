@@ -345,6 +345,46 @@ def test_opened_again(t):
     programs.none("a closed tab starts no program")
 
 
+def test_download_first(t):
+    """An entry with @ downloads a type that WebKit can show."""
+    b = t.browser("mime_type=@text/plain,{home}/run.sh\n"
+                  "mime_type=application/x-doc,{home}/run.sh\n"
+                  "mime_type=@application/octet-stream,donothing\n",
+                  t.url("/form"), prepare=prepare)
+    b.shows("Form", "a page loads")
+    programs = Programs(t, b)
+    b.command(f"open {t.url('/shown.txt')}")
+    programs.one("a typed address of a text starts the program")
+    t.check(b.files("dl") == ["shown.txt"] and
+            f"{b.home}/dl/shown.txt" in b.read("ran"),
+            "the program gets the file", b.read("ran"))
+    b.keeps("Form", "the page stays")
+    b.open("/watch", "Watch text", id="text", to="/shown.txt")
+    t.check(wait_for(lambda: len(b.files("dl")) == 2),
+            "a refresh downloads the text", b.files("dl"))
+    programs.none("the refresh starts no program")
+
+    count = len(t.server.requests("/shown.txt"))
+    b.open("/framed", "Framed", to="/form")
+    b.run_script("document.querySelector('iframe').src='/shown.txt'")
+    t.check(wait_for(lambda: len(t.server.requests("/shown.txt")) > count),
+            "a frame asks for the text")
+    t.check(stays(lambda: len(b.files("dl")) == 2),
+            "a frame shows the text", b.files("dl"))
+
+    b.command(f"open {t.url('/document')}")
+    programs.one("an entry without @ starts the program with the address")
+    t.check(len(b.files("dl")) == 2, "this downloads nothing",
+            b.files("dl"))
+
+    b.command(f"open {t.url('/file.bin')}")
+    t.check(wait_for(lambda: complete(b)), "the file is complete",
+            b.files("dl"))
+    b.command("tabnew")
+    programs.none("donothing starts no program")
+    t.check(not message(b), "donothing shows no error")
+
+
 def test_local_files(t):
     """A web page has no access to local files."""
     b = t.browser(SETTINGS, t.url("/form"), prepare=prepare)
