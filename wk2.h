@@ -89,7 +89,9 @@ struct tab;
 extern WebKitWebContext		*wctx;
 extern WebKitWebsiteDataManager	*wdm;
 
+void		wk2_environment(void);
 void		wk2_init(void);
+int		spawn_program(char **, GSpawnFlags, GPid *, GError **);
 void		wk2_set_proxy(void);
 void		wk2_set_cache_model(void);
 void		wk2_set_tls_policy(void);

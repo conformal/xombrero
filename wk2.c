@@ -797,6 +797,46 @@ check_gpu_driver(void)
 	g_dir_close(d);
 }
 
+static int		gst_ours;	/* we set GST_REGISTRY */
+
+/*
+ * The sandbox permits write access to the folder of the GStreamer registry.  By
+ * default that is the complete cache folder of the user.  This must run before
+ * the first thread, because another thread can read the environment.
+ */
+void
+wk2_environment(void)
+{
+	const char		*old = g_getenv("GST_REGISTRY");
+	char			*dir, *file;
+
+	dir = g_build_filename(g_get_user_cache_dir(), "xombrero", NULL);
+	file = g_build_filename(dir, "registry.bin", NULL);
+	/* after a restart, the value is already there */
+	if ((old == NULL || !strcmp(old, file)) &&
+	    g_mkdir_with_parents(dir, S_IRWXU) == 0)
+		gst_ours = g_setenv("GST_REGISTRY", file, TRUE);
+	g_free(file);
+	g_free(dir);
+}
+
+/* start a program of the user, without our own environment for webkit */
+int
+spawn_program(char **argv, GSpawnFlags flags, GPid *pid, GError **gerr)
+{
+	char			**env;
+	int			rv;
+
+	env = g_get_environ();
+	if (gst_ours)
+		env = g_environ_unsetenv(env, "GST_REGISTRY");
+	rv = g_spawn_async(NULL, argv, env, flags | G_SPAWN_SEARCH_PATH, NULL,
+	    NULL, pid, gerr);
+	g_strfreev(env);
+
+	return (rv);
+}
+
 /* the settings must be known before this runs */
 void
 wk2_init(void)
