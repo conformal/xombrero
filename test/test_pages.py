@@ -245,6 +245,143 @@ def test_favorites(t):
             "the other entries do not change", b.read(FAVORITES))
 
 
+def completed(b, text, tabs=1):
+    """Complete the address of an open command.  Return the address."""
+    def lines():
+        return b.read(".xombrero/command_history").splitlines()
+
+    count = len(lines())
+    b.key("Escape")
+    b.type(f":open {text}")
+    b.key(*["Tab"] * tabs, "Return")
+    wait_for(lambda: len(lines()) > count)
+    return lines()[-1].partition("open ")[2]
+
+
+def test_complete_command(t):
+    """Tab completes the addresses of the history and of the favorites."""
+    def prepare(browser):
+        browser.write(FAVORITES, "\n".join((
+            "", "No address", "none", "Blank", "about:blank",
+            "Both", t.url("/plain", id="both"),
+            "Two times", t.url("/plain", id="fav"),
+            "Two times", t.url("/plain", id="fav"),
+            "Login", t.url("/headers", host="me:pa55word@localhost"),
+            "Long", t.url("/long", id="x" * 5000),
+            "No second line")))
+
+    b = t.browser("history_autosave=1\n", t.url("/plain", id="both"),
+                  prepare=prepare)
+    b.shows("Plain both", "a page that is also a favorite loads")
+    both, fav = (t.url("/plain", id=i) for i in ("both", "fav"))
+    text = t.url("/pl").partition("://")[2]
+    for tabs, wanted, name in ((1, both, "the page of the history is first"),
+                               (2, fav, "the favorite is next"),
+                               (3, both, "the third Tab starts again"),
+                               (4, fav, "no address is there two times")):
+        found = completed(b, text, tabs)
+        t.check(found == wanted, name, found)
+        b.shows(re.compile("Plain"), "the address loads")
+        # the history gets each page that loads: start with one page again
+        b.quit()
+        b.start(both)
+        b.shows("Plain both", "the browser starts again")
+    found = completed(b, "about:bl")
+    t.check(found == "about:blank", "an address without :// works", found)
+    text = t.url("/he").partition("://")[2]
+    found = completed(b, text)
+    t.check(found == t.url("/headers"),
+            "the login of a favorite is not in the completion", found)
+    long = t.url("/lo").partition("://")[2]
+    found = completed(b, long)
+    t.check(found == long, "an address that is too long is not there", found)
+
+
+def windows(b):
+    """Return the windows of the browser, also the list of the completion."""
+    return b.xdotool("search", "--onlyvisible", "--class", "Xombrero").split()
+
+
+def page_has(b, text):
+    """Wait for a text in the page, also when the page loads again."""
+    return wait_for(lambda: b.value(
+        f"document.body.textContent.includes('{text}')") == "true")
+
+
+def list_closes(b, start, rest):
+    """Type two texts in the address entry: only the first one has a match."""
+    count = len(windows(b))
+    b.key("F6", "ctrl+a")
+    b.type(start)
+    if not wait_for(lambda: len(windows(b)) > count):
+        return False
+    b.type(rest)
+    return wait_for(lambda: len(windows(b)) == count)
+
+
+def test_complete_address(t):
+    """The list below the address entry has the favorites."""
+    b = t.browser(url=t.url("/form"), prepare=lambda browser: browser.write(
+        FAVORITES, "".join(f"{i}\n{t.url('/plain', id=i)}\n"
+                           for i in ("one", "one", "two"))))
+
+    b.shows("Form", "a page loads")
+    for downs, title in ((1, "one"), (2, "two")):
+        count = len(windows(b))
+        b.key("F6", "ctrl+a")
+        b.type(t.url("/pl"))
+        t.check(wait_for(lambda n=count: len(windows(b)) > n),
+                "a list opens below the entry", windows(b))
+        b.key(*["Down"] * downs, "Return")
+        b.shows(f"Plain {title}", f"row {downs} is the favorite {title}")
+
+
+def test_complete_change(t):
+    """The completion follows the changes of the favorites."""
+    b = t.browser("history_autosave=1\n", t.url("/plain"),
+                  prepare=lambda browser: browser.write(
+                      FAVORITES, f"One\n{t.url('/one')}\n"))
+    b.shows("Plain", "a page loads")
+    host = t.url("/").partition("://")[2]
+    b.write(FAVORITES, f"One\n{t.url('/one')}\nTwo\n{t.url('/two')}\n"
+            f"Page\n{t.url('/plain')}\n")     # as a different browser does
+    b.command("favedit")
+    b.shows("Favorites", "the favorites open")
+    b.is_value("document.links.length", "6", "the page shows the new file")
+    found = completed(b, host + "tw")
+    t.check(found == t.url("/two"), "a new favorite is there", found)
+
+    for left in (2, 1, 0):
+        b.command("favedit")
+        b.shows("Favorites", "the favorites open")
+        b.run_script("[...document.links].find(a=>a.textContent=='X')"
+                     ".click()")
+        t.check(wait_for(lambda n=left: len(
+            b.read(FAVORITES).splitlines()) == 2 * n),
+                f"{left} favorites stay", b.read(FAVORITES))
+    t.check(page_has(b, "No favorites"), "the page shows no favorites")
+    t.check(list_closes(b, t.url("/"), "on"), "the address entry has the page "
+            "of the history, but not the removed favorite", windows(b))
+
+    found = completed(b, host + "on")
+    t.check(found == host + "on", "a removed favorite is not there", found)
+    found = completed(b, host + "pl")
+    t.check(found == t.url("/plain"), "a page of the history stays", found)
+
+
+def test_complete_no_file(t):
+    """Without the file of the favorites, the completion has no favorites."""
+    b = t.browser("history_autosave=1\n", t.url("/plain"),
+                  prepare=lambda browser: browser.write(
+                      FAVORITES, f"One\n{t.url('/one')}\n"))
+    b.shows("Plain", "a page loads")
+    os.remove(b.path(FAVORITES))
+    b.command("favorites")
+    text = t.url("/on").partition("://")[2]
+    found = completed(b, text)
+    t.check(found == text, "the favorite is not there", found)
+
+
 def row_click(name):
     """Return a script that uses the first link in the row of a cookie."""
     return ("[...document.querySelectorAll('tr')].find(r=>r.cells[1]&&"
