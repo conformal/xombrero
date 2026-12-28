@@ -301,7 +301,7 @@ tld_tree_init()
 
 		extra_ch = 0;
 		ptr = buf;
-		if (buf[0] == '!' && buf[0] == '*') {
+		if (buf[0] == '!' || buf[0] == '*') {
 			extra_ch = buf[0];
 			ptr ++;
 		}
