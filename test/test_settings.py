@@ -191,3 +191,30 @@ def test_missing_extension(t):
     text = b.value("document.body.innerText")
     t.check(re.search("nonexistent.*force_https", text),
             "the report names the settings without effect", text)
+
+
+def shown(b, name):
+    """Return the value of a setting on the page about:set."""
+    b.open("about:set", "Settings")
+    return b.value("[...document.querySelectorAll('tr')].find("
+                   f"r=>r.cells[0].innerText=='{name}').cells[1].innerText")
+
+
+def test_gui_mode(t):
+    """about:runtime knows the defaults of gui_mode=minimal."""
+    names = ("fancy_bar show_scrollbars show_statusbar show_tabs show_url "
+             "tab_style").split()
+    b = t.browser("gui_mode=minimal\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    value = shown(b, "gui_mode")
+    t.check(value == "minimal", "about:set shows the mode", value)
+    b.command("set show_url=1")
+    b.open("about:runtime", "Runtime Settings")
+    value = b.value("[...document.querySelectorAll('#modified')].map("
+                    "r=>r.cells[0].innerText.trim())").split(",")
+    t.check([name for name in names if name in value] == ["show_url"],
+            "only the changed setting has the mark", value)
+    value = b.value("document.getElementsByName('show_tabs')[0]"
+                    ".closest('td').title")
+    t.check(re.search(r"minimal:\s*Enabled", value),
+            "the text for show_tabs has the correct default", value)
