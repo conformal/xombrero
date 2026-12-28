@@ -156,7 +156,7 @@ wl_save(struct tab *t, struct karg *args, int list)
 	if (uri == NULL || dom == NULL ||
 	    (list == XT_WL_HTTPS && !strcmp(dom, XT_WL_LOCAL)) ||
 	    t->load_status == XT_LOAD_FAILED) {
-		show_oops(t, "Can't add domain to %s white list", lst_str);
+		show_oops(t, "Can't add domain to %s whitelist", lst_str);
 		goto done;
 	}
 
@@ -465,7 +465,7 @@ toggle_cwl(struct tab *t, struct karg *args)
 
 	if (uri == NULL || dom == NULL ||
 	    t->load_status == XT_LOAD_FAILED) {
-		show_oops(t, "Can't toggle domain in cookie white list");
+		show_oops(t, "Can't toggle domain in cookie whitelist");
 		goto done;
 	}
 	es = wl_find_uri(uri, &c_wl) != NULL;
@@ -520,7 +520,7 @@ toggle_js(struct tab *t, struct karg *args)
 
 	if (uri == NULL || dom == NULL ||
 	    t->load_status == XT_LOAD_FAILED) {
-		show_oops(t, "Can't toggle domain in JavaScript white list");
+		show_oops(t, "Can't toggle domain in JavaScript whitelist");
 		goto done;
 	}
 
@@ -571,7 +571,7 @@ toggle_pl(struct tab *t, struct karg *args)
 
 	if (uri == NULL || dom == NULL ||
 	    t->load_status == XT_LOAD_FAILED) {
-		show_oops(t, "Can't toggle domain in plugins white list");
+		show_oops(t, "Can't toggle domain in plugins whitelist");
 		goto done;
 	}
 

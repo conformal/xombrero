@@ -13,7 +13,7 @@
 # ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 # OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-"""The permission for scripts: white list, toggle, and loads that fail."""
+"""The permission for scripts: whitelist, toggle, and loads that fail."""
 
 import time
 
@@ -25,7 +25,7 @@ WHITELIST = "browser_mode=whitelist\njs_wl=localhost\n"
 
 
 def test_whitelist(t):
-    """The white list permits scripts for each site alone."""
+    """The whitelist permits scripts for each site alone."""
     b = t.browser("browser_mode=whitelist\n", t.url("/script"))
     b.shows("Script without scripts", "a page loads")
     b.keeps("Script without scripts", "its scripts do not run")
@@ -59,7 +59,7 @@ def test_toggle_domain(t):
     """js toggle domain also removes the entry of the complete host name."""
     b = t.browser("enable_scripts=0\nenable_js_whitelist=1\n"
                   "js_wl=www.localhost\njs_wl=localhost\n", t.url("/form"))
-    b.shows("Form", "the site is in the white list")
+    b.shows("Form", "the site is in the whitelist")
     b.command("js toggle domain")
     b.shows("Form without scripts", "js toggle domain removes the permission")
     b.open("/script", "Script without scripts", "the next page has none")
@@ -164,7 +164,7 @@ def test_setting(t):
     b.shows("Form", "the listed site runs scripts")
     b.command("set enable_scripts=1")
     b.open("/script", "Script without scripts",
-           "enable_scripts=1 does not overrule the white list", host=OTHER)
+           "enable_scripts=1 does not overrule the whitelist", host=OTHER)
 
 
 def loads_without_page(t, host):

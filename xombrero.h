@@ -273,7 +273,7 @@ struct tab {
 #define XT_UU_MEDIA		(2)
 	int			error_page; /* the tab shows our error page */
 	char			*page_uri; /* gives the rights of the page */
-	int			scripts; /* used without a js white list */
+	int			scripts; /* used without a js whitelist */
 	GPtrArray		*js_seen; /* script hosts of js_page */
 #define XT_MAX_JS_SEEN		(256)
 	char			*js_page;

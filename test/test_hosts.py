@@ -146,7 +146,7 @@ def test_names(t):
         + [f"{name} blocked Permit Save" for name in bad])
     b.is_value(ROWS, ", ".join(wanted), "it lists each host")
     b.command("js hosts show")
-    b.shows("Script Host White List", "the list opens")
+    b.shows("Script Host Whitelist", "the list opens")
     b.is_value("document.body.innerText.includes('.wide.test')", "true",
                "it has the entries")
 
@@ -205,7 +205,7 @@ def test_permit(t):
          "it shows the hosts of the page")
     click(b, OTHER, "Permit")
     rows(b, f"{OTHER} blocked Save Remove, {WWW} permitted Permit Save",
-         "Permit adds the host to the white list")
+         "Permit adds the host to the whitelist")
     b.run_script("document.querySelector('p a').click()")
     b.shows("Names p", "the address at the top loads the page again")
     check_ran(t, "p", [OTHER], "the host runs its script")

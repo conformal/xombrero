@@ -39,8 +39,8 @@ TITLES = {
     "history": "History",
     "https": None,
     "jshosts": "JavaScript Hosts",
-    "jshostwl": "Script Host White List",
-    "jswl": "JavaScript White List",
+    "jshostwl": "Script Host Whitelist",
+    "jswl": "JavaScript Whitelist",
     "marco": "Marco Sez...",
     "plwl": None,
     "runtime": "Runtime Settings",
@@ -157,7 +157,7 @@ def test_escape_settings(t):
                  "'xxxt://8/'+key+'/1?cookie_policy=%3Cxi%3E'")
     b.shows("Runtime Settings", "about:runtime rejects a bad value")
     is_escaped(b, "the list of rejected values")
-    b.open("about:jswl", "JavaScript White List")
+    b.open("about:jswl", "JavaScript Whitelist")
     is_escaped(b, "about:jswl")
 
 
