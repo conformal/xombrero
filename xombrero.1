@@ -14,7 +14,7 @@
 .\" ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 .\" OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 .\"
-.Dd $Mdocdate: August 23 2012 $
+.Dd December 28, 2026
 .Dt XOMBRERO 1
 .Os
 .Sh NAME
@@ -74,9 +74,11 @@ Execute arbitrary command (see the
 .Sx COMMAND MODE
 section below) in a running
 .Nm
-instance. This option requires
+instance.
+This option requires
 .Cm enable_socket
-to be enabled. Example run: xombrero -e "tabnew openbsd.org"; xombrero -e
+to be enabled.
+Example run: xombrero -e "tabnew openbsd.org"; xombrero -e
 tabclose; xombrero -e wq.
 .It Fl S
 Disable the toolbar.
@@ -107,7 +109,7 @@ Meta 3
 .It Cm M4-
 Meta 4 (sometimes marked Windows)
 .It Cm M5-
-Meta 2
+Meta 5
 .It Cm MB1
 Mouse button 1
 .El
@@ -199,7 +201,8 @@ The command history keeps each command as it was typed.
 GTK has some default keybindings for manipulating text inside input
 fields, such as the URI or search entry widget, for example
 .Cm C-w
-deletes a word. To override these defaults prefix your key with an
+deletes a word.
+To override these defaults prefix your key with an
 exclamation mark (!), like this: "keybinding = tabclose,!C-w".
 The
 .Cm clearall
@@ -538,10 +541,11 @@ is not provided, the current tab's encoding is displayed.
 Open the source for the current tab in the editor specified by the
 setting
 .Cm external_editor
-and then check for changes to the file opened. If it is changed, the
+and then check for changes to the file opened.
+If it is changed, the
 page will be updated.
 .It Cm editelement
-If a text-element is currently active (<input> or <textarea>), it's
+If a text-element is currently active (<input> or <textarea>), its
 contents will be opened in the same fashion as for the command
 .Cm editsrc
 above
@@ -836,18 +840,23 @@ command for more details.
 .Sh BUFFER COMMANDS
 In addition to shortcuts and commands
 .Nm
-provides buffer commands. Buffer commands are short, multi character
-vi-like commands, often requiring an argument. Partial buffer commands
+provides buffer commands.
+Buffer commands are short, multi character
+vi-like commands, often requiring an argument.
+Partial buffer commands
 are
 displayed in the buffer command statusbar element (see
 .Cm statusbar_elems ) .
 Pressing Esc or switching to another tab cancels a partially entered
-buffer command. In the following list
+buffer command.
+In the following list
 .Cm arg
-denotes the argument a buffer command accepts. Buffer commands are
+denotes the argument a buffer command accepts.
+Buffer commands are
 defined as extended regular expressions.
 Note that if a character is used as a shortcut it will not be interpreted
-as the beginning of a buffer command. This is the case with
+as the beginning of a buffer command.
+This is the case with
 .Cm 0 .
 .Pp
 .Bl -tag -width "['][a-zA-Z0-9]XXX" -offset indent -compact
@@ -864,9 +873,11 @@ go to 50% of the page
 .It Cm [0-9]*gu
 go
 .Cm arg
-levels up. If
+levels up.
+If
 .Cm arg
-is missing, 1 is assumed. Going a
+is missing, 1 is assumed.
+Going a
 level up means going to a URI obtained from the current one by removing
 the last slash ('/') character and everything that follows it
 .It Cm gU
@@ -876,12 +887,14 @@ open the home page in the current tab
 .It Cm m[a-zA-Z0-9]
 set a mark denoted by
 .Cm arg
-at the current page position. These marks behave like those in vi or
+at the current page position.
+These marks behave like those in vi or
 less.
 .It Cm ['][a-zA-Z0-9']
 go to the position where mark
 .Cm arg
-was set. The special mark "'" points to the previous page position, after a
+was set.
+The special mark "'" points to the previous page position, after a
 "gg", "gG", "zz", "%" or "'" buffer command.
 .It Cm M[a-zA-Z0-9]
 set the current uri as quickmark
@@ -908,7 +921,6 @@ next tab
 go to the
 .Cm arg
 previous tab
-.Cm arg
 .It Cm ZZ
 quit
 .Nm
@@ -928,12 +940,14 @@ set zoom level to
 .El
 .Sh QUICKMARKS
 Quickmarks are like bookmarks, except they are referred to by a single
-character (a letter or a digit), instead of a longer name. See the
+character (a letter or a digit), instead of a longer name.
+See the
 .Cm M[a-zA-Z0-9] ,
 .Cm go[a-zA-Z0-9]
 and
 .Cm gn[a-zA-Z0-9]
-buffer commands for usage. Quickmarks are stored in
+buffer commands for usage.
+Quickmarks are stored in
 .Pa ~/.xombrero/quickmarks
 and are saved automatically after each
 .Cm M[a-zA-Z0-9]
@@ -1067,7 +1081,7 @@ plugin whitelist.
 .El
 .Pp
 See the
-.Pa FILES
+.Sx FILES
 section for additional configuration file entries and details
 that alter runtime behavior.
 .Sh ENVIRONMENT
@@ -1133,7 +1147,7 @@ WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
 The default value is 0.
 .It Cm allow_insecure_scripts
 If set, all scripts referenced by a page will be loaded and run using
-the current javascript policy.
+the current JavaScript policy.
 If unset, encrypted pages will refuse to run scripts that are linked
 from an insecure location.
 WebKitGTK 2.54 always blocks this content, so this setting has no effect there.
@@ -1211,7 +1225,7 @@ they will be blocked from loading or running.
 .Pp
 In
 .Pa kiosk
-mode the browse works just like
+mode the browser works just like
 .Pa normal
 mode however the toolbar only has the backward, forward and home button.
 .Pp
@@ -1267,14 +1281,14 @@ Unix extended regular expressions may also be used to match any set of
 FQDNs.
 Regular expressions must begin with the prefix "re:".
 As an example, the regular expression equivalent to moo.com would be
-.Pa ^moo\.com$ ,
+.Pa ^moo\e.com$ ,
 and the equivalent to .moo.com would be
-.Pa ^(.*\.)*moo\.com$ .
+.Pa ^(.*\e.)*moo\e.com$ .
 If using regular expressions for whitelist items, be careful to not
 accidentally match other domains;
 you will almost always want to add the ^ and $ characters to the
 beginning and end of the regex so that, for example,
-.Pa moo\.com
+.Pa moo\e.com
 would not match not-moo.com.
 .Nm
 does not remove a port number from a regular expression.
@@ -1417,7 +1431,8 @@ memory.
 .It Cm enable_favicon_entry
 When enabled (the default)
 .Nm
-displays the favicon of the web page at the URI entry. This setting
+displays the favicon of the web page at the URI entry.
+This setting
 affects both
 .Cm normal
 and
@@ -1426,11 +1441,13 @@ tabs.
 .It Cm enable_favicon_tabs
 When enabled (disabled by default)
 .Nm
-displays favicons at each tab. This setting only affects
+displays favicons at each tab.
+This setting only affects
 .Cm compact
 tabs.
 .It Cm enable_js_autorun
-Enables support for autorunning JavaScript after page loads.  When
+Enables support for autorunning JavaScript after page loads.
+When
 enabled,
 .Pa ~/.xombrero/js/
 will be searched for
@@ -1441,16 +1458,17 @@ If
 .Pa host.domain.js
 does not exist,
 .Pa domain.js
-will be tried instead.  The content of the both default and
+will be tried instead.
+The content of the both default and
 host/domain files are read and executed on each page load.
 Default is 1.
 .Pp
 As an example, if you add the line
-.Pa alert("Hello, world");
+.Ql alert("Hello, world")
 to your
 .Pa default.js ,
 a pop-up displaying "Hello, world" will be shown on every page reload.
-While not useful, any javascript can be run through this mechanism,
+While not useful, any JavaScript can be run through this mechanism,
 making it useful for global or site-specific modifications.
 .It Cm enable_js_host_whitelist
 When enabled, a page can only run scripts from its own domain and from the
@@ -1496,8 +1514,8 @@ If a permitted host sends the browser to a blocked host, the command
 shows the permitted host as blocked.
 .El
 .It Cm enable_js_whitelist
-When enabled all domains must be in the js whitelist in order to run Java
-Script.
+When enabled all domains must be in the js whitelist in order to run
+JavaScript.
 NOTE: Make sure
 .Cm enable_scripts
 is set to 0.
@@ -1517,7 +1535,7 @@ When disabled,
 deletes the stored flags at the start and after each page.
 Default value is 1
 .It Cm enable_scripts
-Enable Java Script.
+Enable JavaScript.
 .It Cm enable_socket
 When enabled the first instance of
 .Nm
@@ -1531,7 +1549,8 @@ Only a user with identical UID and GID can use this option.
 .It Cm enable_localstorage
 Enable html5 Local Storage.
 .It Cm enable_spell_checking
-Enables spell checking. Preferred languages can be set using
+Enables spell checking.
+Preferred languages can be set using
 .Cm spell_check_languages
 option.
 .It Cm encoding
@@ -1540,7 +1559,7 @@ E.g.
 .Pa encoding = ISO-8859-1 .
 .It Cm external_editor
 Set which editor to use for external editing.
-the string <file> will be replaced by the current filename.
+The string <file> will be replaced by the current filename.
 E.g.
 .Pa external_editor = gvim -f <file>
 Note!
@@ -1590,10 +1609,10 @@ It also has no effect if glib-networking does not use GnuTLS.
 When enabled
 .Nm
 will try to guess if the string you entered, in the URI entry widget or
-the command widget, is term you want to search for using search_string
-(see above).
+the command widget, is a term you want to search for using search_string
+(see below).
 If the string does not contain a dot nor a slash, is not a
-path to a local file and does not resolves to an IP then it is assumed
+path to a local file and does not resolve to an IP then it is assumed
 to be a search term.
 .It Cm gui_mode
 To simplify configuring
@@ -1604,9 +1623,11 @@ allows you pick between two GUI modes:
 .Pa minimal .
 In the
 .Pa classic
-mode the GUI looks similar to that of most mainstream browsers. While in
+mode the GUI looks similar to that of most mainstream browsers.
+While in
 .Pa minimal
-mode the GUI looks more vi-like. One can get a GUI between the two by
+mode the GUI looks more vi-like.
+One can get a GUI between the two by
 tweaking the low-level GUI settings found under the advanced GUI setting
 section in the configuration file.
 .It Cm hinting_font_size
@@ -1675,9 +1696,11 @@ browser's fingerprint, it is recommended to not use panopticlick for
 this reason.
 .Pp
 Note that this setting only rewrites the Accept header for text/html
-requests.  Other requests will use WebKit's default  Accept header.
+requests.
+Other requests will use WebKit's default Accept header.
 .It Cm http_proxy_starts_enabled
-If set to 0, the http_proxy will be disabled at startup. The user can later
+If set to 0, the http_proxy will be disabled at startup.
+The user can later
 enable the proxy with the
 .Cm proxy toggle
 command or keybinding.
@@ -1711,10 +1734,11 @@ configuration file is not pertinent to these database settings.
 This feature is likely best used as the last item in
 .Pa ~/.xombrero.conf .
 .It Cm js_auto_open_windows
-If enabled, javascripts will be allowed to automatically open windows
+If enabled, JavaScript will be allowed to automatically open windows
 based on the current
 .Cm browser_mode .
-If disabled, it will never be allowed.  The default setting is 1 (enabled).
+If disabled, it will never be allowed.
+The default setting is 1 (enabled).
 .It Cm js_host_wl
 This is the name of a host that can supply scripts to the pages of all sites.
 See
@@ -1746,14 +1770,15 @@ To set a default value use *, for example,
 .Pa mime_type = video/*,mplayer .
 Note that the action is only passed the URL and not all applications are
 capable of dealing with a URL and therefore one might have to create a wrapper
-script to download the content first.  Alternatively one can add the
+script to download the content first.
+Alternatively one can add the
 .Pa @
 in front of the MIME type to indicate "download first".
 For example,
 .Pa mime_type = @application/pdf,xpdf .
 When
 .Pa @
-is use the file will be downloaded to the
+is used, the file will be downloaded to the
 .Pa download_dir
 before the MIME handler is called.
 .Pp
@@ -1898,7 +1923,8 @@ running
 .Nm
 session.
 .It Cm spell_check_languages
-The languages to be used for spell checking, separated by commas. For example,
+The languages to be used for spell checking, separated by commas.
+For example,
 en_US.
 .It Cm ssl_ca_file
 If set to a valid PEM file,
@@ -1933,7 +1959,7 @@ Reload the page to see the missing part.
 .El
 .Pp
 WebKit only supports a single PEM file.
-Many OS' or distributions have many PEM files.
+Many operating systems or distributions have many PEM files.
 One can simply concatenate all separate files into one large one.
 E.g.
 .Cm for i in `ls`; do cat $i >> cert.pem; done
@@ -1944,7 +1970,8 @@ It is advisable to periodically recreate the cert.pem file.
 If this value is set connections to untrusted sites will be aborted.
 The default value is 1.
 .It Cm statusbar_elems
-Define the components of the status bar. The possible components are:
+Define the components of the status bar.
+The possible components are:
 .Bd -literal -offset indent
 | - separator
 P - page progress percent
@@ -1965,7 +1992,8 @@ Set the status bar style to either
 .Cm url
 - display the current url, or
 .Cm title
-- display the page title. The default is
+- display the page title.
+The default is
 .Cm url .
 .It Cm tab_elems
 Define the elements of a tab and their order, from left to right.
@@ -2020,7 +2048,8 @@ URL when using
 .It Cm user_agent
 Set to override the default
 .Nm
-user-agent string. May be specified several times for switching between
+user-agent string.
+May be specified several times for switching between
 user-agents.
 .It Cm userstyle
 Set the stylesheet to be used as a default for the
