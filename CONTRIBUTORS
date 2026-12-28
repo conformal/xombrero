@@ -1,0 +1,95 @@
+These people wrote xombrero:
+
+  Marco Peereboom
+  Stevan Andjelkovic
+  Edd Barrett
+  Todd T. Fries
+  Raphael Graf
+  Michal Mazurek
+  Josh Rickmar
+  David Hill
+
+These people gave patches, ideas, corrections or tests.  The names are
+as they are in the history, so some of them are short names:
+
+  Aaron Stellman
+  Abdo Roig-Maranges
+  ader
+  Aleksander Balicki
+  Andrew Shadura
+  Andy Valencia
+  cadadr
+  Chris Gahan
+  Christophe Etcheverry
+  Cody Wright
+  Dave Collins
+  David Honour
+  Elias Norberg
+  Fabian Keil
+  Heiko Engel
+  Herbert J. Skuhra
+  holger
+  Ian Darwin
+  Ingo Feinerer
+  jacekm
+  Jakub Adler
+  Jean-Philippe Ouellet
+  jmc
+  John C. Vernaleo
+  Jonathan Edward Mulder
+  jrib
+  jsing
+  jy-p
+  keenerd
+  killasmurf86
+  Kyle Isom
+  Lawrence Teo
+  Lazaros Koromilas
+  lonerman
+  Luis Henriques
+  Luis Useche
+  Manuel Giraud
+  Markus Demleitner
+  Maroun Najm
+  mcbride
+  Mike Schmitz
+  nicm
+  Nicolas Danelon
+  njw
+  okan
+  Owain G. Ainsworth
+  Piotr K. Isajew
+  Ray Lai
+  Reginald Kennedy
+  rgouveia
+  Roberto Fernandez
+  Ruslan Makhmatkhanov
+  Ryan Mullen
+  Stefan Bolte
+  sthen
+  tdm
+  Thordur Bjornsson
+  Tim Meunier
+  Todd Carson
+  Tom Murphy
+  Unit193
+  Vadim Zhukov
+  Waitman Gobble
+  Waldir Pimenta
+  Walther Maldonado
+  wenzo
+  Ypnose
+  Zplay
+
+Some of the ideas came as patches for the old WebKit1 code, which could
+not go in.  The present code has new versions of them:
+
+  Chris Gahan          key names in the manual
+  Jakub Adler          settings for the fonts of web pages
+  Markus Demleitner    history in every locale, completion of favorites
+  Piotr K. Isajew      setting for the font size of link hints
+  Waldir Pimenta       license file
+  Walther Maldonado    setting for the elements of a tab
+
+The file THIRD-PARTY has the holders of the code from other projects.
+Is a name missing or wrong?  Tell us, and we correct it.
