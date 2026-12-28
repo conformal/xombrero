@@ -218,3 +218,24 @@ def test_gui_mode(t):
                     ".closest('td').title")
     t.check(re.search(r"minimal:\s*Enabled", value),
             "the text for show_tabs has the correct default", value)
+
+
+def test_zoom(t):
+    """NZ sets the zoom to N percent, z0 sets default_zoom_level."""
+    b = t.browser("default_zoom_level=1.5\n", t.url("/form"))
+    b.shows("Form", "a page loads")
+    full = 150 * float(b.value("innerWidth"))
+
+    def is_zoom(percent):
+        return abs(full / float(b.value("innerWidth")) - percent) < 1
+    for keys, percent in (("100Z", 100), ("200Z", 200), ("z0", 150),
+                          ("zi", 154), ("zo", 150), ("zo", 146)):
+        b.type(keys)
+        t.check(wait_for(lambda: is_zoom(percent)),
+                f"{keys} sets {percent}%", b.value("innerWidth"))
+    b.key("ctrl+0")
+    t.check(wait_for(lambda: is_zoom(150)), "ctrl and 0 sets 150%",
+            b.value("innerWidth"))
+    b.command("set default_zoom_level=1.25")
+    t.check(wait_for(lambda: is_zoom(125)), "a new default is active",
+            b.value("innerWidth"))

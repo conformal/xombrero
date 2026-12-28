@@ -171,10 +171,6 @@ TAILQ_HEAD(command_list, command_entry);
 #define XT_PASTE_CURRENT_TAB	(0)
 #define XT_PASTE_NEW_TAB	(1)
 
-#define XT_ZOOM_IN		(-1)
-#define XT_ZOOM_OUT		(-2)
-#define XT_ZOOM_NORMAL		(100)
-
 #define XT_SES_DONOTHING	(0)
 #define XT_SES_CLOSETABS	(1)
 
@@ -7086,8 +7082,10 @@ setzoom_webkit(struct tab *t, int adjust)
 		zoom += XT_ZOOMPERCENT;
 	else if (adjust == XT_ZOOM_OUT)
 		zoom -= XT_ZOOMPERCENT;
+	else if (adjust == XT_ZOOM_NORMAL)
+		zoom = default_zoom_level;
 	else if (adjust > 0)
-		zoom = default_zoom_level + adjust / 100.0 - 1.0;
+		zoom = adjust / 100.0;
 	else {
 		show_oops(t, "setzoom_webkit invalid zoom value");
 		return;
