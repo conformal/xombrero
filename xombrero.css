@@ -83,6 +83,11 @@
 	color: white;
 }
 
+/* the theme does not know the colors above */
+entry {
+	caret-color: currentColor;
+}
+
 entry selection,
 entry progress {
 	background-image: none;

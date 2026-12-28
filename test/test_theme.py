@@ -25,7 +25,7 @@ import os
 import threading
 
 from server import ClosedPort
-from timing import SLOW, wait_for
+from timing import SLOW, stays, wait_for
 
 SETTINGS = """[Settings]
 gtk-application-prefer-dark-theme={dark}
@@ -65,6 +65,11 @@ def contrast(one, two):
 
 def is_dark(color):
     return luminance(color) < 0.18
+
+
+def is_green(colors):
+    red, green, blue = colors.most_common(1)[0][0]
+    return green > red + 50 and green > blue + 50
 
 
 def measure(browser, region):
@@ -282,6 +287,29 @@ def test_style(t):
         found = b.value(color.replace("body", "documentElement"))
         t.check(found == wanted, f"an internal page has the same {word} colour",
                 found)
+
+
+def test_cursor(t):
+    """The cursor has the colour of the text, also in a coloured entry."""
+    def prepare(browser):
+        browser.write(".config/gtk-3.0/settings.ini",
+                      SETTINGS.format(dark=1, theme="Adwaita")
+                      + "gtk-cursor-blink=false\n")
+    t.need_tool("import")
+    b = t.browser(url=t.url("/plain", tls="signed"), prepare=prepare)
+    b.shows("Plain", "a page with TLS loads")
+    b.key("F6")
+    b.key("End")
+
+    def colors():
+        return collections.Counter(b.pixels(*REGIONS["address"]))
+    # a white cursor is one line of this height
+    t.check(wait_for(lambda: is_green(colors())), "the entry is green",
+            colors().most_common(3))
+    t.check(stays(lambda: sum(n for color, n in colors().items()
+                              if min(color) > 230) < 10),
+            "there is no white cursor on the green colour",
+            colors().most_common(5))
 
 
 def test_first_page(t):
