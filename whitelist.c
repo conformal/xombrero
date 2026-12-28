@@ -479,7 +479,6 @@ toggle_cwl(struct tab *t, struct karg *args)
 
 	if (es) {
 		/* enable cookies for domain */
-		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &c_wl, args->i);
 	} else {
 		/* disable cookies for domain */
@@ -527,7 +526,6 @@ toggle_js(struct tab *t, struct karg *args)
 
 	if (es) {
 		button_set_icon_name(t->js_toggle, "media-playback-start");
-		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &js_wl, args->i);
 	} else {
 		wl_remove_host(uri, &js_wl);
@@ -578,7 +576,6 @@ toggle_pl(struct tab *t, struct karg *args)
 	}
 
 	if (es) {
-		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &pl_wl, args->i);
 	} else {
 		wl_remove_host(uri, &pl_wl);
@@ -620,7 +617,6 @@ toggle_force_https(struct tab *t, struct karg *args)
 		es = 0;
 
 	if (es) {
-		args->i |= !XT_WL_PERSISTENT;
 		wl_add(dom, &force_https, args->i);
 	} else
 		wl_remove_host(uri, &force_https);
