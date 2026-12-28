@@ -5219,17 +5219,15 @@ go_up(struct tab *t, struct karg *args)
 int
 gototab(struct tab *t, struct karg *args)
 {
-	int		tab;
 	struct karg	arg = {0, NULL, -1};
-
-	tab = atoi(args->s);
 
 	if (args->i == 0)
 		arg.i = XT_TAB_NEXT;
 	else
 		arg.i = args->i;
 
-	arg.precount = tab;
+	if (isdigit((unsigned char)args->s[0]))
+		arg.precount = atoi(args->s);
 
 	movetab(t, &arg);
 
@@ -5293,8 +5291,8 @@ struct buffercmd {
 	{ "^[0-9]+t$",		XT_PRE_YES,	"t",	gototab,	0 },
 	{ "^g0$",		XT_PRE_YES,	"g0",	movetab,	XT_TAB_FIRST },
 	{ "^g[$]$",		XT_PRE_YES,	"g$",	movetab,	XT_TAB_LAST },
-	{ "^[0-9]*gt$",		XT_PRE_YES,	"t",	movetab,	XT_TAB_NEXT },
-	{ "^[0-9]*gT$",		XT_PRE_YES,	"T",	movetab,	XT_TAB_PREV },
+	{ "^[0-9]*gt$",		XT_PRE_YES,	"t",	gototab,	XT_TAB_NEXT },
+	{ "^[0-9]*gT$",		XT_PRE_YES,	"T",	gototab,	XT_TAB_PREV },
 	{ "^M[a-zA-Z0-9]$",	XT_PRE_NO,	"M",	qmark,		XT_QMARK_SET },
 	{ "^go[a-zA-Z0-9]$",	XT_PRE_NO,	"go",	qmark,		XT_QMARK_OPEN },
 	{ "^gn[a-zA-Z0-9]$",	XT_PRE_NO,	"gn",	qmark,		XT_QMARK_TAB },
