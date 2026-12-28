@@ -416,14 +416,16 @@ int
 set_ssl_ca_file(struct settings *s, char *file)
 {
 	struct stat		sb;
+	char			path[PATH_MAX];
 
 	if (file == NULL || strlen(file) == 0)
 		file = XT_DS_SSL_CA_FILE;
-	else if (stat(file, &sb)) {
-		warnx("no CA file: %s", file);
+	expand_tilde(path, sizeof path, file);
+	if (strlen(path) && stat(path, &sb)) {
+		warnx("no CA file: %s", path);
 		return (-1);
 	}
-	expand_tilde(ssl_ca_file, sizeof ssl_ca_file, file);
+	strlcpy(ssl_ca_file, path, sizeof ssl_ca_file);
 	return (0);
 }
 
@@ -2993,12 +2995,13 @@ script_cmd(struct tab *t, struct karg *args)
 {
 	struct stat		sb;
 	FILE			*f = NULL;
-	char			*buf = NULL;
+	char			*buf = NULL, path[PATH_MAX];
 
 	if (t == NULL)
 		goto done;
 
-	if ((f = fopen(args->s, "r")) == NULL) {
+	expand_tilde(path, sizeof path, args->s);
+	if ((f = fopen(path, "r")) == NULL) {
 		show_oops(t, "Can't open script file: %s", args->s);
 		goto done;
 	}
