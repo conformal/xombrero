@@ -114,6 +114,7 @@
 int			js_show_wl(struct tab *, struct karg *);
 int			pl_show_wl(struct tab *, struct karg *);
 int			https_show_wl(struct tab *, struct karg *);
+int			adblock_show_wl(struct tab *, struct karg *);
 int			xtp_page_set(struct tab *, struct karg *);
 int			xtp_page_rt(struct tab *, struct karg *);
 int			marco(struct tab *, struct karg *);
@@ -151,6 +152,7 @@ struct about_type about_list[] = {
 	{ XT_URI_ABOUT_SECVIOLATION,	NULL },
 	{ XT_URI_ABOUT_JSHOSTS,		xtp_page_jh },
 	{ XT_URI_ABOUT_JSHOSTWL,	js_host_show_wl },
+	{ XT_URI_ABOUT_ADBLOCKWL,	adblock_show_wl },
 };
 
 struct search_type {
@@ -536,6 +538,32 @@ https_cmd(struct tab *t, struct karg *args)
 		args->i |= XT_WL_RELOAD;
 		toggle_force_https(t, args);
 	}
+
+	return (0);
+}
+
+int
+adblock_show_wl(struct tab *t, struct karg *args)
+{
+	args->i = XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION;
+	wl_show(t, args, "Ad Whitelist", &adblock_wl);
+
+	return (0);
+}
+
+int
+adblock_cmd(struct tab *t, struct karg *args)
+{
+	if (args->i & XT_SHOW)
+		wl_show(t, args, "Ad Whitelist", &adblock_wl);
+	else if (args->i & XT_SAVE) {
+		args->i |= XT_WL_RELOAD;
+		wl_save(t, args, XT_WL_ADBLOCK);
+	} else if (args->i & XT_WL_TOGGLE) {
+		args->i |= XT_WL_RELOAD;
+		toggle_adblock(t, args);
+	} else
+		adblock_update(t);
 
 	return (0);
 }

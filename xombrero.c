@@ -215,6 +215,7 @@ struct wl_list		js_wl;
 struct wl_list		js_host_wl;
 struct wl_list		pl_wl;
 struct wl_list		force_https;
+struct wl_list		adblock_wl;	/* sites that can show ads */
 struct wl_list		svil;
 struct undo_tailq	undos;
 struct keybinding_list	kbl;
@@ -3380,6 +3381,20 @@ struct cmd {
 	{ "domain",		2,	https_cmd,		XT_WL_TOGGLE | XT_WL_TOPLEVEL,			0 },
 	{ "fqdn",		2,	https_cmd,		XT_WL_TOGGLE | XT_WL_FQDN,			0 },
 
+	/* adblock command */
+	{ "adblock",		0,	adblock_cmd,		XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION,	0 },
+	{ "save",		1,	adblock_cmd,		XT_SAVE | XT_WL_FQDN,				0 },
+	{ "domain",		2,	adblock_cmd,		XT_SAVE | XT_WL_TOPLEVEL,			0 },
+	{ "fqdn",		2,	adblock_cmd,		XT_SAVE | XT_WL_FQDN,				0 },
+	{ "show",		1,	adblock_cmd,		XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION,	0 },
+	{ "all",		2,	adblock_cmd,		XT_SHOW | XT_WL_PERSISTENT | XT_WL_SESSION,	0 },
+	{ "persistent",		2,	adblock_cmd,		XT_SHOW | XT_WL_PERSISTENT,			0 },
+	{ "session",		2,	adblock_cmd,		XT_SHOW | XT_WL_SESSION,			0 },
+	{ "toggle",		1,	adblock_cmd,		XT_WL_TOGGLE | XT_WL_FQDN,			0 },
+	{ "domain",		2,	adblock_cmd,		XT_WL_TOGGLE | XT_WL_TOPLEVEL,			0 },
+	{ "fqdn",		2,	adblock_cmd,		XT_WL_TOGGLE | XT_WL_FQDN,			0 },
+	{ "update",		1,	adblock_cmd,		XT_CACHE,					0 },
+
 	/* toplevel (domain) command */
 	{ "toplevel",		0,	toplevel_cmd,		XT_WL_TOGGLE | XT_WL_TOPLEVEL | XT_WL_RELOAD,	0 },
 	{ "toggle",		1,	toplevel_cmd,		XT_WL_TOGGLE | XT_WL_TOPLEVEL | XT_WL_RELOAD,	0 },
@@ -3699,6 +3714,7 @@ apply_page_state(struct tab *t, const gchar *uri)
 
 	button_set_icon_name(t->js_toggle,
 	    js ? "media-playback-start" : "media-playback-pause");
+	adblock_apply(t, uri);
 }
 
 #if GTK_CHECK_VERSION(3, 0, 0)
@@ -3949,13 +3965,17 @@ gboolean
 load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
     struct tab *t)
 {
+	const char		*why = err->message;
 	char			*msg, *html;
 
-	DNPRINTF(XT_D_URL, "%s: %s: %s\n", __func__, uri, err->message);
+	DNPRINTF(XT_D_URL, "%s: %s: %s\n", __func__, uri, why);
 
 	/* the page is a media file and the player continues the load */
 	if (g_error_matches(err, WEBKIT_PLUGIN_ERROR,
 	    WEBKIT_PLUGIN_ERROR_WILL_HANDLE_LOAD))
+		return (TRUE);
+
+	if (adblock_failed(t, uri, err, &why))
 		return (TRUE);
 
 	/* the old page stays */
@@ -3979,11 +3999,11 @@ load_failed_cb(WebKitWebView *wv, WebKitLoadEvent ev, gchar *uri, GError *err,
 	load_done(t);
 	gtk_label_set_text(GTK_LABEL(t->label), get_title(t, FALSE));
 	gtk_label_set_text(GTK_LABEL(t->tab_elems.label), get_title(t, FALSE));
-	set_status(t, "%s", err->message);
+	set_status(t, "%s", why);
 	load_update_buttons(t);
 
 	/* the error page of webkit is always white */
-	msg = g_markup_escape_text(err->message, -1);
+	msg = g_markup_escape_text(why, -1);
 	html = g_strdup_printf("<html><head>" XT_SCHEME_STYLE "</head>"
 	    "<body>%s</body></html>", msg);
 	t->load_next = XT_LO_ERROR;
@@ -4209,6 +4229,7 @@ load_changed_cb(WebKitWebView *wview, WebKitLoadEvent ev, struct tab *t)
 			set_status(t, "%s", (char *)uri);
 		else
 			set_status(t, "%s", get_title(t, FALSE));
+		adblock_note(t);
 		break;
 	}
 
@@ -4436,7 +4457,7 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	WebKitNavigationAction		*na;
 	const char			*uri;
 	guint				mods;
-	int				gesture, redirect;
+	int				gesture, redirect, again;
 
 	na = webkit_navigation_policy_decision_get_navigation_action(
 	    WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -4459,9 +4480,13 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	/* a redirect belongs to the load that is in progress */
 	gesture = webkit_navigation_action_is_user_gesture(na);
 	redirect = webkit_navigation_action_is_redirect(na);
+	/* only the next request can be the one that we repeat below */
+	again = !redirect && t->click_load && !strcmp(t->click_load, uri);
+	if (!redirect)
+		g_clear_pointer(&t->click_load, g_free);
 	if (!redirect && (t->load_next == XT_LO_PAGE ||
 	    t->load_next == XT_LO_CLICK))
-		t->load_next = gesture ? XT_LO_CLICK : XT_LO_PAGE;
+		t->load_next = gesture || again ? XT_LO_CLICK : XT_LO_PAGE;
 	if (is_user_load(t, uri, redirect))
 		gesture = 1;
 	if (gesture)
@@ -4487,7 +4512,7 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 
 	if (webkit_navigation_action_get_navigation_type(na) !=
 	    WEBKIT_NAVIGATION_TYPE_LINK_CLICKED)
-		return (FALSE);
+		goto done;
 
 	mods = webkit_navigation_action_get_modifiers(na);
 	if (webkit_navigation_action_get_mouse_button(na) == 2 ||
@@ -4498,8 +4523,21 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 		webkit_policy_decision_ignore(d);
 		return (TRUE); /* we made the decision */
 	}
-
-	return (FALSE);
+done:
+	if (!adblock_request(t, na))
+		return (FALSE);
+	/* the same request again, as a new load */
+	webkit_policy_decision_ignore(d);
+	t->load_next = t->load_by;
+	webkit_web_view_load_request(t->wv,
+	    webkit_navigation_action_get_request(na));
+	if (t->load_next == XT_LO_USER)
+		user_load_set(t, webkit_web_view_get_uri(t->wv));
+	else {
+		g_free(t->click_load);
+		t->click_load = g_strdup(uri);
+	}
+	return (TRUE);
 }
 
 static gboolean
@@ -4561,7 +4599,8 @@ response_policy(struct tab *t, WebKitPolicyDecision *d)
 		/* a frame of the old page must not get the new rights */
 		webkit_policy_decision_ignore(d);
 		return (TRUE);
-	}
+	} else
+		adblock_apply(t, t->page_uri);
 	webkit_policy_decision_use(d);
 
 	return (TRUE);
@@ -7026,6 +7065,7 @@ delete_tab(struct tab *t)
 	g_free(t->status);
 	g_free(t->page_uri);
 	g_free(t->user_load);
+	g_free(t->click_load);
 	g_free(t->user_uri[XT_UU_LINK]);
 	g_free(t->user_uri[XT_UU_IMAGE]);
 	g_free(t->user_uri[XT_UU_MEDIA]);
@@ -7239,6 +7279,13 @@ statusbar_create(struct tab *t)
 				if (http_proxy)
 					gtk_label_set_text(
 					    GTK_LABEL(t->sbe.proxy), "proxy");
+			}
+			break;
+		case 'A':
+			if (t->sbe.adblock == NULL) {
+				t->sbe.adblock = create_sbe();
+				gtk_box_pack_start(b, t->sbe.adblock, FALSE,
+				    FALSE, 0);
 			}
 			break;
 		default:
@@ -8187,6 +8234,7 @@ main(int argc, char **argv)
 	TAILQ_INIT(&js_host_wl);
 	TAILQ_INIT(&pl_wl);
 	TAILQ_INIT(&force_https);
+	TAILQ_INIT(&adblock_wl);
 	TAILQ_INIT(&svil);
 
 #ifndef XT_RESOURCE_LIMITS_DISABLE
@@ -8281,6 +8329,7 @@ main(int argc, char **argv)
 	statusbar_font_name = g_strdup(XT_DS_STATUSBAR_FONT_NAME);
 	tabbar_font_name = g_strdup(XT_DS_TABBAR_FONT_NAME);
 	statusbar_elems = g_strdup("BP");
+	adblock_url = g_strdup(XT_DS_ADBLOCK_URL);
 	normal_tab_elems = g_strdup(XT_DS_TAB_ELEMS);
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	encoding = g_strdup(XT_DS_ENCODING);
@@ -8511,6 +8560,7 @@ main(int argc, char **argv)
 #endif
 	/* only the instance that shows pages can use the cookies */
 	setup_cookies();
+	adblock_init();
 
 	/* tld list */
 	tld_tree_init();

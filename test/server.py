@@ -57,6 +57,7 @@ class Request:
     tls: str            # the TLS version, or None
     proxied: bool       # the browser used this server as a proxy
     time: float
+    data: bytes = b""   # of a form
 
     @property
     def id(self):
@@ -787,7 +788,10 @@ def connect(port):
 class Handler(http.server.BaseHTTPRequestHandler):
     """Send a page, or forward a proxy request to this server."""
 
-    def do_GET(self):
+    def do_POST(self):
+        self.do_GET(self.rfile.read(int(self.headers["Content-Length"])))
+
+    def do_GET(self, data=b""):
         parts = urllib.parse.urlsplit(self.path)
         request = Request(
             path=urllib.parse.unquote(parts.path),
@@ -795,7 +799,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             address=self.path, headers=self.headers,
             port=self.server.server_address[1],
             tls=getattr(self.connection, "version", lambda: None)(),
-            proxied=bool(parts.scheme), time=time.time())
+            proxied=bool(parts.scheme), time=time.time(), data=data)
         self.server.log.append(request)
 
         if request.path == "/go":

@@ -73,6 +73,8 @@ int		ctrl_click_focus = XT_DS_CTRL_CLICK_FOCUS; /* ctrl click gets focus */
 int		cookies_enabled = XT_DS_COOKIES_ENABLED; /* enable cookies */
 int		read_only_cookies = XT_DS_READ_ONLY_COOKIES; /* enable to not write cookies */
 int		enable_scripts = XT_DS_ENABLE_SCRIPTS;
+int		enable_adblock = XT_DS_ENABLE_ADBLOCK;
+char		*adblock_url = NULL;		/* allocated/set at startup */
 int		enable_plugins = XT_DS_ENABLE_PLUGINS;
 double		default_zoom_level = XT_DS_DEFAULT_ZOOM_LEVEL;
 char		default_script[PATH_MAX];	/* special setting - is never g_free'd */
@@ -149,6 +151,7 @@ struct settings	*find_setting(const char *);
 char		*get_gnutls_priority_string(struct settings *);
 
 int		add_cookie_wl(struct settings *, char *);
+int		add_adblock_wl(struct settings *, char *);
 int		add_js_wl(struct settings *, char *);
 int		add_js_host_wl(struct settings *, char *);
 int		add_pl_wl(struct settings *, char *);
@@ -178,6 +181,8 @@ int		set_default_zoom_level(char *);
 int		set_enable_cookie_whitelist(char *);
 int		set_enable_js_autorun(char *);
 int		set_enable_js_host_whitelist(char *);
+int		set_adblock_url(char *);
+int		set_enable_adblock(char *);
 int		set_enable_js_whitelist(char *);
 int		set_enable_localstorage(char *);
 int		set_enable_plugins(char *);
@@ -261,6 +266,8 @@ int		check_enable_favicon_entry(char **);
 int		check_enable_favicon_tabs(char **);
 int		check_enable_js_autorun(char **);
 int		check_enable_js_host_whitelist(char **);
+int		check_adblock_url(char **);
+int		check_enable_adblock(char **);
 int		check_enable_js_whitelist(char **);
 int		check_enable_localstorage(char **);
 int		check_enable_plugin_whitelist(char **);
@@ -326,6 +333,8 @@ void		walk_mime_type(struct settings *, void (*)(struct settings *,
 void		walk_alias(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
 void		walk_cookie_wl(struct settings *, void (*)(struct settings *,
+		    char *, void *), void *);
+void		walk_adblock_wl(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
 void		walk_js_wl(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
@@ -528,6 +537,13 @@ struct special		s_userstyle = {
 	{ NULL }
 };
 
+struct special		s_adblock_wl = {
+	add_adblock_wl,
+	NULL,
+	walk_adblock_wl,
+	{ NULL }
+};
+
 struct special		s_force_https = {
 	add_force_https,
 	NULL,
@@ -574,6 +590,7 @@ PAGE_FONT(sans_serif_font_family)
 PAGE_FONT(serif_font_family)
 
 struct settings		rs[] = {
+	{ "adblock_url",		XT_S_STR, 0, NULL,	&adblock_url, NULL, NULL, set_adblock_url, check_adblock_url, TT_ADBLOCK_URL },
 	{ "allow_insecure_content",	XT_S_BOOL, 0,		&allow_insecure_content, NULL, NULL, NULL, set_allow_insecure_content, check_allow_insecure_content, TT_ALLOW_INSECURE_CONTENT },
 	{ "allow_insecure_scripts",	XT_S_BOOL, 0,		&allow_insecure_scripts, NULL, NULL, NULL, set_allow_insecure_scripts, check_allow_insecure_scripts, TT_ALLOW_INSECURE_SCRIPTS},
 	{ "allow_volatile_cookies",	XT_S_BOOL, 0,		&allow_volatile_cookies, NULL, NULL, NULL, NULL, check_allow_volatile_cookies, TT_ALLOW_VOLATILE_COOKIES },
@@ -598,6 +615,7 @@ struct settings		rs[] = {
 	{ "download_mode",		XT_S_STR, 0, NULL, NULL,&s_download_mode, NULL, set_download_mode_rt, check_download_mode, TT_DOWNLOAD_MODE },
 	{ "download_notifications",	XT_S_BOOL, 0,		&download_notifications, NULL, NULL, NULL, set_download_notifications, check_download_notifications, TT_DOWNLOAD_NOTIFICATIONS },
 	{ "edit_mode",			XT_S_STR, 0, NULL, NULL,&s_edit_mode, NULL, NULL, check_edit_mode, TT_EDIT_MODE },
+	{ "enable_adblock",		XT_S_BOOL, 0,		&enable_adblock, NULL, NULL, NULL, set_enable_adblock, check_enable_adblock, TT_ENABLE_ADBLOCK },
 	{ "enable_autoscroll",		XT_S_BOOL, 0,		&enable_autoscroll, NULL, NULL, NULL, set_enable_autoscroll, check_enable_autoscroll, TT_ENABLE_AUTOSCROLL },
 	{ "enable_cache",		XT_S_BOOL, 0,		&enable_cache, NULL, NULL, NULL, set_enable_cache, check_enable_cache, TT_ENABLE_CACHE },
 	{ "enable_cookie_whitelist",	XT_S_BOOL, 0,		&enable_cookie_whitelist, NULL, NULL, NULL, set_enable_cookie_whitelist, check_enable_cookie_whitelist, TT_ENABLE_COOKIE_WHITELIST },
@@ -670,6 +688,7 @@ struct settings		rs[] = {
 	{ "work_dir",			XT_S_STR, 0, NULL, NULL,&s_work_dir, NULL, NULL, check_work_dir, TT_WORK_DIR },
 
 	/* special settings */
+	{ "adblock_wl",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_adblock_wl, NULL, NULL },
 	{ "alias",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_alias, NULL, NULL },
 	{ "cmd_alias",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_cmd_alias, NULL, NULL },
 	{ "cookie_wl",			XT_S_STR, XT_SF_RUNTIME, NULL, NULL, &s_cookie_wl, NULL, NULL },
@@ -914,6 +933,9 @@ set_statusbar_font(char *value)
 			    statusbar_font);
 		if (t->sbe.tabs != NULL)
 			modify_font(GTK_WIDGET(t->sbe.tabs),
+			    statusbar_font);
+		if (t->sbe.adblock != NULL)
+			modify_font(GTK_WIDGET(t->sbe.adblock),
 			    statusbar_font);
 		if (t->sbe.proxy != NULL)
 			modify_font(GTK_WIDGET(t->sbe.proxy),
@@ -2322,6 +2344,49 @@ check_download_notifications(char **tt)
 	*tt = g_strdup_printf("Default: %s",
 	    XT_DS_DOWNLOAD_NOTIFICATIONS ? "Enabled" : "Disabled");
 	return (download_notifications != XT_DS_DOWNLOAD_NOTIFICATIONS);
+}
+
+int
+set_adblock_url(char *value)
+{
+	g_free(adblock_url);
+	adblock_url = g_strdup(value && strlen(value) ? value :
+	    XT_DS_ADBLOCK_URL);
+	adblock_set();
+	return (0);
+}
+
+int
+check_adblock_url(char **tt)
+{
+	*tt = g_strdup_printf("Default: %s", XT_DS_ADBLOCK_URL);
+	return (g_strcmp0(adblock_url, XT_DS_ADBLOCK_URL));
+}
+
+int
+set_enable_adblock(char *value)
+{
+	int			tmp;
+	const char		*errstr;
+
+	if (value == NULL || strlen(value) == 0)
+		enable_adblock = XT_DS_ENABLE_ADBLOCK;
+	else {
+		tmp = strtonum(value, 0, 1, &errstr);
+		if (errstr)
+			return (-1);
+		enable_adblock = tmp;
+	}
+	adblock_set();
+	return (0);
+}
+
+int
+check_enable_adblock(char **tt)
+{
+	*tt = g_strdup_printf("Default: %s",
+	    XT_DS_ENABLE_ADBLOCK ? "Enabled" : "Disabled");
+	return (enable_adblock != XT_DS_ENABLE_ADBLOCK);
 }
 
 int
@@ -3821,6 +3886,21 @@ walk_pl_wl(struct settings *s,
 	}
 
 	TAILQ_FOREACH_REVERSE(w, &pl_wl, wl_list, entry)
+		cb(s, w->pat, cb_args);
+}
+
+void
+walk_adblock_wl(struct settings *s,
+    void (*cb)(struct settings *, char *, void *), void *cb_args)
+{
+	struct wl_entry		*w;
+
+	if (s == NULL || cb == NULL) {
+		show_oops(NULL, "walk_adblock_wl invalid parameters");
+		return;
+	}
+
+	TAILQ_FOREACH_REVERSE(w, &adblock_wl, wl_list, entry)
 		cb(s, w->pat, cb_args);
 }
 

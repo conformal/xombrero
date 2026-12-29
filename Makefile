@@ -11,7 +11,7 @@ DEBUG= -g
 
 SRCS= cookie.c inspector.c marco.c about.c whitelist.c settings.c inputfocus.c
 SRCS+= history.c completion.c tldlist.c externaleditor.c unix.c xombrero.c
-SRCS+= wk2.c
+SRCS+= wk2.c adblock.c adlist.c
 CFLAGS+= -O2 -Wall -Wno-format-extra-args -Wunused -Wextra -Wno-unused-parameter
 CFLAGS+= -Wno-missing-field-initializers -Wno-sign-compare
 CFLAGS+= -Wno-deprecated-declarations -Wfloat-equal ${DEBUG}

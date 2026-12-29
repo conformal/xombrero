@@ -281,7 +281,8 @@ def test_resource_dir(t):
     """The default userstyle is in the folder of the setting resource_dir."""
     def prepare(b):
         os.symlink(SOURCE, b.path("res"))
-        b.write(".xombrero.conf", f"resource_dir={b.path('res')}\n")
+        b.write(".xombrero.conf", f"resource_dir={b.path('res')}\n"
+                "enable_adblock=0\n")
 
     b = t.browser(url=t.url("/form"), prepare=prepare)
     b.shows("Form", "a page loads")

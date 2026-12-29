@@ -623,6 +623,27 @@ The commands and their descriptions are listed below.
 .Bl -tag -width Ds -offset indent
 .It Cm about , version
 Display the About page.
+.It Cm adblock
+The same as
+.Cm adblock show all .
+See
+.Sx AD BLOCKER .
+.It Cm adblock save , adblock save fqdn
+Save the host to the persistent ad whitelist.
+.It Cm adblock save domain
+Save the domain to the persistent ad whitelist.
+.It Cm adblock show , adblock show all
+Show all entries in the ad whitelist.
+.It Cm adblock show persistent
+Show the persistent entries in the ad whitelist.
+.It Cm adblock show session
+Show the session entries in the ad whitelist.
+.It Cm adblock toggle , adblock toggle fqdn
+Permit or block ads for the current host.
+.It Cm adblock toggle domain
+Permit or block ads for the current domain.
+.It Cm adblock update
+Get new filter lists now.
 .It Cm buffers , ls , tabs
 Display the currently opened tabs and let the user switch tabs by typing
 the tab number and Return, or by using the mouse.
@@ -645,7 +666,7 @@ To trust it, use
 The same as
 .Cm cookie show all .
 This command and the commands
-.Cm https , js
+.Cm adblock , https , js
 and
 .Cm plugin
 use the same words, see
@@ -1139,6 +1160,8 @@ in the configuration file.
 .Bl -tag -width "downloadsXXX" -offset indent -compact
 .It Cm about
 Show the about screen
+.It Cm adblockwl
+Show the ad whitelist screen
 .It Cm allthethings
 Show the internal properties of the web view and the windows
 .It Cm blank
@@ -1206,6 +1229,10 @@ The switch and the entries of the JavaScript whitelist.
 The switch and the entries of the list of hosts that can supply scripts.
 .It Cm force_https
 The entries of the HTTPS force list.
+.It Cm adblock_wl
+The entries of the ad whitelist: the sites that can show ads.
+Its switch is
+.Cm enable_adblock .
 .El
 .Pp
 Each list has session entries and persistent entries.
@@ -1219,7 +1246,7 @@ and reads it again at the next start.
 An entry in the configuration file is also persistent.
 .Pp
 The commands
-.Cm cookie , https , js
+.Cm adblock , cookie , https , js
 and
 .Cm plugin
 change these lists for the page in the current tab.
@@ -1274,12 +1301,125 @@ is 0, the
 command only changes the list.
 .Pp
 In a local file, these commands apply to all local files.
-The
+The commands
+.Cm adblock
+and
 .Cm https
-command does not apply to a local file.
+do not apply to a local file.
 .Pp
 When a permitted page replaces a page without permission, a frame of the old
 page that loads at that moment can rarely run a script.
+.Sh AD BLOCKER
+.Nm
+blocks the requests for ads, and hides the elements of a page that show ads.
+For this it gets filter lists from easylist.to and ublockorigin.github.io at the
+first start and then each week.
+The setting
+.Cm enable_adblock
+= 0 switches the ad blocker off, and then no request goes to these servers.
+This also stops a download of the lists.
+.Pp
+Filter lists decide what is an ad.
+The default lists are:
+.Bl -bullet
+.It
+EasyList and EasyPrivacy of the EasyList project (https://easylist.to).
+The second one blocks the hosts that track the user.
+Their authors permit the use under the GNU General Public License 3 or the
+Creative Commons license CC BY-SA 3.0, or a later version of one of them.
+.It
+The filters of the uBlock Origin project
+(https://github.com/uBlockOrigin/uAssets).
+They also have rules for sites that go around EasyList, and for sites that are
+dangerous.
+Their license is the GNU General Public License 3.
+.El
+.Pp
+.Nm
+adds two rules of its own for slashdot.org and sourceforge.net, because the
+lists have none for them.
+They block the question about cookies from consentmanager.net on both sites, and
+hide the ads on slashdot.org that look like a story.
+.Pp
+.Nm
+gets the lists from
+.Cm adblock_url
+if there are none, or if they are older than one week.
+It only keeps the compiled lists.
+Thus it also gets all lists again after a change of
+.Cm adblock_url
+or of the file
+.Pa ~/.xombrero/adblock.txt .
+It uses the proxy of the browser, and it sends no cookies.
+It keeps the compiled lists in
+.Pa ~/.xombrero/adblock .
+The old lists stay if one of the new lists does not come.
+If there are no old lists,
+.Nm
+uses the lists that come.
+After an error,
+.Nm
+tries again after 1 hour, then after 6 hours, and then each day.
+A new start does not change this, but
+.Cm adblock update
+always gets the lists at once.
+The old lists also stay if the new lists have less than half of the old rules,
+because such a list can be damaged.
+The command
+.Cm adblock update
+accepts it.
+The pages do not wait for new lists.
+Thus the pages that you open before the first lists are there can show ads.
+Load them again.
+If no list comes, the status bar shows the reason.
+.Pp
+A filter can break a site.
+The command
+.Cm adblock toggle
+permits the ads of the site until
+.Nm
+exits, and
+.Cm adblock save
+permits them always, see
+.Sx WHITELISTS .
+The command
+.Cm set enable_adblock=0
+switches the filter off until
+.Nm
+exits.
+The component A of
+.Cm statusbar_elems
+shows if the filter is active for the page.
+.Pp
+The ad blocker has these limits:
+.Bl -bullet -compact
+.It
+A site can send ads from its own host in the same way as its content.
+Then the list often has no rule for them.
+Video ads, for example in YouTube, are such ads.
+.It
+A site can detect the filter and refuse to show the page.
+.It
+A list can only block, hide and permit.
+Other rules have no effect, for example those with a script, with a regular
+expression, or with the text of an element.
+If such a rule is an exception, a site can lose more than its author wants.
+.It
+A window that a page opens uses the same filter as this page.
+If one of the two sites is in the ad whitelist, the last page that you load
+decides for both.
+.It
+WebKit selects the elements to hide before a redirection.
+If a page goes to a site in the ad whitelist through a different address, and
+you did not click, then the elements stay hidden until you load the page again.
+.It
+A list can block the address to which a form goes.
+If this is a site in the ad whitelist,
+.Nm
+does not send the form, and shows how to send it.
+.It
+The about screens and local files have no filter.
+.El
 .Sh CERTIFICATES
 The color of the address bar tells the state of the certificate of an HTTPS
 page:
@@ -1374,9 +1514,9 @@ changes them until
 exits.
 These settings need a new start:
 .Bd -ragged -offset indent
-.Cm alias , allow_volatile_cookies , anonymize_headers , browser_mode ,
-.Cm cmd_alias , cookie_wl , custom_uri , download_dir , edit_mode ,
-.Cm enable_socket , encoding , force_https , gnutls_priority_string ,
+.Cm adblock_wl , alias , allow_volatile_cookies , anonymize_headers ,
+.Cm browser_mode , cmd_alias , cookie_wl , custom_uri , download_dir ,
+.Cm edit_mode , enable_socket , encoding , force_https , gnutls_priority_string ,
 .Cm gui_mode , history_autosave , http_accept , http_proxy_starts_enabled ,
 .Cm icon_size , include_config , js_host_wl , js_wl , keybinding ,
 .Cm max_connections , max_host_connections , mime_type , pl_wl ,
@@ -1391,6 +1531,50 @@ and
 The file supports the following keywords:
 .Pp
 .Bl -tag -width "enable_cookie_whitelistXXX" -offset indent -compact
+.It Cm adblock_url
+The addresses of the filter lists for
+.Cm enable_adblock ,
+with one space between them.
+Each one must be a https address.
+.Nm
+does not follow a redirection to a different address.
+The lists must have the format of EasyList or of uBlock Origin.
+All lists together can have about 150000 rules for requests and 150000 rules for
+elements.
+.Nm
+takes the lists in their order, leaves out a list that does not fit, and shows
+its address in the status bar.
+The default is
+"https://easylist.to/easylist/easylist.txt
+https://easylist.to/easylist/easyprivacy.txt
+https://ublockorigin.github.io/uAssets/filters/filters.min.txt
+https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt
+https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt
+https://ublockorigin.github.io/uAssets/filters/privacy.min.txt
+https://ublockorigin.github.io/uAssets/filters/badware.min.txt".
+.Pp
+The file
+.Pa ~/.xombrero/adblock.txt
+can have your own rules in the same format, with one rule in each line.
+They are an addition to the lists, and
+.Cm adblock update
+reads them.
+These lines block the requests to a host, hide the elements that a CSS selector
+finds on a site, and permit the elements that a list hides there:
+.Bd -literal -offset indent
+||ads.example.com^
+example.com##.sponsored
+example.com#@#.advert
+.Ed
+.Pp
+The EasyList project also has a list that hides the questions about cookies:
+https://secure.fanboy.co.nz/fanboy-cookiemonster.txt.
+It hides a question but does not answer it, so some pages do not work.
+.It Cm adblock_wl
+This is an ad whitelist item: a site that can show ads.
+See
+.Cm cookie_wl
+for semantics and more details.
 .It Cm alias
 Defines an alias for a given URL, so that the URL is loaded when the alias is
 entered in the address bar.
@@ -1703,6 +1887,15 @@ The values are hybrid and vi.
 With vi, a page gets the keys with Control or Alt in insert mode.
 With hybrid, the key bindings also work there.
 The default is hybrid.
+.It Cm enable_adblock
+Block ads with the filter lists of
+.Cm adblock_url ,
+see
+.Sx AD BLOCKER .
+When this is 1,
+.Nm
+asks the servers of the lists for new lists each week.
+The default is 1.
 .It Cm enable_autoscroll
 When enabled, a click with MB2 on a page starts the automatic scroll.
 Move the mouse away from the ball to scroll.
@@ -2085,7 +2278,7 @@ after the include or at runtime using the
 .Cm :set
 command.
 However, the entries of a whitelist (for example,
-.Cm cookie_wl , js_host_wl
+.Cm adblock_wl , cookie_wl , js_host_wl
 and
 .Cm js_wl )
 are only added, and their order has no effect.
@@ -2387,6 +2580,7 @@ p - proxy enabled/disabled
 B - buffer command
 Z - page zoom level
 T - current tab and number of tabs
+A - ad blocker active for the page
 .Ed
 The default is "BP".
 The position is All, Top, Bot or a percentage.

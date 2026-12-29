@@ -152,6 +152,7 @@ class Browser:
                    f"resource_dir={isolation.SOURCE}\n"
                    f"userstyle={isolation.SOURCE}/style.css\n"
                    "show_statusbar=1\nenable_favicon_entry=0\n"
+                   "enable_adblock=0\n"
                    + config.replace("{home}", self.home))
 
     # Files in the private home folder
