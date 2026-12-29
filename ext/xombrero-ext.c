@@ -382,13 +382,18 @@ G_MODULE_EXPORT void
 webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
     GVariant *v)
 {
+	WebKitScriptWorld	*w;
+
 	extension = ext;
 	https_re = g_ptr_array_new_with_free_func(re_free);
 	set_state(v);
 
 	/* webkit uses this world for the scripts of the browser */
-	g_signal_connect(webkit_script_world_new_with_name(XT_WORLD),
-	    "window-object-cleared", G_CALLBACK(window_cleared_cb), NULL);
+	w = webkit_script_world_new_with_name(XT_WORLD);
+	g_signal_connect(w, "window-object-cleared",
+	    G_CALLBACK(window_cleared_cb), NULL);
+	/* the extension of a plugin can't make this world again */
+	g_object_set_data(G_OBJECT(ext), "xombrero-world", w);
 	g_signal_connect(webkit_script_world_get_default(),
 	    "window-object-cleared", G_CALLBACK(page_window_cb), NULL);
 
