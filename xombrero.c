@@ -433,6 +433,10 @@ set_status(struct tab *t, gchar *fmt, ...)
 	va_list	ap;
 	gchar	*status;
 
+	/* the plugin writes there */
+	if (plugin_controls())
+		return;
+
 	va_start(ap, fmt);
 
 	status = g_strdup_vprintf(fmt, ap);
@@ -624,6 +628,12 @@ show_oops(struct tab *at, const char *fmt, ...)
 		errx(1, "show_oops failed");
 	va_end(ap);
 
+	if (plugin && plugin->message) {
+		plugin->message(msg);
+		g_free(msg);
+		return;
+	}
+
 	/* the message replaces a question, so no key is the answer now */
 	t->mode_cb = NULL;
 	t->mode_cb_data = NULL;
@@ -652,7 +662,6 @@ struct alias_list	aliases;
 
 /* protos */
 struct tab		*create_new_tab(const char *, struct undo *, int, int);
-void			delete_tab(struct tab *);
 void			setzoom_webkit(struct tab *, int);
 int			download_rb_cmp(struct download *, struct download *);
 gboolean		cmd_execute(struct tab *t, char *str);
@@ -3562,7 +3571,7 @@ user_event_cb(GtkWidget *w, GdkEvent *e, struct tab *t)
 static int
 user_act_take(struct tab *t)
 {
-	int			act = t->user_act;
+	int			act = plugin_controls() ? 0 : t->user_act;
 
 	t->user_act = 0;
 	return (act);
@@ -4460,13 +4469,49 @@ is_page_scheme(const char *uri)
 	    g_str_has_prefix(uri, "webkit:"));
 }
 
-static gboolean
-navigation_policy(struct tab *t, WebKitPolicyDecision *d)
+/*
+ * Does the user ask for this address?  This changes the state of the tab, so it
+ * runs when webkit asks.  The answer can come after the next load starts.
+ */
+static int
+navigation_user(struct tab *t, WebKitPolicyDecision *d)
+{
+	WebKitNavigationAction		*na;
+	const char			*uri;
+	int				gesture, redirect, again;
+
+	na = webkit_navigation_policy_decision_get_navigation_action(
+	    WEBKIT_NAVIGATION_POLICY_DECISION(d));
+	uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(
+	    na));
+
+	/* a redirect belongs to the load that is in progress */
+	gesture = webkit_navigation_action_is_user_gesture(na);
+	redirect = webkit_navigation_action_is_redirect(na);
+	/* navigation_policy() can repeat a load: is this the next request? */
+	again = !redirect && t->click_load && !strcmp(t->click_load, uri);
+	if (!redirect)
+		g_clear_pointer(&t->click_load, g_free);
+	if (!redirect && (t->load_next == XT_LO_PAGE ||
+	    t->load_next == XT_LO_CLICK))
+		t->load_next = gesture || again ? XT_LO_CLICK : XT_LO_PAGE;
+	if (is_user_load(t, uri, redirect))
+		gesture = 1;
+	if (gesture)
+		user_uri_set(t, XT_UU_LINK, uri);
+	else
+		user_uri_drop(uri);
+
+	return (gesture);
+}
+
+/* user is the result of navigation_user() */
+gboolean
+navigation_policy(struct tab *t, WebKitPolicyDecision *d, int user)
 {
 	WebKitNavigationAction		*na;
 	const char			*uri;
 	guint				mods;
-	int				gesture, redirect, again;
 
 	na = webkit_navigation_policy_decision_get_navigation_action(
 	    WEBKIT_NAVIGATION_POLICY_DECISION(d));
@@ -4486,26 +4531,11 @@ navigation_policy(struct tab *t, WebKitPolicyDecision *d)
 	if (t->load_next == XT_LO_ABOUT && g_str_has_prefix(uri, XT_XTP_STR))
 		apply_page_state(t, uri);
 
-	/* a redirect belongs to the load that is in progress */
-	gesture = webkit_navigation_action_is_user_gesture(na);
-	redirect = webkit_navigation_action_is_redirect(na);
-	/* only the next request can be the one that we repeat below */
-	again = !redirect && t->click_load && !strcmp(t->click_load, uri);
-	if (!redirect)
-		g_clear_pointer(&t->click_load, g_free);
-	if (!redirect && (t->load_next == XT_LO_PAGE ||
-	    t->load_next == XT_LO_CLICK))
-		t->load_next = gesture || again ? XT_LO_CLICK : XT_LO_PAGE;
-	if (is_user_load(t, uri, redirect))
-		gesture = 1;
-	if (gesture)
-		user_uri_set(t, XT_UU_LINK, uri);
-	else
-		user_uri_drop(uri);
-
 	/* If this is an xtp url, we don't load anything else. */
-	if (parse_xtp_url(t, uri) || (gesture && parse_custom_uri(t, uri))) {
-		if (t->load_next != XT_LO_ABOUT)
+	if (parse_xtp_url(t, uri) || (user && parse_custom_uri(t, uri))) {
+		/* a newer load of the user keeps its rights */
+		if (t->load_next != XT_LO_ABOUT && (t->load_next != XT_LO_USER ||
+		    !g_strcmp0(t->user_load, uri)))
 			t->load_next = XT_LO_PAGE;
 		webkit_policy_decision_ignore(d);
 		return (TRUE);
@@ -4619,10 +4649,18 @@ gboolean
 decide_policy_cb(WebKitWebView *wv, WebKitPolicyDecision *d,
     WebKitPolicyDecisionType type, struct tab *t)
 {
+	int			user;
+
 	switch (type) {
 	case WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION:
 	case WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION:
-		return (navigation_policy(t, d));
+		user = navigation_user(t, d);
+		/* for a plugin that decides later */
+		g_object_set_data(G_OBJECT(d), XT_PLUGIN_USER,
+		    GINT_TO_POINTER(user));
+		if (plugin && plugin->policy && plugin->policy(wv, d))
+			return (TRUE);
+		return (navigation_policy(t, d, user));
 	case WEBKIT_POLICY_DECISION_TYPE_RESPONSE:
 		return (response_policy(t, d));
 	}
@@ -4642,6 +4680,9 @@ webview_cwv_cb(WebKitWebView *wv, WebKitNavigationAction *na, struct tab *t)
 	uri = webkit_uri_request_get_uri(
 	    webkit_navigation_action_get_request(na));
 	if (uri && local_uri_denied(t, uri))
+		return (NULL);
+
+	if (plugin && plugin->popup && !plugin->popup(wv, na))
 		return (NULL);
 
 	if (tabless) {
@@ -5021,6 +5062,9 @@ webview_download_cb(WebKitWebContext *c, WebKitDownload *wd, gpointer data)
 {
 	struct download		*d;
 	struct tab		*t;
+
+	if (plugin && plugin->download && plugin->download(wd))
+		return;
 
 	d = g_malloc0(sizeof *d);
 	d->download = g_object_ref(wd);
@@ -5520,6 +5564,9 @@ handle_keypress(struct tab *t, GdkEventKey *e, int entry)
 	struct karg		args;
 	struct key_binding	*k;
 
+	if (plugin_controls())
+		return (XT_CB_PASSTHROUGH);
+
 	/*
 	 * This sometimes gets randomly unset for whatever reason in GTK3.
 	 * If we're handling a keypress, the main window's is-active propery
@@ -5602,6 +5649,10 @@ wv_keypress_cb(GtkEntry *w, GdkEventKey *e, struct tab *t)
 		show_oops(NULL, "wv_keypress_cb");
 		return (XT_CB_PASSTHROUGH);
 	}
+
+	/* all keys are for the page, also if a question waits for one */
+	if (plugin_controls())
+		return (XT_CB_PASSTHROUGH);
 
 	if (e->send_event >= XT_KEY_MARK) {
 		/* this Escape ended the passthrough mode */
@@ -7454,6 +7505,12 @@ create_new_tab(const char *title, struct undo *u, int focus, int position)
 
 	/* browser */
 	t->browser_win = create_browser(t);
+	if (plugin_controls()) {
+		gtk_widget_set_sensitive(t->toolbar, FALSE);
+		gtk_widget_set_sensitive(t->tab_content, FALSE);
+	}
+	if (plugin && plugin->view)
+		plugin->view(t->wv);
 	set_scrollbar_visibility(t, show_scrollbars);
 	gtk_box_pack_start(GTK_BOX(t->vbox), t->browser_win, TRUE, TRUE, 0);
 
@@ -7933,7 +7990,19 @@ create_canvas(void)
 	g_signal_connect(G_OBJECT(abtn), "button_press_event",
 	    G_CALLBACK(arrow_cb), NULL);
 
+	/* the user can't select or move a tab, also not with a key of gtk */
+	if (plugin_controls()) {
+		gtk_widget_set_sensitive(tab_bar, FALSE);
+		gtk_widget_set_sensitive(abtn, FALSE);
+		g_signal_connect(notebook, "button-press-event",
+		    G_CALLBACK(gtk_true), NULL);
+		g_signal_connect(notebook, "key-press-event",
+		    G_CALLBACK(gtk_true), NULL);
+	}
+
 	main_window = create_window("xombrero");
+	if (plugin && plugin->window)
+		plugin->window(main_window);
 	gtk_container_add(GTK_CONTAINER(main_window), vbox);
 	g_signal_connect(G_OBJECT(main_window), "delete_event",
 	    G_CALLBACK(main_window_delete_cb), NULL);
@@ -8151,8 +8220,8 @@ void
 usage(void)
 {
 	fprintf(stderr,
-	    "%s [-nSTVt][-e command][-f file][-s session] url ...\n",
-	    __progname);
+	    "%s [-nSTVt][-e command][-f file][-s session] url ...\n"
+	    "%s --plugin name [argument ...]\n", __progname, __progname);
 	exit(1);
 }
 
@@ -8207,18 +8276,6 @@ main(int argc, char **argv)
 
 	start_argv = (char * const *)argv;
 
-	if (os_init)
-		os_init();
-
-	wk2_environment();
-
-	/* remove the options of gtk; this does not need a display */
-	gtk_parse_args(&argc, &argv);
-
-	gnutls_global_init();
-
-	strlcpy(named_session, XT_SAVED_TABS_FILE, sizeof named_session);
-
 	RB_INIT(&hl);
 	RB_INIT(&favs);
 	RB_INIT(&downloads);
@@ -8244,6 +8301,27 @@ main(int argc, char **argv)
 	TAILQ_INIT(&force_https);
 	TAILQ_INIT(&adblock_wl);
 	TAILQ_INIT(&svil);
+
+	/*
+	 * The plugin gets all other options.  It can change the environment and
+	 * the settings, so load it after the lists and before the libraries.
+	 */
+	if (argc > 1 && !strcmp(argv[1], "--plugin")) {
+		plugin_load(argc - 2, argv + 2);
+		argc = 1;
+	}
+
+	if (os_init)
+		os_init();
+
+	wk2_environment();
+
+	/* remove the options of gtk; this does not need a display */
+	gtk_parse_args(&argc, &argv);
+
+	gnutls_global_init();
+
+	strlcpy(named_session, XT_SAVED_TABS_FILE, sizeof named_session);
 
 #ifndef XT_RESOURCE_LIMITS_DISABLE
 	struct rlimit		rlp;
@@ -8337,7 +8415,9 @@ main(int argc, char **argv)
 	statusbar_font_name = g_strdup(XT_DS_STATUSBAR_FONT_NAME);
 	tabbar_font_name = g_strdup(XT_DS_TABBAR_FONT_NAME);
 	statusbar_elems = g_strdup("BP");
-	adblock_url = g_strdup(XT_DS_ADBLOCK_URL);
+	/* a plugin can have a different value */
+	if (adblock_url == NULL)
+		adblock_url = g_strdup(XT_DS_ADBLOCK_URL);
 	normal_tab_elems = g_strdup(XT_DS_TAB_ELEMS);
 	spell_check_languages = g_strdup(XT_DS_SPELL_CHECK_LANGUAGES);
 	encoding = g_strdup(XT_DS_ENCODING);
@@ -8356,7 +8436,8 @@ main(int argc, char **argv)
 	if (strlen(conf) == 0)
 		snprintf(conf, sizeof conf, "%s" PS ".%s",
 		    pwd->pw_dir, XT_CONF_FILE);
-	config_parse(conf, 0);
+	if (!plugin_controls())
+		config_parse(conf, 0);
 
 	/* read preloaded HSTS list */
 	if (preload_strict_transport) {
@@ -8414,7 +8495,7 @@ main(int argc, char **argv)
 	xxx_dir(temp_dir);
 
 	/* runtime settings that can override config file */
-	if (runtime_settings[0] != '\0')
+	if (runtime_settings[0] != '\0' && !plugin_controls())
 		config_parse(runtime_settings, 1);
 
 	/* the options replace the values of the files */
@@ -8593,7 +8674,9 @@ main(int argc, char **argv)
 	/* restore session list */
 	restore_sessions_list();
 
-	if (!strcmp(named_session, XT_SAVED_TABS_FILE))
+	if (plugin_controls())
+		create_new_tab(NULL, NULL, 1, -1);
+	else if (!strcmp(named_session, XT_SAVED_TABS_FILE))
 		restore_saved_tabs();
 	else {
 		a.s = named_session;
@@ -8602,7 +8685,7 @@ main(int argc, char **argv)
 	}
 
 	/* see if we have an exception or a new version */
-	if (show_welcome || !TAILQ_EMPTY(&spl)) {
+	if (!plugin_controls() && (show_welcome || !TAILQ_EMPTY(&spl))) {
 		create_new_tab("about:startpage", NULL, focus, -1);
 		focus = 0;
 	}
@@ -8632,6 +8715,8 @@ main(int argc, char **argv)
 #ifndef __MINGW32__
 	quit_signals_init();
 #endif
+	if (plugin && plugin->ready)
+		plugin->ready();
 
 	gtk_main();
 

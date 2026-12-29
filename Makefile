@@ -11,7 +11,7 @@ DEBUG= -g
 
 SRCS= cookie.c inspector.c marco.c about.c whitelist.c settings.c inputfocus.c
 SRCS+= history.c completion.c tldlist.c externaleditor.c unix.c xombrero.c
-SRCS+= wk2.c adblock.c adlist.c
+SRCS+= wk2.c adblock.c adlist.c plugin.c
 CFLAGS+= -O2 -Wall -Wno-format-extra-args -Wunused -Wextra -Wno-unused-parameter
 CFLAGS+= -Wno-missing-field-initializers -Wno-sign-compare
 CFLAGS+= -Wno-deprecated-declarations -Wfloat-equal ${DEBUG}
@@ -80,7 +80,7 @@ ${EXT}: ext/xombrero-ext.c
 		${.CURDIR}/ext/xombrero-ext.c ${EXT_LDFLAGS}
 
 beforeinstall: ${EXT}
-	install -m 755 -d ${DESTDIR}${EXTDIR}
+	install -m 755 -d ${DESTDIR}${EXTDIR}/plugins
 	install -m 755 ${EXT} ${DESTDIR}${EXTDIR}
 	install -m 755 -d ${DESTDIR}${PREFIX}/bin
 	install -m 755 -d ${DESTDIR}${PREFIX}/man/man1/
