@@ -7778,6 +7778,8 @@ arrow_cb(GtkWidget *w, GdkEventButton *event, gpointer user_data)
 		}
 		g_free(stabs);
 
+		/* the window can be on a different display than the default */
+		gtk_menu_set_screen(GTK_MENU(menu), gtk_widget_get_screen(w));
 		gtk_menu_popup(GTK_MENU(menu), NULL, NULL, NULL, NULL,
 		    bevent->button, bevent->time);
 
@@ -8159,7 +8161,6 @@ void
 setup_css(void)
 {
 	GtkCssProvider		*provider;
-	GdkDisplay		*display;
 	GdkScreen		*screen;
 	GFile			*file;
 	char			path[PATH_MAX];
@@ -8168,8 +8169,7 @@ setup_css(void)
 #endif
 
 	provider = gtk_css_provider_new();
-	display = gdk_display_get_default();
-	screen = gdk_display_get_default_screen(display);
+	screen = gtk_widget_get_screen(main_window);
 	snprintf(path, sizeof path, "%s" PS "%s", resource_dir, XT_CSS_FILE);
 	file = g_file_new_for_path(path);
 	gtk_css_provider_load_from_file(provider, file, NULL);
