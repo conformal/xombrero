@@ -99,6 +99,13 @@ The tests need Python 3.9 or later, a C compiler, `openssl`, `xdotool` and
 ImageMagick, and the test of the locale needs `localedef`. Without these two
 tools the runner skips these tests.
 
+The browser loads a plugin only from its own directory. The test of the plugins
+writes there, so it needs a build with a directory in the source code. It also
+needs `pkg-config` and the header files of WebKitGTK:
+
+    cd linux && make clean && make EXTDIR=$PWD/ext test    # Linux
+    make clean && make EXTDIR=$PWD test                    # BSD
+
 Build the browser first. Then run all tests:
 
     cd linux && make test        # Linux
