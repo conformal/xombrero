@@ -33,6 +33,9 @@ their places in the page. It gets the lists from `easylist.to` and
 `ublockorigin.github.io` at the first start and then each week. The setting
 `enable_adblock = 0` switches this off, and then no such request goes out.
 
+When a page asks about cookies, xombrero presses the button that rejects them.
+`reject_cookie_banners = 0` switches this off.
+
 ## A browser for an AI assistant
 
 With `--mcp`, xombrero is an MCP server: an AI assistant uses web pages in its

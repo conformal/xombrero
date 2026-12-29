@@ -124,6 +124,8 @@ static guint		mcp_action;
 static int		mcp_pending;		/* requests that can give text */
 static int		mcp_busy;		/* the same for the page */
 static gint64		mcp_busy_at;		/* the end of the last one */
+static gint64		mcp_pressed;		/* consent.js pressed a button */
+static GHashTable	*mcp_answered;		/* hosts without this question */
 static guint		mcp_load;		/* number of the page */
 static int		mcp_loading;		/* a load from before */
 static int		mcp_started;
@@ -950,6 +952,37 @@ mcp_navigates(void)
 	    webkit_web_view_is_loading(get_current_tab()->wv));
 }
 
+/* the present host, for the question about cookies */
+static char *
+mcp_host(void)
+{
+	struct xt_uri		*u;
+	char			*s;
+
+	u = xt_uri_new(webkit_web_view_get_uri(get_current_tab()->wv));
+	s = g_strdup(u && u->host ? u->host : "");
+	xt_uri_free(u);
+
+	return (s);
+}
+
+/* what consent.js did with the window about cookies */
+void
+mcp_consent(const char *state)
+{
+	mcp_pressed = strcmp(state, "press") ? 0 : g_get_monotonic_time();
+	if (mcp_pressed)
+		return;
+	/* no other window comes */
+	g_hash_table_add(mcp_answered, mcp_host());
+	if (!strcmp(state, "gone"))
+		mcp_note("The browser rejected the cookies in the window of "
+		    "this page.");
+	else if (!strcmp(state, "pay"))
+		mcp_note("The window about cookies wants money or a decision "
+		    "of the user, so the browser did not answer it.");
+}
+
 /* is the text complete?  Pictures and other files do not matter */
 static void
 mcp_quiet_cb(JSCValue *v)
@@ -962,6 +995,9 @@ mcp_quiet_cb(JSCValue *v)
 		return;
 	if (mcp_navigates() || (mcp_committed && !mcp_get_number(v, "ready")))
 		return;
+	/* the window about cookies goes away now */
+	if (mcp_pressed && g_get_monotonic_time() - mcp_pressed < XT_MCP_SAME)
+		return;
 	if (age < XT_MCP_QUIET && used < XT_MCP_SAME + mcp_keys * 10000)
 		return;
 	if (mcp_pending > 0) {
@@ -969,6 +1005,7 @@ mcp_quiet_cb(JSCValue *v)
 			return;
 		mcp_note("The page still gets data. More text can come.");
 	}
+	g_hash_table_add(mcp_answered, mcp_host());
 	mcp_settled();
 }
 
@@ -1024,7 +1061,7 @@ static gboolean
 mcp_tick(gpointer data)
 {
 	gint64			now = g_get_monotonic_time();
-	char			args[64];
+	char			args[64], *host;
 	cairo_surface_t		*s;
 	cairo_t			*cr;
 
@@ -1071,9 +1108,13 @@ mcp_tick(gpointer data)
 		mcp_settled();
 	} else {
 		/* some pages write new text all the time */
-		snprintf(args, sizeof args, "{\"age\":%d,\"search\":%d}",
+		host = mcp_host();
+		snprintf(args, sizeof args, "{\"age\":%d,\"search\":%d,"
+		    "\"consent\":%d}",
 		    now - mcp_since > XT_MCP_SAME ? 0 : XT_MCP_QUIET,
-		    !strcmp(mcp_now->tool->name, "search"));
+		    !strcmp(mcp_now->tool->name, "search"),
+		    !g_hash_table_contains(mcp_answered, host));
+		g_free(host);
 		mcp_js(mcp_quiet_cb, "quiet", args);
 	}
 
@@ -1680,6 +1721,9 @@ mcp_load_changed_cb(WebKitWebView *wv, WebKitLoadEvent ev, struct tab *t)
 		mcp_started = 1;
 		mcp_load++;
 		mcp_busy = 0;
+		/* the answer about cookies loads a new page */
+		if (mcp_pressed)
+			mcp_committed = 0;
 	}
 	if (ev != WEBKIT_LOAD_COMMITTED)
 		return;
@@ -2349,6 +2393,8 @@ mcp_start(void)
 	    G_CALLBACK(mcp_close_cb), NULL);
 	mcp_out = g_string_new(NULL);
 	mcp_json = jsc_context_new();
+	mcp_answered = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
+	    NULL);
 	/* the other processes must not read the messages */
 	if ((fd = fcntl(STDIN_FILENO, F_DUPFD_CLOEXEC, 3)) == -1)
 		err(1, "stdin");

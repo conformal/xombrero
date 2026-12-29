@@ -848,7 +848,7 @@
             var b = body(document);
             var age = Date.now() - last;
             var c = captcha();
-            var t = age >= a.age && b && phase(document) != 'loading' && (b.innerText.trim() !== '' || (phase(document) == 'complete' && age > 1500));
+            var t = age >= a.age && !(a.consent && window.xt_expects && window.xt_expects()) && b && phase(document) != 'loading' && (b.innerText.trim() !== '' || (phase(document) == 'complete' && age > 1500));
             /* the answer of a search is a list of other sites */
             return {age: age, loading: phase(document) == 'loading', soon: c.soon, ready: !!t && (!a.search || !!c.captcha || !!cover() || Array.from(links(document)).filter(function (e) {
                 return /^http/.test(e.protocol) && e.host !== location.host && e.innerText.length > 10;

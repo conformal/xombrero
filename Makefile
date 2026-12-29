@@ -51,6 +51,7 @@ JSFILES += input-focus.js
 JSFILES += autoscroll.js
 JSFILES += xt.js
 JSFILES += hosts.js
+JSFILES += consent.js
 JSFILES += mcp.js
 
 .for _js in ${JSFILES}

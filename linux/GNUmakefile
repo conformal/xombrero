@@ -45,9 +45,10 @@ ext/xombrero-ext.so: ../ext/xombrero-ext.c
 	$(LDFLAGS) -fPIC -shared -o $@ $< $(shell pkg-config --libs $(EXT_LIBS))
 
 javascript.h: ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-    ../autoscroll.js ../xt.js ../hosts.js ../mcp.js
+    ../autoscroll.js ../xt.js ../hosts.js ../consent.js ../mcp.js
 	perl ../js-merge-helper.pl ../hinting.js ../input-focus.js \
-	../autoscroll.js ../xt.js ../hosts.js ../mcp.js > javascript.h
+	../autoscroll.js ../xt.js ../hosts.js ../consent.js ../mcp.js > \
+	javascript.h
 
 tooltip.h: ../ascii2txt.pl ../txt2tooltip.pl ../xombrero.1
 	$(MANFMT) ../xombrero.1 | \

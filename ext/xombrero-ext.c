@@ -17,7 +17,8 @@
 /*
  * Web process extension.  WebKit loads this into each web process.  It changes
  * the requests before they leave: https upgrade, referer, DNT, user agent and
- * accept headers.  It also tells hosts.js which hosts can supply scripts.
+ * accept headers.  It also tells hosts.js which hosts can supply scripts, and
+ * consent.js if it can press a button.
  */
 
 #include <regex.h>
@@ -33,6 +34,7 @@
 #define XT_REFERER_CUSTOM	(3)
 #define XT_REFERER_SAME_FQDN	(4)
 #define XT_WORLD		("xombrero")	/* wk2.h */
+#define XT_CONSENT_MAX		(6)	/* for one host in one minute */
 
 static GPtrArray		*https_re;
 static char			**user_agents;
@@ -41,6 +43,7 @@ static char			*referer_custom;
 static int			referer_mode;
 static gboolean			dnt;
 static gboolean			mcp;		/* mcp.js runs */
+static gboolean			reject;		/* consent.js runs */
 static guint32			seed;
 static char			**js_hosts;	/* NULL: all hosts */
 static WebKitWebExtension	*extension;
@@ -163,6 +166,8 @@ send_request_cb(WebKitWebPage *page, WebKitURIRequest *req,
 		fix_referer(h, host);
 		if (dnt)
 			soup_message_headers_replace(h, "DNT", "1");
+		if (reject)
+			soup_message_headers_replace(h, "Sec-GPC", "1");
 		hash = g_str_hash(host) ^ seed;
 		if (user_agents && (n = g_strv_length(user_agents)))
 			soup_message_headers_replace(h, "User-Agent",
@@ -203,6 +208,58 @@ js_hosts_cb(const char *host, gpointer data)
 	g_ptr_array_add(a, NULL);
 
 	return ((char **)g_ptr_array_free(a, FALSE));
+}
+
+/*
+ * Can the browser reject the cookies of this host now?  A page can load itself
+ * again after each answer, so there is a limit for one minute.  Without a host
+ * this is only the setting.
+ */
+static gboolean
+consent_cb(const char *host, gpointer data)
+{
+	static struct {
+		guint		host;
+		gint64		at;
+	}			old[XT_CONSENT_MAX];
+	static guint		next;
+	gint64			now = g_get_monotonic_time();
+	guint			i, n = 0, hash = g_str_hash(host);
+
+	if (!reject || *host == '\0')
+		return (reject);
+	for (i = 0; i < XT_CONSENT_MAX; i++)
+		n += old[i].at && old[i].host == hash &&
+		    now - old[i].at < 60 * G_USEC_PER_SEC;
+	if (n == XT_CONSENT_MAX)
+		return (FALSE);
+	old[next].host = hash;
+	old[next].at = now;
+	next = (next + 1) % XT_CONSENT_MAX;
+
+	return (TRUE);
+}
+
+/*
+ * The script of a page can ask for this.  Old versions of WebKit do not have
+ * it, and new ones have the value false.  bind() hides the source, but a page
+ * can still find out that the browser made this function.
+ */
+static void
+page_window_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
+    gpointer data)
+{
+	JSCContext		*c;
+	JSCValue		*v;
+
+	if (!reject)
+		return;
+	c = webkit_frame_get_js_context_for_script_world(f, w);
+	v = jsc_context_evaluate(c, "Object.defineProperty(Navigator.prototype,"
+	    "'globalPrivacyControl',{get:function(){return true}.bind(),"
+	    "enumerable:true,configurable:true})", -1);
+	g_object_unref(v);
+	g_object_unref(c);
 }
 
 /* a tab can share its scripts with its opener, so name the page */
@@ -265,6 +322,10 @@ window_cleared_cb(WebKitScriptWorld *w, WebKitWebPage *page, WebKitFrame *f,
 	    id, NULL, G_TYPE_NONE, 1, G_TYPE_STRING);
 	jsc_context_set_value(c, "xt_report", v);
 	g_object_unref(v);
+	v = jsc_value_new_function(c, "xt_consent", G_CALLBACK(consent_cb),
+	    NULL, NULL, G_TYPE_BOOLEAN, 1, G_TYPE_STRING);
+	jsc_context_set_value(c, "xt_consent", v);
+	g_object_unref(v);
 	v = jsc_value_new_number(c, webkit_web_page_get_id(page));
 	jsc_context_set_value(c, "xt_page", v);
 	g_object_unref(v);
@@ -315,6 +376,7 @@ set_state(GVariant *v)
 	g_variant_lookup(v, "seed", "u", &seed);
 	g_variant_lookup(v, "dnt", "b", &dnt);
 	g_variant_lookup(v, "mcp", "b", &mcp);
+	g_variant_lookup(v, "reject", "b", &reject);
 	g_variant_lookup(v, "referer-mode", "i", &referer_mode);
 }
 
@@ -336,6 +398,8 @@ webkit_web_extension_initialize_with_user_data(WebKitWebExtension *ext,
 	/* webkit uses this world for the scripts of the browser */
 	g_signal_connect(webkit_script_world_new_with_name(XT_WORLD),
 	    "window-object-cleared", G_CALLBACK(window_cleared_cb), NULL);
+	g_signal_connect(webkit_script_world_get_default(),
+	    "window-object-cleared", G_CALLBACK(page_window_cb), NULL);
 
 	g_signal_connect(ext, "page-created", G_CALLBACK(page_created_cb),
 	    NULL);

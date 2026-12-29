@@ -217,6 +217,105 @@ static const struct page	pages[] = {
 { "/spin", "<title>Spin</title><button onclick='for(;;);'>Hang</button>" },
 { "/app", "<title>App</title><button onclick=\"history.pushState(0,'','/app2')"
     ";o.textContent='view two'\">Next</button><p id=o>view one</p>" },
+/* windows about cookies; "o" has the buttons that somebody pressed */
+#define W(id)	"<div " id " style='position:fixed;inset:20%;background:#fff'>" \
+    "<p>We and our partners use cookies.</p>"
+#define ASK	"<div role=dialog style='position:fixed;inset:20%'>"
+#define FOOT	"<p>We use cookies. See the privacy policy.</p></div>"
+#define P(n)	"onclick=\"o.textContent+=' " n "'"
+#define PAGE(t)	"<title>" t "</title><p id=o>pressed:</p>"
+{ "/ck-late", PAGE("Late") "<script src=/consent.js></script><script>"
+    "setTimeout(()=>document.body.insertAdjacentHTML('beforeend',c.innerHTML),"
+    "2500)</script><template id=c>" W("id=onetrust-banner-sdk") "<button "
+    P("yes") "\">Accept</button><button id=onetrust-reject-all-handler "
+    P("no") ";setTimeout(()=>document.getElementById('onetrust-banner-sdk')"
+    ".remove(),700)\">X</button></div></template>" },
+{ "/ck-shadow", PAGE("Shadow") "<div id=usercentrics-root></div><script>"
+    "h=document.getElementById('usercentrics-root');"
+    "h.attachShadow({mode:'open'}).innerHTML='<div data-testid="
+    "uc-default-wall style=\"position:fixed;inset:20%\">cookies<button>OK"
+    "</button><button data-testid=uc-deny-all-button>X</button></div>';"
+    "h.shadowRoot.lastChild.onclick=e=>{o.textContent+=' '+e.target.textContent;"
+    "h.remove()}</script>" },
+{ "/ck-frame", PAGE("Frame") "<script>f=document.createElement('iframe');"
+    "f.src='http://127.0.0.1:'+location.search.slice(1)+'/ck-inner';"
+    "f.style='position:fixed;inset:0;width:600px;height:400px';"
+    "document.body.append(f);onmessage=e=>{o.textContent+=' '+e.data;"
+    "f.remove()}</script>" },
+{ "/ck-inner", "<div class=message>cookies<button class=sp_choice_type_11 "
+    "onclick=\"parent.postMessage('yes','*')\">A</button><button class="
+    "sp_choice_type_13 onclick=\"parent.postMessage('no','*')\">B</button>"
+    "</div>" },
+{ "/ck-settings", PAGE("Settings") "<div class=fc-consent-root><div id=d "
+    "class=fc-dialog-container>cookies<button " P("yes") "\">Consent</button>"
+    "<button class=fc-cta-manage-options " P("open") ";d.innerHTML="
+    "'<input type=checkbox checked class=fc-preference-consent id=x><button "
+    "class=fc-confirm-choices onclick=o.append(x.checked);d.remove()>S"
+    "</button>'\">Manage</button></div></div>" },
+{ "/ck-other", PAGE("Other") W("id=w") "<button " P("yes") "\">Alle "
+    "akzeptieren</button><button " P("no") ";w.remove()\"> <b>Nur "
+    "notwendige</b> Cookies &gt;</button></div>" },
+{ "/ck-static", PAGE("Static") "<div id=w class=x-cookie-banner>We use some "
+    "essential cookies.<button " P("yes") "\">Accept additional cookies"
+    "</button><button " P("no") ";w.remove()\">Reject additional cookies"
+    "</button></div><main>" W("") "</main>" },
+{ "/ck-accept", PAGE("Accept") W("") "<button " P("yes") "\">Accept</button>"
+    "<button " P("set") "\">Settings</button><a href=/two>Reject all</a>"
+    "</div>" },
+{ "/ck-paid", PAGE("Paid") W("") "<p>Reject all for \xe2\x82\xac"
+    "5 each month.</p><button " P("no") "\">Reject all</button><button "
+    P("yes") "\">Accept all</button></div>" },
+{ "/ck-paid2", PAGE("Paid") W("id=onetrust-banner-sdk") "<button "
+    P("yes") "\">Subscribe</button><button id=onetrust-reject-all-handler "
+    P("no") "\">Reject all</button></div>" },
+{ "/ck-party", PAGE("Party") "<form>Our cookies and partners page<button "
+    "type=button " P("form") "\">Decline</button></form><div style='"
+    "position:fixed;top:50%'>Come to our cookie evening?<button "
+    P("party") "\">Decline</button></div>" },
+{ "/ck-stuck", PAGE("Stuck") W("") "<button " P("no") "\">Refuse</button>"
+    "<button " P("yes") "\">Agree</button></div>" },
+{ "/ck-loop", PAGE("Loop") W("") "<button onclick=location.reload()>Refuse"
+    "</button><button>Agree</button></div>" },
+/* a press must not leave the page, also not around a shadow root */
+{ "/ck-around", PAGE("Around") W("class=cookie-banner") "<a href=/two><x-b "
+    "id=h></x-b></a><button>Accept all</button></div><script>h.attachShadow("
+    "{mode:'open'}).innerHTML='<button>Reject all</button>'</script>" },
+{ "/ck-closed", PAGE("Closed") "<div id=h></div><script>h.attachShadow({mode:"
+    "'closed'}).innerHTML='<a href=/two><slot></slot></a>';h.innerHTML=`" W("")
+    "<button " P("no") "\">Reject all</button><button>Accept all</button>"
+    "</div>`</script>" },
+{ "/ck-span", PAGE("Span") W("") "<form id=f><button type=submit class=btn>"
+    "<span class=btn-label>Reject all</span></button></form><button>Accept all"
+    "</button></div><script>f.action=`http://localhost:${location.port}/two`"
+    "</script>" },
+/* a known provider, but the text of the button accepts */
+{ "/ck-swap", PAGE("Swap") "<div id=qc-cmp2-ui style='position:fixed;top:0'>"
+    "Wir verwenden Cookies.</div><button id=disagree-btn " P("yes") "\">Alle "
+    "akzeptieren</button>" },
+{ "/ck-swap2", PAGE("Swap") W("id=qc-cmp2-ui") "<button id=disagree-btn "
+    P("yes") "\">Tout accepter</button></div>" },
+/* questions about other things, with words about cookies below */
+{ "/ck-deny", PAGE("Deny") ASK "<h1>Access request</h1><p>Bob asks for access "
+    "to your personal folder.</p><button " P("no") "\">Deny</button> <button>"
+    "Approve</button><footer>Privacy policy - Cookie settings</footer></div>" },
+{ "/ck-invite", "<h1>Invitation</h1><p>Bob invites you to the meeting on "
+    "Monday.</p><button onclick=\"parent.postMessage('no','*')\">Decline"
+    "</button> <button>Accept</button><footer>Privacy policy - Cookies"
+    "</footer>" },
+{ "/ck-outer", PAGE("Outer") "<iframe src=/ck-invite width=600 height=400>"
+    "</iframe><script>onmessage=e=>o.textContent+=' '+e.data</script>" },
+{ "/ck-age", PAGE("Age") ASK "<h2>Are you old enough for this shop?</h2>"
+    "<button " P("no") "\">Decline</button><button>I agree</button>" FOOT },
+{ "/ck-letter", PAGE("Letter") ASK "<b>Get our letter each week</b><button "
+    P("no") "\">No thanks</button><button>Yes</button>" FOOT },
+{ "/ck-party2", PAGE("Party") ASK "Bob invites you to his party.<button "
+    P("no") "\">Decline</button><button>Accept</button>" FOOT },
+{ "/ck-rights", PAGE("Rights") ASK "<h2>3 programs ask for your files</h2>"
+    "<button " P("no") "\">Reject all</button><button>Allow all</button>"
+    FOOT },
+{ "/ck-delete", PAGE("Delete") ASK "Delete this folder? We use cookies, see "
+    "the privacy policy.<button " P("no") "\">Refuse</button><button>OK"
+    "</button></div>" },
 };
 
 static void
@@ -1039,6 +1138,85 @@ test_refuse(void)
 	check(has("did not load"), "a link to a dead server is reported");
 }
 
+/* the browser rejects the cookies before the assistant sees the page */
+static void
+test_consent(void)
+{
+	static const struct {
+		const char	*path, *pressed, *note, *what;
+	} t[] = {
+	    { "/ck-late", "pressed: no\n", "rejected the cookies",
+	    "a late window gets a no, and the answer waits until it is gone" },
+	    { "/ck-shadow", "pressed: X\n", "rejected the cookies",
+	    "a window in a shadow root gets a no" },
+	    { "/ck-settings", "pressed: openfalse\n", "rejected the cookies",
+	    "without a button the browser switches the settings off" },
+	    { "/ck-other", "pressed: no\n", "rejected the cookies",
+	    "the text of a button is sufficient in an unknown window" },
+	    { "/ck-static", "pressed: no\n", "rejected the cookies",
+	    "a banner at the start of a page gets a no" },
+	    { "/ck-accept", "pressed:\n", NULL,
+	    "the browser does not accept, and does not leave the page" },
+	    { "/ck-paid", "pressed:\n", "wants money",
+	    "a rejection with a price stays for the user" },
+	    { "/ck-paid2", "pressed:\n", "wants money",
+	    "also in the window of a known provider" },
+	    { "/ck-party", "pressed:\n", NULL,
+	    "similar words are not a window about cookies" },
+	    { "/ck-stuck", "pressed: no no no\n", NULL,
+	    "the browser presses not more than three times" },
+	    { "/ck-around", "pressed:\n", NULL,
+	    "a link around a shadow root stops the press" },
+	    { "/ck-closed", "pressed: no", NULL,
+	    "a press does not follow a link in a closed shadow root" },
+	    { "/ck-span", "pressed:\n", NULL,
+	    "a press does not send a form to a different host" },
+	    { "/ck-swap", "pressed:\n", NULL,
+	    "a button out of the window of the provider stays" },
+	    { "/ck-swap2", "pressed:\n", NULL,
+	    "a known button with a text that accepts stays" },
+	    { "/ck-deny", "pressed:\n", NULL,
+	    "a request for access stays for the user" },
+	    { "/ck-outer", "pressed:\n", NULL,
+	    "an invitation in a frame stays for the user" },
+	    { "/ck-age", "pressed:\n", NULL,
+	    "a question about the age stays for the user" },
+	    { "/ck-letter", "pressed:\n", NULL,
+	    "the offer of a newsletter stays for the user" },
+	    { "/ck-party2", "pressed:\n", NULL,
+	    "an invitation stays for the user" },
+	    { "/ck-rights", "pressed:\n", NULL,
+	    "a request for permissions stays for the user" },
+	    { "/ck-delete", "pressed:\n", NULL,
+	    "a question before a removal stays for the user" },
+	};
+	const char		*p;
+	int			i, n = 0;
+
+	for (i = 0; i < LENGTH(t); i++) {
+		/* each host has a limit, which must not hide a wrong press */
+		tool("open", "\"address\":\"http://c%d.localhost:%u%s\"", i,
+		    port, t[i].path);
+		if (t[i].note == NULL) {
+			wait_ms(strcmp(t[i].path, "/ck-stuck") ? 700 : 5000);
+			tool("read", "%s", "");
+		}
+		check(has(t[i].pressed) && (t[i].note ? has(t[i].note) :
+		    !has("Note: The")), t[i].what);
+	}
+	tool("open", "\"address\":\"http://127.0.0.1:%u/ck-frame?%u\"", port,
+	    port2);
+	check(has("pressed: no\n") && has("rejected the cookies"),
+	    "a window in a frame of a different site gets a no");
+
+	g_string_truncate(seen, 0);
+	tool("open", "\"address\":\"http://localhost:%u/ck-loop\"", port);
+	wait_ms(3000);
+	for (p = seen->str; (p = strstr(p, "/ck-loop")) != NULL; p++)
+		n++;
+	check(n > 1 && n < 8, "a page that loads itself again ends");
+}
+
 static void
 test_look(void)
 {
@@ -1579,6 +1757,7 @@ static const struct {
 	{ "input",	test_input,	1 },
 	{ "pages",	test_pages,	1 },
 	{ "refuse",	test_refuse,	1 },
+	{ "consent",	test_consent,	1 },
 	{ "look",	test_look,	1 },
 	{ "captcha",	test_captcha,	1 },
 	{ "private",	test_private,	0 },

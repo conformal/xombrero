@@ -205,7 +205,10 @@ run_page_js(struct tab *t, const char *s)
 	return (0);
 }
 
-/* the message is "p host" for a permitted host or "b host" for a blocked one */
+/*
+ * The message is "p host" for a permitted host or "b host" for a blocked one,
+ * and "c state" for a window about cookies.
+ */
 static gboolean
 user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 {
@@ -223,6 +226,11 @@ user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 	s = g_variant_get_string(v, NULL);
 	if (process) {
 		mcp_process(s);
+		return (TRUE);
+	}
+	if (g_str_has_prefix(s, "c ")) {
+		if (mcp)
+			mcp_consent(s + 2);
 		return (TRUE);
 	}
 
@@ -382,6 +390,7 @@ content_manager_new(struct tab *t)
 	    ucm, "xt", XT_WORLD);
 	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HOSTS, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
+	add_script(ucm, JS_CONSENT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HINTING, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
 	if (mcp)
 		add_script(ucm, JS_MCP, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
@@ -780,6 +789,8 @@ ext_state(void)
 	g_variant_builder_add(&b, "{sv}", "seed", g_variant_new_uint32(seed));
 	g_variant_builder_add(&b, "{sv}", "dnt",
 	    g_variant_new_boolean(do_not_track));
+	g_variant_builder_add(&b, "{sv}", "reject",
+	    g_variant_new_boolean(reject_cookie_banners));
 	g_variant_builder_add(&b, "{sv}", "referer-mode",
 	    g_variant_new_int32(referer_mode));
 	g_variant_builder_add(&b, "{sv}", "mcp", g_variant_new_boolean(mcp));
@@ -899,7 +910,8 @@ wk2_init(void)
 	ext = g_strdup_printf("%s" PS XT_EXT_FILE, ext_dir());
 	if (!g_file_test(ext, G_FILE_TEST_IS_REGULAR))
 		startpage_add("can't find %s: force_https, referer, "
-		    "do_not_track, user_agent, http_accept and "
+		    "do_not_track, user_agent, http_accept, "
+		    "reject_cookie_banners and "
 		    "enable_js_host_whitelist have no effect",
 		    ext);
 	g_free(ext);
