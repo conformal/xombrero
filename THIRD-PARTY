@@ -57,6 +57,10 @@ No license text in the file:
   hsts-preload
     "Sites from chromium's preloaded HSTS list"
 
+  consent.js (the names of the windows and buttons of the providers)
+    The projects autoconsent and Consent-O-Matic show which ones exist.
+    The file has no code and no rule file of these projects.
+
   user-agent-headers, http-accept-headers
     Values that desktop browsers send, from the public version lists of
     Google, Microsoft, Mozilla and Apple, and from the MDN documentation.

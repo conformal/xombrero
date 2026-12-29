@@ -119,6 +119,7 @@ int		warn_cert_changes = 0;
 int		allow_insecure_content = XT_DS_ALLOW_INSECURE_CONTENT;
 int		allow_insecure_scripts = XT_DS_ALLOW_INSECURE_SCRIPTS;
 int		do_not_track = XT_DS_DO_NOT_TRACK;
+int		reject_cookie_banners = XT_DS_REJECT_COOKIE_BANNERS;
 int		preload_strict_transport = XT_DS_PRELOAD_STRICT_TRANSPORT;
 int		js_auto_open_windows = XT_DS_JS_AUTO_OPEN_WINDOWS;
 int		hinting_font_size = XT_DS_HINTING_FONT_SIZE; /* pixels */
@@ -238,6 +239,7 @@ int		set_allow_insecure_content(char *);
 int		set_allow_insecure_scripts(char *);
 int		set_http_proxy(char *);
 int		set_do_not_track(char *);
+int		set_reject_cookie_banners(char *);
 int		set_gnutls_priority_string(struct settings *, char *);
 
 int		check_allow_insecure_content(char **);
@@ -327,6 +329,7 @@ int		check_window_maximize(char **);
 int		check_window_width(char **);
 int		check_work_dir(char **);
 int		check_do_not_track(char **);
+int		check_reject_cookie_banners(char **);
 
 void		walk_mime_type(struct settings *, void (*)(struct settings *,
 		    char *, void *), void *);
@@ -655,6 +658,7 @@ struct settings		rs[] = {
 	{ "read_only_cookies",		XT_S_BOOL, 0,		&read_only_cookies, NULL, NULL, NULL, NULL, check_read_only_cookies, TT_READ_ONLY_COOKIES },
 	{ "referer",			XT_S_STR, 0, NULL, NULL,&s_referer, NULL, set_referer_rt, check_referer, TT_REFERER },
 	{ "refresh_interval",		XT_S_INT, 0,		&refresh_interval, NULL, NULL, NULL, set_refresh_interval, check_refresh_interval, TT_REFRESH_INTERVAL },
+	{ "reject_cookie_banners",	XT_S_BOOL, 0,		&reject_cookie_banners, NULL, NULL, NULL, set_reject_cookie_banners, check_reject_cookie_banners, TT_REJECT_COOKIE_BANNERS },
 	{ "resource_dir",		XT_S_STR, 0, NULL,	&resource_dir, NULL, NULL, NULL, check_resource_dir, TT_RESOURCE_DIR },
 	{ "sans_serif_font_family",	XT_S_STR, 0, NULL, &sans_serif_font_family, &s_page_font, NULL, set_sans_serif_font_family, check_sans_serif_font_family, TT_SANS_SERIF_FONT_FAMILY },
 	{ "save_global_history",	XT_S_BOOL,XT_SF_RESTART,&save_global_history, NULL, NULL, NULL, NULL, check_save_global_history, TT_SAVE_GLOBAL_HISTORY },
@@ -1524,6 +1528,32 @@ set_do_not_track(char *value)
 	}
 	wk2_push_ext_state();
 	return (0);
+}
+
+int
+set_reject_cookie_banners(char *value)
+{
+	int			tmp;
+	const char		*errstr;
+
+	if (value == NULL || strlen(value) == 0)
+		reject_cookie_banners = XT_DS_REJECT_COOKIE_BANNERS;
+	else {
+		tmp = strtonum(value, 0, 1, &errstr);
+		if (errstr)
+			return (-1);
+		reject_cookie_banners = tmp;
+	}
+	wk2_push_ext_state();
+	return (0);
+}
+
+int
+check_reject_cookie_banners(char **tt)
+{
+	*tt = g_strdup_printf("Default: %s",
+	    XT_DS_REJECT_COOKIE_BANNERS ? "Enabled" : "Disabled");
+	return (reject_cookie_banners != XT_DS_REJECT_COOKIE_BANNERS);
 }
 
 int

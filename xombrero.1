@@ -1420,6 +1420,66 @@ does not send the form, and shows how to send it.
 .It
 The about screens and local files have no filter.
 .El
+.Sh COOKIE BANNERS
+If
+.Cm reject_cookie_banners
+is 1,
+.Nm
+answers the question of a page about cookies.
+It presses the button that rejects them.
+.Pp
+It knows the windows of the common providers, and it answers no other window.
+In a known window, it presses only the button that the provider has for this,
+and only if the complete text of the button is a rejection, for example
+.Dq Reject all .
+It knows these texts in most languages of Europe.
+Thus many windows stay for the user.
+.Pp
+It never presses a button with a different text.
+It never follows a link to a different page, and it sends no form to a different
+host.
+It presses a button three times or less in one page.
+The window also stays for the user in these cases:
+.Bl -bullet -compact
+.It
+The window has no button that rejects all.
+.It
+The window shows a price or offers a subscription.
+.It
+The page or a frame in it got a click, a key or a turn of the wheel before.
+.It
+The window is not visible.
+.It
+The window comes more than one minute after the start of the page.
+.It
+The browser rejected the cookies of the host six times in one minute, or 20
+times for all hosts.
+After 20 times it stops for one minute.
+.El
+.Pp
+The site must keep the answer in a cookie.
+If the browser refuses this cookie, the site asks again in each page.
+.Pp
+The ad blocker can use a list that hides these windows.
+Then the site gets no answer, and a page that waits for the answer possibly does
+not scroll.
+For such a site, use the command
+.Cm adblock toggle
+and load the page again.
+.Pp
+The header Sec-GPC and the property
+.Li navigator.globalPrivacyControl
+ask each site not to sell or share personal data.
+Few browsers send this header, so it is one more property that a site can use to
+identify the browser.
+A script of a page can also see that a program made the click, and that the
+browser made the property.
+.Pp
+The command
+.Cm set reject_cookie_banners=0
+switches all of this off until
+.Nm
+exits.
 .Sh CERTIFICATES
 The color of the address bar tells the state of the certificate of an HTTPS
 page:
@@ -2418,6 +2478,16 @@ This setting needs the web process extension, see
 The time in seconds between two updates of the download manager.
 The value 0 stops the updates.
 The default is 10.
+.It Cm reject_cookie_banners
+Answer the question of a page about cookies with a click on its button that
+rejects them, see
+.Sx COOKIE BANNERS .
+When this is 1,
+.Nm
+also tells each site that the user permits no sale of personal data: it sends
+the header Sec-GPC (Global Privacy Control).
+A change applies to the next page.
+The default is 1.
 .It Cm resource_dir
 Directory that contains various
 .Nm
@@ -2966,7 +3036,8 @@ IndexedDB is always off.
 The requests of service workers and WebSockets do not pass the web process
 extension.
 Thus the settings
-.Cm do_not_track , force_https , http_accept , referer
+.Cm do_not_track , force_https , http_accept , referer ,
+.Cm reject_cookie_banners
 and
 .Cm user_agent
 have no effect on them.

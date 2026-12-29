@@ -22,6 +22,8 @@
 
 #define XT_EXT_FILE		"xombrero-ext.so"
 
+#define XT_CONSENT_ALL		(20)	/* presses of consent.js in a minute */
+
 #define XT_STYLE_TAB		"xt-style-tab"	/* gives the user styles */
 
 #define XT_SCROLL_STEP		(40.0)
@@ -29,6 +31,7 @@
 
 WebKitWebContext		*wctx;
 WebKitWebsiteDataManager	*wdm;
+static gint64			consent_from;	/* consent.js stops until then */
 
 struct xt_uri *
 xt_uri_new(const char *s)
@@ -179,7 +182,32 @@ run_page_js(struct tab *t, const char *s)
 	return (0);
 }
 
-/* the message is "p host" for a permitted host or "b host" for a blocked one */
+/*
+ * Pages of different hosts can load each other after each answer, also in
+ * different processes.  Stop all of them for one minute.
+ */
+static void
+consent_pressed(void)
+{
+	static gint64		start;
+	static int		n;
+	gint64			now = g_get_monotonic_time();
+
+	if (now - start > 60 * G_USEC_PER_SEC) {
+		start = now;
+		n = 0;
+	}
+	if (++n < XT_CONSENT_ALL)
+		return;
+	n = 0;
+	consent_from = now + 60 * G_USEC_PER_SEC;
+	wk2_push_ext_state();
+}
+
+/*
+ * The message is "p host" for a permitted host or "b host" for a blocked one,
+ * and "c" if consent.js pressed a button.
+ */
 static gboolean
 user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 {
@@ -194,6 +222,10 @@ user_message_cb(WebKitWebView *wv, WebKitUserMessage *m, struct tab *t)
 	if (v == NULL || !g_variant_is_of_type(v, G_VARIANT_TYPE_STRING))
 		return (TRUE);
 	s = g_variant_get_string(v, NULL);
+	if (!strcmp(s, "c")) {
+		consent_pressed();
+		return (TRUE);
+	}
 
 	g_object_get(G_OBJECT(t->settings),
 	    "enable-javascript-markup", &js, (char *)NULL);
@@ -351,6 +383,7 @@ content_manager_new(struct tab *t)
 	    ucm, "xt", XT_WORLD);
 	add_script(ucm, JS_XT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HOSTS, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
+	add_script(ucm, JS_CONSENT, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES);
 	add_script(ucm, JS_HINTING, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME);
 	if (enable_autoscroll)
 		add_script(ucm, JS_AUTOSCROLL,
@@ -747,6 +780,10 @@ ext_state(void)
 	g_variant_builder_add(&b, "{sv}", "seed", g_variant_new_uint32(seed));
 	g_variant_builder_add(&b, "{sv}", "dnt",
 	    g_variant_new_boolean(do_not_track));
+	g_variant_builder_add(&b, "{sv}", "reject",
+	    g_variant_new_boolean(reject_cookie_banners));
+	g_variant_builder_add(&b, "{sv}", "reject-from",
+	    g_variant_new_int64(consent_from));
 	g_variant_builder_add(&b, "{sv}", "referer-mode",
 	    g_variant_new_int32(referer_mode));
 	g_variant_builder_add(&b, "{sv}", "referer-custom",
@@ -864,7 +901,8 @@ wk2_init(void)
 	ext = g_strdup_printf("%s" PS XT_EXT_FILE, ext_dir());
 	if (!g_file_test(ext, G_FILE_TEST_IS_REGULAR))
 		startpage_add("can't find %s: force_https, referer, "
-		    "do_not_track, user_agent, http_accept and "
+		    "do_not_track, user_agent, http_accept, "
+		    "reject_cookie_banners and "
 		    "enable_js_host_whitelist have no effect",
 		    ext);
 	g_free(ext);
