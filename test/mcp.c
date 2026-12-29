@@ -84,6 +84,13 @@ static const struct page	pages[] = {
     "<button aria-label='Close it' aria-expanded=false></button>"
     "<div id=o></div><script>onclick=e=>{if(e.target.name=='s')"
     "o.textContent='fancy '+e.target.checked}</script>" },
+{ "/ads", "<title>Ads</title><p>news</p><p class=advert>Buy now</p>"
+    "<iframe src=/adframe></iframe><p id=o>script blocked</p>"
+    "<script src=/ad.js></script><a href=/adpage>Offer</a>" },
+{ "/adframe", "<p>Buy a car</p>" },
+{ "/ad.js", "o.textContent='script loaded'" },
+{ "/adpage", "<title>Offer</title><p>Buy all</p>" },
+{ "/list", "[Adblock Plus 2.0]\n##.advert\n/ad.js\n/adframe\n/adpage$doc\n" },
 { "/hidden", "<title>Hidden</title><p>Seen</p><p style='display:none'>bad1</p>"
     "<p style='visibility:hidden'>bad2<b style='visibility:visible'>Good"
     "</b></p><p style='opacity:0'>bad3</p>"
@@ -524,7 +531,9 @@ launch(const char *mode, const char *profile, const char *option,
 	GSubprocess		*p;
 	GError			*gerr = NULL;
 	char			*dir, *ext, *s;
+	int			ads = strcmp(profile, "ads") != 0;
 
+	/* only one profile has a filter, with a list from this program */
 	l = g_subprocess_launcher_new(flags);
 	g_subprocess_launcher_unsetenv(l, "WAYLAND_DISPLAY");
 	g_subprocess_launcher_unsetenv(l, "DISPLAY");
@@ -545,7 +554,8 @@ launch(const char *mode, const char *profile, const char *option,
 	g_free(s);
 	dir = g_build_filename(folder, profile, NULL);
 	p = g_subprocess_launcher_spawn(l, &gerr, browser, mode,
-	    "--mcp-profile", dir, "--mcp-ads", option, NULL);
+	    "--mcp-profile", dir, ads ? "--mcp-ads" : option,
+	    ads ? option : NULL, NULL);
 	if (p == NULL)
 		g_error("%s", gerr->message);
 	g_free(dir);
@@ -1178,6 +1188,67 @@ test_profile(void)
 	g_free(dir);
 }
 
+/* the first page of a new profile waits for the list */
+static void
+test_ads(void)
+{
+	char			*dir, *file, *s;
+	gint64			t;
+	int			i;
+
+	if (port3 == 0)
+		return;
+	dir = g_build_filename(folder, "ads", NULL);
+	file = g_build_filename(dir, "runtime", NULL);
+	s = g_strdup_printf("ssl_ca_file = %s/crt\n"
+	    "adblock_url = https://127.0.0.1:%u/list\n", folder, port3);
+	if (g_mkdir(dir, 0700) == -1 ||
+	    !g_file_set_contents(file, s, -1, NULL))
+		g_error("%s", file);
+	g_free(s);
+
+	for (i = 0; i < 2; i++) {
+		start("--mcp-hidden", "ads", "--mcp-local", NULL);
+		open_page("/ads");
+		check(is_error == 0 && has("news") && !has("Buy now"),
+		    "the filter hides an element, also on the first page");
+		check(has("script blocked") && !has("Buy a car"),
+		    "the filter blocks a script and a frame");
+		open_page("/adpage");
+		check(is_error == 1 && !has("Buy all") &&
+		    has("content blocker"),
+		    "the answer says that the filter blocked the page");
+		open_page("/small");
+		check(is_error == 0 && has("Hello"), "the next page works");
+		stop();
+	}
+
+	/* no filter, a server that does not answer, and the note of an error */
+	s = g_strdup_printf("rm %s/adblock/*", dir);
+	g_free(line);
+	line = g_strdup_printf("sh -c '%s'", s);
+	g_spawn_command_line_sync(line, NULL, NULL, NULL, NULL);
+	g_free(s);
+	s = g_strdup_printf("ssl_ca_file = %s/crt\n"
+	    "adblock_url = https://127.0.0.1:%u/never\n", folder, port3);
+	g_file_set_contents(file, s, -1, NULL);
+	g_free(s);
+	g_free(file);
+	file = g_build_filename(dir, "adblock", "tried", NULL);
+	s = g_strdup_printf("0 0 https://127.0.0.1:%u/never", port3);
+	g_file_set_contents(file, s, -1, NULL);
+	g_free(s);
+	g_free(file);
+	g_free(dir);
+	start("--mcp-hidden", "ads", "--mcp-local", NULL);
+	t = g_get_monotonic_time();
+	open_page("/small");
+	check(is_error == 0 && has("Hello") &&
+	    g_get_monotonic_time() - t < 15 * G_USEC_PER_SEC,
+	    "a page does not wait again after an error");
+	stop();
+}
+
 /* without a sandbox, no page starts */
 /* the server tells about a CAPTCHA, but only if a person must come */
 static void
@@ -1513,6 +1584,7 @@ static const struct {
 	{ "private",	test_private,	0 },
 	{ "search",	test_search,	0 },
 	{ "profile",	test_profile,	0 },
+	{ "ads",	test_ads,	0 },
 	{ "sandbox",	test_sandbox,	0 },
 	{ "visible",	test_visible,	0 },
 };
@@ -1527,7 +1599,8 @@ make_certificate(void)
 	crt = g_build_filename(folder, "crt", NULL);
 	key = g_build_filename(folder, "key", NULL);
 	cmd = g_strdup_printf("openssl req -x509 -newkey rsa:2048 -nodes "
-	    "-subj /CN=127.0.0.1 -days 2 -out %s -keyout %s", crt, key);
+	    "-subj /CN=127.0.0.1 -addext subjectAltName=IP:127.0.0.1 "
+	    "-days 2 -out %s -keyout %s", crt, key);
 	if (g_spawn_command_line_sync(cmd, NULL, &err, NULL, NULL))
 		cert = g_tls_certificate_new_from_files(crt, key, NULL);
 	g_free(err);
