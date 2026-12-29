@@ -8,6 +8,26 @@
  */
 (function () {
     var KEY = Symbol.for('xt-mcp');
+    /*
+     * The challenges of the common services: name, address of the page or the
+     * frame, an element, 1 if it can go away without a person, and 1 if it is
+     * a page of the service, so an answer in it is not yet the end.
+     */
+    var CHECKS = [
+        ['Google', /^https?:\/\/([^\/]+\.)?google\.[a-z.]+\/sorry\//, '', 0, 1],
+        ['DuckDuckGo', null, '.anomaly-modal__modal,form[action*="/anomaly.js"]', 0, 1],
+        ['Cloudflare', null, 'script[src*="/cdn-cgi/challenge-platform/"][src*="/chl_page/"],#challenge-running,#cf-challenge-running', 1, 1],
+        ['DataDome', /^https:\/\/([^\/]+\.)?captcha-delivery\.com\/captcha\//, '', 0, 1],
+        ['HUMAN', null, '#px-captcha,#px-captcha-wrapper', 0, 1],
+        ['AWS WAF', null, 'awswaf-captcha,html:has(script[src*=".captcha.awswaf.com/"])\x20#captcha-container', 0, 1],
+        ['reCAPTCHA', /^https?:\/\/[^\/]+\/recaptcha\/(api2|enterprise)\/(bframe|anchor(?!.*[?&]size=invisible))/, '', 0, 0],
+        ['hCaptcha', /^https:\/\/([^\/]+\.)?hcaptcha\.com\/.*[#&]frame=(checkbox|challenge)(&|$)/, '', 0, 0],
+        ['Turnstile', null, '[name="cf-turnstile-response"]', 1, 0],
+        ['Arkose', /^https:\/\/([^\/]+\.)?(arkoselabs|funcaptcha)\.com\//, '', 0, 0],
+        ['GeeTest', null, '.geetest_holder,.geetest_panel,.geetest_captcha:not(.geetest_lock_success)', 0, 0],
+        ['Friendly Captcha', null, '.frc-captcha', 1, 0]
+    ];
+    var SOLVED = '[name=g-recaptcha-response],[name=h-captcha-response],[name=cf-turnstile-response],[name=geetest_validate],[name^=frc-captcha-]';
     var LIMIT = 10000;
     var OPEN = '\ue000';        /* our own brackets, until br() */
     var CLOSE = '\ue001';
@@ -69,6 +89,7 @@
     var done = 0;                       /* when the page was complete */
     var born = last;
     var warned = false;
+    var doubt = 0;                      /* since when a challenge is there */
 
     if (window[KEY] || window.parent !== window) {
         return;
@@ -628,6 +649,42 @@
         return res;
     }
 
+    /* is a part of this in the window?  A script stands for its page */
+    function visible(n) {
+        var r;
+        var p;
+        n = tag(n) == 'script' ? html(owner(n)) : /^(input|textarea)$/.test(tag(n)) ? parent(n) : n;
+        r = rect(n);
+        p = place(n, r);
+        return r.width > 30 && r.height > 30 && p.x < window.innerWidth && p.y < window.innerHeight && p.x + r.width > 0 && p.y + r.height > 0 && getComputedStyle(n).visibility == 'visible' && (!n.checkVisibility || n.checkVisibility({opacityProperty: true}));
+    }
+    /*
+     * A visible challenge for a person in this document and its frames.  The
+     * page around a frame, but not the frame, has the answer for it.
+     */
+    function challenge(d, url, solved) {
+        function all(css) {
+            return d ? Array.from(D.querySelectorAll.call(d, css)) : [];
+        }
+        var good = all(SOLVED).some(function (n) {
+            return /^[^.]/.test(n.value);
+        });
+        var c = CHECKS.find(function (c) {
+            return (c[1] && (c[4] || !solved) && c[1].test(url)) || (c[2] && (c[4] || !good) && all(c[2]).some(visible));
+        });
+        all('iframe').some(function (n) {
+            c = c || (visible(n) && challenge(inner(n), n.src, good));
+            return c;
+        });
+        return c;
+    }
+    /* some go away without a person, so first wait for a moment */
+    function captcha() {
+        var c = challenge(document, location.href, false);
+        doubt = c ? doubt || Date.now() : 0;
+        return c ? {captcha: c[0], soon: !!c[3] && Date.now() - doubt < 8000} : {};
+    }
+
     /* a new thing in front goes to the start of the answer */
     function front() {
         var c = cover();
@@ -790,12 +847,14 @@
         quiet: function (a) {
             var b = body(document);
             var age = Date.now() - last;
+            var c = captcha();
             var t = age >= a.age && b && phase(document) != 'loading' && (b.innerText.trim() !== '' || (phase(document) == 'complete' && age > 1500));
             /* the answer of a search is a list of other sites */
-            return {age: age, loading: phase(document) == 'loading', ready: !!t && (!a.search || !!cover() || Array.from(links(document)).filter(function (e) {
+            return {age: age, loading: phase(document) == 'loading', soon: c.soon, ready: !!t && (!a.search || !!c.captcha || !!cover() || Array.from(links(document)).filter(function (e) {
                 return /^http/.test(e.protocol) && e.host !== location.host && e.innerText.length > 10;
             }).length > 3)};
         },
+        captcha: captcha,
         /* ask this before an action */
         started: function (a) {
             var r = !!ready(a.busy);
@@ -1015,6 +1074,7 @@
                 if (over) {
                     res.over = render(over).text;
                 }
+                Object.assign(res, captcha());
             }
             res.last = count;
             return res;

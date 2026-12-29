@@ -50,6 +50,7 @@
 #define XT_MCP_LOAD		(15 * XT_MCP_SEC)	/* for a new page */
 #define XT_MCP_SAME		(5 * XT_MCP_SEC)	/* for the same page */
 #define XT_MCP_START		(12 * XT_MCP_SEC)	/* before an action */
+#define XT_MCP_HUMAN		(50 * XT_MCP_SEC)	/* for the user */
 #define XT_MCP_HUNG		(20 * XT_MCP_SEC)	/* no answer at all */
 #define XT_MCP_QUIET		(400)	/* ms without new text */
 #define XT_MCP_ENOUGH		(3000)	/* the same while requests run */
@@ -108,6 +109,9 @@ static guint		mcp_asked;		/* number of the script */
 static gint64		mcp_asked_at;		/* 0: no script runs */
 static gint64		mcp_since;
 static int		mcp_short;		/* a wait for the pointer */
+static int		mcp_held;		/* a wait for the user */
+static gint64		mcp_run_at;		/* the start of the call */
+static int		mcp_called;		/* the user must come */
 static gint64		mcp_early;		/* limit before an action */
 static int		mcp_parsing;		/* the text is not complete */
 static int		mcp_sheet[2];		/* page of a PDF, and of all */
@@ -132,6 +136,7 @@ static int		mcp_last;		/* the highest number */
 static gint64		mcp_user_at;		/* the last click of the user */
 
 static void		mcp_js(mcp_step, const char *, const char *);
+static void		mcp_wait(mcp_step);
 static gboolean		mcp_popups_close(gpointer);
 static void		mcp_run(void);
 
@@ -789,6 +794,69 @@ mcp_line(GString *o, JSCValue *v, const char *name)
 	g_free(s);
 }
 
+/*
+ * Call the user to a CAPTCHA, or stop to call.  The window manager decides if
+ * the window comes to the front; it never gets the keyboard from us.
+ */
+static void
+mcp_call_user(int on)
+{
+	if (mcp_hidden || (!on && !mcp_called))
+		return;
+	if (!mcp_called)
+		gdk_window_raise(gtk_widget_get_window(main_window));
+	if (on != mcp_called)
+		gtk_window_set_urgency_hint(GTK_WINDOW(main_window), on);
+	mcp_called = on;
+	gtk_entry_set_text(GTK_ENTRY(get_current_tab()->sbe.uri), on ?
+	    "CAPTCHA: the page needs you" : "");
+}
+
+/* the first line of the answer tells about a CAPTCHA */
+static void
+mcp_captcha(JSCValue *v)
+{
+	char			*who = mcp_get(v, "captcha"), *s;
+	const char		*other = "";
+
+	mcp_call_user(who != NULL);
+	if (who == NULL)
+		return;
+	if (!strcmp(who, "Google"))
+		other = " The tool search also has the engine duckduckgo.";
+	else if (!strcmp(who, "DuckDuckGo"))
+		other = " The tool search also has the engine google.";
+	s = g_strdup_printf("CAPTCHA (%s): %s%s\n", who, mcp_hidden ?
+	    "Nobody can solve it here, because this browser has no window. Do "
+	    "not try it. Use a different site or tell the user." :
+	    "Only the user can solve it, in the window of this browser. Tell "
+	    "the user, and then use read: it waits up to 50 seconds until the "
+	    "CAPTCHA is gone. You can use it again.", mcp_hidden ? other : "");
+	if (mcp_notes == NULL)
+		mcp_notes = g_string_new(NULL);
+	g_string_prepend(mcp_notes, s);
+	g_free(s);
+	g_free(who);
+}
+
+/* must read wait, because the user can solve it or it can go away? */
+static int
+mcp_captcha_holds(JSCValue *v)
+{
+	char			*who = mcp_get(v, "captcha");
+	int			soon = mcp_get_number(v, "soon");
+	gint64			limit;
+
+	if (!soon)
+		mcp_call_user(who != NULL);
+	limit = !mcp_hidden ? XT_MCP_HUMAN : soon ? XT_MCP_START : 0;
+	limit += mcp_run_at - g_get_monotonic_time();
+	soon = who && limit > 0 && !strcmp(mcp_now->tool->name, "read");
+	g_free(who);
+
+	return (soon);
+}
+
 /* a script found the answer for the assistant */
 static void
 mcp_answer(JSCValue *v)
@@ -796,6 +864,7 @@ mcp_answer(JSCValue *v)
 	GString			*o = g_string_new(NULL);
 	char			*error = mcp_get(v, "error");
 
+	mcp_captcha(v);
 	if (error)
 		mcp_line(o, v, "error");
 	else
@@ -882,6 +951,8 @@ mcp_quiet_cb(JSCValue *v)
 	gint64			used = g_get_monotonic_time() - mcp_since;
 
 	mcp_parsing = mcp_get_number(v, "loading");
+	if (mcp_get_number(v, "soon"))
+		return;
 	if (mcp_navigates() || (mcp_committed && !mcp_get_number(v, "ready")))
 		return;
 	if (age < XT_MCP_QUIET && used < XT_MCP_SAME + mcp_keys * 10000)
@@ -934,6 +1005,14 @@ mcp_pdf_cb(JSCValue *v)
 		mcp_settled();
 }
 
+static void
+mcp_held_cb(JSCValue *v)
+{
+	/* the next page can need a moment */
+	if (!mcp_captcha_holds(v))
+		mcp_wait(mcp_then);
+}
+
 static gboolean
 mcp_tick(gpointer data)
 {
@@ -967,6 +1046,8 @@ mcp_tick(gpointer data)
 		mcp_settled();
 	else if (mcp_asked_at)
 		;
+	else if (mcp_held)
+		mcp_js(mcp_held_cb, "captcha", "{}");
 	else if (mcp_early) {
 		if (now - mcp_since < mcp_early)
 			mcp_early_ask();
@@ -999,6 +1080,7 @@ mcp_wait(mcp_step then)
 	mcp_then = then;
 	mcp_since = g_get_monotonic_time();
 	mcp_short = 0;
+	mcp_held = 0;
 	mcp_early = 0;
 	mcp_parsing = 0;
 }
@@ -1226,6 +1308,9 @@ mcp_did(JSCValue *v)
 		/* the text can come, so try it one more time */
 		mcp_flag("late", TRUE);
 		mcp_wait_early(mcp_page_tool, XT_MCP_SAME);
+	} else if (mcp_captcha_holds(v)) {
+		mcp_wait(mcp_page_tool);
+		mcp_held = 1;
 	} else
 		mcp_answer(v);
 	g_free(name);
@@ -1754,7 +1839,7 @@ mcp_grab_cb(GtkWidget *w, gboolean ended, gpointer data)
 
 	user = g_get_monotonic_time() - mcp_user_at < XT_MCP_SEC ||
 	    (e && e->type == GDK_BUTTON_PRESS && !e->any.send_event);
-	if (!ended && (mcp_now || !user))
+	if (!ended && ((mcp_now && !mcp_held) || !user))
 		g_idle_add(mcp_popups_close, NULL);
 	g_clear_pointer(&e, gdk_event_free);
 }
@@ -1896,7 +1981,8 @@ static const struct mcp_tool	mcp_tools[] = {
 	    "\"A complete http or https address.\"}", "\"address\"" },
 	{ "read", NULL,
 	    "Read the text of the present page, at most 10000 characters. "
-	    XT_MCP_DATA,
+	    "If the page has a CAPTCHA and the user sees the window, this "
+	    "waits up to 50 seconds for the user. " XT_MCP_DATA,
 	    "\"start\":{\"type\":\"integer\",\"description\":\"The first "
 	    "character. The default is 0.\"},\"links\":{\"type\":\"boolean\","
 	    "\"description\":\"Also write the address of each link. The text "
@@ -1964,9 +2050,10 @@ mcp_initialize(const char *id, JSCValue *params)
 	    "downloads and private addresses.\"}", v[i % LENGTH(v)], version,
 	    mcp_hidden ? "Nobody can see this browser, so tell the user when "
 	    "a CAPTCHA or a login stops the task." :
-	    "The user sees the window of this browser. For a CAPTCHA or a "
-	    "login, ask the user to do it there, wait for the answer of the "
-	    "user, and then use read.");
+	    "The user sees the window of this browser. For a CAPTCHA, tell "
+	    "the user, and then use read: it waits for the user. For a login, "
+	    "ask the user to do it there, wait for the answer of the user, "
+	    "and then use read.");
 	mcp_send(id, "result", s);
 	g_free(s);
 	g_free(asked);
@@ -2029,6 +2116,7 @@ mcp_run(void)
 	g_clear_pointer(&mcp_failed, g_free);
 	g_clear_pointer(&mcp_refused, g_free);
 	mcp_popups_close(NULL);
+	mcp_run_at = g_get_monotonic_time();
 	mcp_status(name, NULL);
 
 	if (mcp_unsafe)

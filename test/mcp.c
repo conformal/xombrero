@@ -34,6 +34,7 @@
 #include <jsc/jsc.h>
 #include <libsoup/soup.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 
 #define LIMIT		(90)		/* seconds for one answer */
 #define LENGTH(x)	(sizeof x / sizeof x[0])
@@ -180,6 +181,23 @@ static const struct page	pages[] = {
     "<p id=o></p>" },
 { "/stuck", "<title>Stuck</title><script async src=/never></script><button "
     "onclick=\"o.textContent='used'\">Use</button><p id=o></p>" },
+/* a copy of reCAPTCHA; the user has the answer after some seconds */
+{ "/check", "<title>Check</title><p id=p>closed</p><div id=d></div><textarea "
+    "name=g-recaptcha-response hidden id=t></textarea><script>d.innerHTML="
+    "`<iframe width=304 height=78 src='http://localhost:${location.port}"
+    "/recaptcha/api2/anchor?k=1&size=normal'></iframe>`;setTimeout(()=>{"
+    "t.value='x';p.textContent='free'},5000)</script>" },
+{ "/badge", "<title>Badge</title>about the captcha of a site<iframe width=256 "
+    "height=60 src='/recaptcha/api2/anchor?k=1&size=invisible'></iframe><div "
+    "style='visibility:hidden;position:absolute;top:-10000px'><iframe width="
+    "400 height=580 src='/recaptcha/api2/bframe?k=1'></iframe></div>" },
+/* a copy of the waiting page of Cloudflare */
+{ "/moment", "<title>Moment</title><p>one moment<script src=/cdn-cgi/challenge"
+    "-platform/h/b/orchestrate/chl_page/v1></script><script>setTimeout(()=>"
+    "location='/two',3000)</script>" },
+{ "/stay", "<title>Stay</title><p>one moment<script src=/cdn-cgi/challenge"
+    "-platform/h/b/orchestrate/chl_page/v1></script>" },
+{ "/sorry/index", "<title>Sorry</title>unusual traffic" },
 { "/late", "<title>Late</title><button onclick=\"fetch('/slow').then(r=>"
     "r.text()).then(t=>o.textContent='late '+t.length)\">Load</button>"
     "<p id=o></p>" },
@@ -264,6 +282,8 @@ server_cb(SoupServer *s, SoupServerMessage *msg, const char *path,
 		    q ? q : "");
 		serve(msg, 200, "text/html; charset=utf-8", u);
 		g_free(u);
+	} else if (g_str_has_prefix(path, "/recaptcha/")) {
+		serve(msg, 200, "text/html", "not a robot");
 	} else if (!strcmp(path, "/file")) {
 		soup_message_headers_append(h, "Content-Disposition",
 		    "attachment; filename=x.bin");
@@ -1105,6 +1125,9 @@ test_search(void)
 	tool("search", "\"query\":\"x\",\"engine\":\"google\"");
 	check(strstr(seen->str, "www.google.com") != NULL,
 	    "search uses google");
+	tool("open", "\"address\":\"http://www.google.com/sorry/index\"");
+	check(has("CAPTCHA (Google)") && has("engine duckduckgo"),
+	    "the answer tells about the other engine");
 	tool("search", "\"query\":\"x\",\"engine\":\"other\"");
 	check(is_error == 1 && has("duckduckgo or google"),
 	    "a different engine is an error");
@@ -1156,6 +1179,27 @@ test_profile(void)
 }
 
 /* without a sandbox, no page starts */
+/* the server tells about a CAPTCHA, but only if a person must come */
+static void
+test_captcha(void)
+{
+	open_page("/check");
+	check(has("CAPTCHA (reCAPTCHA): Nobody can") &&
+	    g_str_has_prefix(text, "CAPTCHA"),
+	    "the answer tells about a CAPTCHA");
+	tool("read", "%s", "");
+	check(has("CAPTCHA (re") && has("closed"),
+	    "read does not wait if nobody sees the window");
+	open_page("/badge");
+	check(has("about the captcha") && !has("CAPTCHA ("),
+	    "a badge is not a CAPTCHA");
+	open_page("/moment");
+	check(has("page two") && !has("CAPTCHA ("),
+	    "a page that goes on is not a CAPTCHA");
+	open_page("/stay");
+	check(has("CAPTCHA (Cloudflare)"), "a page that stays is one");
+}
+
 static void
 test_sandbox(void)
 {
@@ -1264,6 +1308,42 @@ close_window(const char *display)
 	XFree(w);
 	XCloseDisplay(d);
 	wait_ms(500);
+}
+
+/* does a window ask for the user? */
+static int
+urgent(const char *display)
+{
+	Display			*d = XOpenDisplay(display);
+	Window			root, up, *w;
+	XWMHints		*h;
+	unsigned int		i, n = 0;
+	int			rv = 0;
+
+	XQueryTree(d, DefaultRootWindow(d), &root, &up, &w, &n);
+	for (i = 0; i < n; i++)
+		if ((h = XGetWMHints(d, w[i])) != NULL) {
+			rv |= (h->flags & XUrgencyHint) != 0;
+			XFree(h);
+		}
+	XFree(w);
+	XCloseDisplay(d);
+
+	return (rv);
+}
+
+/* the user solves a CAPTCHA, and read waits for it */
+static void
+test_call(const char *display)
+{
+	int			n = urgent(display);
+
+	open_page("/check");
+	check(has("CAPTCHA (reCAPTCHA): Only the user") && !n &&
+	    urgent(display), "a CAPTCHA calls the user");
+	tool("read", "%s", "");
+	check(has("free") && !has("CAPTCHA") && !urgent(display),
+	    "read waits until the CAPTCHA is gone");
 }
 
 /* the user can close the window; the server stays */
@@ -1406,6 +1486,7 @@ test_visible(void)
 		check(number("entry \"Your name\": \xc3\xa9t]"),
 		    "type works in the window");
 		test_grab(display);
+		test_call(display);
 		test_close(display);
 	}
 	stop();
@@ -1428,6 +1509,7 @@ static const struct {
 	{ "pages",	test_pages,	1 },
 	{ "refuse",	test_refuse,	1 },
 	{ "look",	test_look,	1 },
+	{ "captcha",	test_captcha,	1 },
 	{ "private",	test_private,	0 },
 	{ "search",	test_search,	0 },
 	{ "profile",	test_profile,	0 },
