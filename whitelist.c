@@ -146,6 +146,9 @@ wl_save(struct tab *t, struct karg *args, int list)
 	case XT_WL_HTTPS:
 		lst_str = "HTTPS";
 		break;
+	case XT_WL_ADBLOCK:
+		lst_str = "ad";
+		break;
 	default:
 		show_oops(t, "Invalid list id: %d", list);
 		return (1);
@@ -154,7 +157,8 @@ wl_save(struct tab *t, struct karg *args, int list)
 	uri = get_uri(t);
 	dom = find_domain(uri, args->i);
 	if (uri == NULL || dom == NULL ||
-	    (list == XT_WL_HTTPS && !strcmp(dom, XT_WL_LOCAL)) ||
+	    ((list == XT_WL_HTTPS || list == XT_WL_ADBLOCK) &&
+	    !strcmp(dom, XT_WL_LOCAL)) ||
 	    t->load_status == XT_LOAD_FAILED) {
 		show_oops(t, "Can't add domain to %s whitelist", lst_str);
 		goto done;
@@ -172,6 +176,9 @@ wl_save(struct tab *t, struct karg *args, int list)
 		break;
 	case XT_WL_HTTPS:
 		lt = g_strdup_printf("force_https=%s", dom);
+		break;
+	case XT_WL_ADBLOCK:
+		lt = g_strdup_printf("adblock_wl=%s", dom);
 		break;
 	default:
 		/* can't happen */
@@ -220,6 +227,14 @@ wl_save(struct tab *t, struct karg *args, int list)
 			w = wl_find(dom, &force_https);
 		}
 		toggle_force_https(t, &a);
+		break;
+	case XT_WL_ADBLOCK:
+		w = wl_find(dom, &adblock_wl);
+		if (w == NULL) {
+			settings_add("adblock_wl", dom);
+			w = wl_find(dom, &adblock_wl);
+		}
+		toggle_adblock(t, &a);
 		break;
 	default:
 		abort(); /* can't happen */
@@ -290,6 +305,8 @@ wl_show(struct tab *t, struct karg *args, char *title, struct wl_list *wl)
 		load_webkit_string(t, tmp, XT_URI_ABOUT_PLUGINWL, 0);
 	else if (wl == &force_https)
 		load_webkit_string(t, tmp, XT_URI_ABOUT_HTTPS, 0);
+	else if (wl == &adblock_wl)
+		load_webkit_string(t, tmp, XT_URI_ABOUT_ADBLOCKWL, 0);
 	g_free(tmp);
 	return (0);
 }
@@ -424,6 +441,17 @@ add_js_wl(struct settings *s, char *entry)
 		    XT_WL_PERSISTENT | XT_WL_REGEX));
 	}
 	return (wl_add(entry, &js_wl, XT_WL_PERSISTENT));
+}
+
+int
+add_adblock_wl(struct settings *s, char *entry)
+{
+	if (g_str_has_prefix(entry, "re:")) {
+		entry = &entry[3];
+		return (wl_add(entry, &adblock_wl,
+		    XT_WL_PERSISTENT | XT_WL_REGEX));
+	}
+	return (wl_add(entry, &adblock_wl, XT_WL_PERSISTENT));
 }
 
 int
@@ -628,5 +656,36 @@ toggle_force_https(struct tab *t, struct karg *args)
 done:
 	if (dom)
 		g_free(dom);
+	return (0);
+}
+
+int
+toggle_adblock(struct tab *t, struct karg *args)
+{
+	const gchar		*uri = get_uri(t);
+	char			*dom = find_domain(uri, args->i);
+	int			es;
+
+	if (dom == NULL || !strcmp(dom, XT_WL_LOCAL) ||
+	    t->load_status == XT_LOAD_FAILED) {
+		show_oops(t, "Can't toggle domain in ad whitelist");
+		goto done;
+	}
+	es = wl_find_uri(uri, &adblock_wl) != NULL;
+	if (args->i & XT_WL_TOGGLE)
+		es = !es;
+	else if (args->i & XT_WL_ENABLE)
+		es = 1;
+
+	if (es)
+		wl_add(dom, &adblock_wl, args->i);
+	else
+		wl_remove_host(uri, &adblock_wl);
+	adblock_changed();
+
+	if (args->i & XT_WL_RELOAD)
+		reload_page(t);
+done:
+	g_free(dom);
 	return (0);
 }

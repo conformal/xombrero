@@ -97,6 +97,12 @@ firewall or a proxy. The browser uses the variable `http_proxy`. With a proxy,
 the server does not ask the name server, so the proxy must refuse the private
 addresses. This is **not tested** in a container.
 
+The browser blocks ads. For this it gets lists from `easylist.to`,
+`ublockorigin.github.io` and `secure.fanboy.co.nz` at the first start and then
+each week. The last one hides the questions about cookies. The first page of a
+new profile waits for these lists, but not more than 20 seconds.
+If the container cannot reach these hosts, use the option `--mcp-ads`.
+
 ## What does not work
 
 Nobody can see the browser, so a CAPTCHA or a login that needs the user ends the

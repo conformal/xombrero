@@ -545,7 +545,7 @@ launch(const char *mode, const char *profile, const char *option,
 	g_free(s);
 	dir = g_build_filename(folder, profile, NULL);
 	p = g_subprocess_launcher_spawn(l, &gerr, browser, mode,
-	    "--mcp-profile", dir, option, NULL);
+	    "--mcp-profile", dir, "--mcp-ads", option, NULL);
 	if (p == NULL)
 		g_error("%s", gerr->message);
 	g_free(dir);

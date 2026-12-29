@@ -220,6 +220,7 @@ struct tab {
 		GtkWidget	*position;
 		GtkWidget	*tabs;
 		GtkWidget	*proxy;
+		GtkWidget	*adblock;
 	} sbe;
 	GtkWidget		*cmd;
 	GtkWidget		*buffers;
@@ -413,6 +414,19 @@ gboolean		navigation_policy(struct tab *, WebKitPolicyDecision *);
 void			fake_focus_in(GtkWidget *);
 void			mcp_download(WebKitDownload *);
 void			mcp_note(const char *, ...);
+void			mcp_adblock(int);
+
+/* ad blocker */
+int			adlist_convert(const char *, const char *, GString **,
+			    GString **);
+void			adblock_init(void);
+void			adblock_set(void);
+int			adblock_failed(struct tab *, const char *, GError *);
+void			adblock_changed(void);
+void			adblock_apply(struct tab *, const char *);
+void			adblock_request(struct tab *, const char *);
+void			adblock_note(struct tab *);
+void			adblock_update(struct tab *);
 
 void			script_result(struct tab *, const char *);
 gboolean		update_statusbar_position(GtkAdjustment *, gpointer);
@@ -514,6 +528,7 @@ char			*tld_get_suffix(const char *);
 #define XT_URI_ABOUT_HISTORY	("history")
 #define XT_URI_ABOUT_JSHOSTS	("jshosts")
 #define XT_URI_ABOUT_JSHOSTWL	("jshostwl")
+#define XT_URI_ABOUT_ADBLOCKWL	("adblockwl")
 #define XT_URI_ABOUT_JSWL	("jswl")
 #define XT_URI_ABOUT_PLUGINWL	("plwl")
 #define XT_URI_ABOUT_HTTPS	("https")
@@ -564,6 +579,7 @@ int			cookie_cmd(struct tab *, struct karg *);
 int			js_cmd(struct tab *, struct karg *);
 int			pl_cmd(struct tab *, struct karg *);
 int			https_cmd(struct tab *, struct karg *);
+int			adblock_cmd(struct tab *, struct karg *);
 void			startpage_add(const char *, ...);
 
 /*
@@ -606,6 +622,7 @@ void			startpage_add(const char *, ...);
 #define XT_WL_COOKIE		(2)
 #define XT_WL_PLUGIN		(3)
 #define XT_WL_HTTPS		(4)
+#define XT_WL_ADBLOCK		(5)
 
 struct wl_entry {
 	regex_t			*re;
@@ -646,6 +663,7 @@ int		toggle_cwl(struct tab *, struct karg *);
 int		toggle_js(struct tab *, struct karg *);
 int		toggle_pl(struct tab *, struct karg *);
 int		toggle_force_https(struct tab *, struct karg *);
+int		toggle_adblock(struct tab *, struct karg *);
 
 /* input autofocus */
 void		input_autofocus(struct tab *);
@@ -724,6 +742,10 @@ int		command_mode(struct tab *, struct karg *);
 #define XT_DS_USERSTYLE_GLOBAL	(0)
 #define XT_DS_AUTO_LOAD_IMAGES	(1)
 #define XT_DS_ENABLE_AUTOSCROLL	(0)
+#define XT_DS_ENABLE_ADBLOCK	(1)
+#define XT_DS_ADBLOCK_URL	("https://easylist.to/easylist/easylist.txt https://easylist.to/easylist/easyprivacy.txt https://ublockorigin.github.io/uAssets/filters/filters.min.txt https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt https://ublockorigin.github.io/uAssets/filters/privacy.min.txt https://ublockorigin.github.io/uAssets/filters/badware.min.txt")
+/* hides the questions about cookies */
+#define XT_COOKIE_LIST_URL	"https://secure.fanboy.co.nz/fanboy-cookiemonster.txt"
 #define XT_DS_ENABLE_FAVICON_ENTRY	(1)
 #define XT_DS_ENABLE_FAVICON_TABS	(0)
 #define XT_DS_EXTERNAL_EDITOR	(NULL)
@@ -962,6 +984,8 @@ extern int	cookies_enabled;
 extern int	read_only_cookies;
 extern int	enable_cache;
 extern int	enable_scripts;
+extern int	enable_adblock;
+extern char	*adblock_url;
 extern int	enable_plugins;
 extern double	default_zoom_level;
 extern char	default_script[PATH_MAX];
@@ -1055,6 +1079,7 @@ extern struct wl_list		c_wl;
 extern struct wl_list		js_wl;
 extern struct wl_list		js_host_wl;
 extern struct wl_list		pl_wl;
+extern struct wl_list		adblock_wl;
 extern struct wl_list		force_https;
 extern struct wl_list		svil;
 extern struct alias_list	aliases;

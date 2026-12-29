@@ -52,6 +52,7 @@
 #define XT_MCP_START		(12 * XT_MCP_SEC)	/* before an action */
 #define XT_MCP_HUMAN		(50 * XT_MCP_SEC)	/* for the user */
 #define XT_MCP_HUNG		(20 * XT_MCP_SEC)	/* no answer at all */
+#define XT_MCP_FILTER		(20)	/* s for the first ad filter */
 #define XT_MCP_QUIET		(400)	/* ms without new text */
 #define XT_MCP_ENOUGH		(3000)	/* the same while requests run */
 
@@ -94,6 +95,7 @@ static GString		*mcp_out;
 static JSCContext	*mcp_json;
 static char		*mcp_unsafe;		/* why no page can start */
 static int		mcp_ready;		/* the first process is good */
+static guint		mcp_filter;		/* wait for the ad filter */
 
 static struct mcp_call	*mcp_now;
 static GQueue		mcp_waiting = G_QUEUE_INIT;
@@ -148,7 +150,7 @@ static void
 mcp_usage(void)
 {
 	fprintf(stderr, "%s --mcp | --mcp-hidden [--mcp-local] "
-	    "[--mcp-profile directory]\n", getprogname());
+	    "[--mcp-ads] [--mcp-profile directory]\n", getprogname());
 	exit(1);
 }
 
@@ -402,14 +404,19 @@ mcp_options(int argc, char **argv)
 		{ "mcp",		no_argument,		NULL, 'm' },
 		{ "mcp-hidden",		no_argument,		NULL, 'h' },
 		{ "mcp-local",		no_argument,		NULL, 'l' },
+		{ "mcp-ads",		no_argument,		NULL, 'a' },
 		{ "mcp-profile",	required_argument,	NULL, 'p' },
 		{ NULL,			0,			NULL, 0 }
 	};
 	char			*dir = NULL;
 	int			c;
 
+	enable_adblock = 1;
 	while ((c = getopt_long(argc, argv, "", opts, NULL)) != -1)
 		switch (c) {
+		case 'a':
+			enable_adblock = 0;
+			break;
 		case 'h':
 			mcp_hidden = 1;
 			/* FALLTHROUGH */
@@ -2107,7 +2114,7 @@ mcp_run(void)
 	const char		*open[] = { "open", "search", NULL };
 	const char		*name;
 
-	if (mcp_now || (!mcp_ready && !mcp_unsafe) ||
+	if (mcp_now || (!mcp_ready && !mcp_unsafe) || mcp_filter ||
 	    (mcp_now = g_queue_pop_head(&mcp_waiting)) == NULL)
 		return;
 	name = mcp_now->tool->name;
@@ -2136,6 +2143,32 @@ mcp_run(void)
 			mcp_wait_early(mcp_act, XT_MCP_START);
 		else
 			mcp_act(NULL);
+	}
+}
+
+static gboolean
+mcp_filter_cb(gpointer data)
+{
+	mcp_filter = 0;
+	mcp_run();
+	return (G_SOURCE_REMOVE);
+}
+
+/*
+ * The first page of a new profile waits for the ad filter, because the
+ * assistant would read its ads.  Without a network the page comes at once.
+ */
+void
+mcp_adblock(int wait)
+{
+	if (wait) {
+		mcp_filter = g_timeout_add_seconds(XT_MCP_FILTER,
+		    mcp_filter_cb, NULL);
+		return;
+	}
+	if (mcp_filter) {
+		g_source_remove(mcp_filter);
+		mcp_filter_cb(NULL);
 	}
 }
 
