@@ -100,6 +100,7 @@ uint32_t	arc4random_uniform(uint32_t);
 #endif
 
 #include "wk2.h"
+#include "xombrero-plugin.h"
 #include <gnutls/gnutls.h>
 #include <gnutls/x509.h>
 
@@ -396,6 +397,10 @@ RB_PROTOTYPE(http_accept_list, http_accept, entry, http_accept_rb_cmp);
 #define XT_RESERVED_CHARS	"$&+,/:;=?@ \"<>#%%{}|^~[]`"
 
 int			run_script(struct tab *, char *);
+void			delete_tab(struct tab *);
+int			quit(struct tab *, struct karg *);
+gboolean		navigation_policy(struct tab *, WebKitPolicyDecision *,
+			    int);
 
 /* ad blocker */
 int			adlist_convert(char **, int, const char *, GString **,
@@ -409,6 +414,17 @@ void			adblock_apply(struct tab *, const char *);
 int			adblock_request(struct tab *, WebKitNavigationAction *);
 void			adblock_note(struct tab *);
 void			adblock_update(struct tab *);
+
+/* the web extension; the plugins are in a folder below it */
+#ifndef XT_EXT_DIR
+#define XT_EXT_DIR		"/usr/local/lib/xombrero"
+#endif
+
+/* plugin */
+extern const struct xt_plugin *plugin;
+#define plugin_controls()	(plugin && plugin->controls)
+#define XT_PLUGIN_USER		"xombrero-user"	/* result of navigation_user */
+void			plugin_load(int, char **);
 
 void			script_result(struct tab *, const char *);
 gboolean		update_statusbar_position(GtkAdjustment *, gpointer);

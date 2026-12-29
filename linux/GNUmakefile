@@ -72,7 +72,7 @@ install: all
 	install -m 755 -d $(DESTDIR)$(MANDIR)/man1
 	install -m 755 -d $(DESTDIR)$(RESDIR)
 	install -m 755 -d $(DESTDIR)$(APPDIR)
-	install -m 755 -d $(DESTDIR)$(EXTDIR)
+	install -m 755 -d $(DESTDIR)$(EXTDIR)/plugins
 	install -m 755 xombrero $(DESTDIR)$(BINDIR)
 	install -m 755 ext/xombrero-ext.so $(DESTDIR)$(EXTDIR)
 	install -m 644 ../xombrero.1 $(DESTDIR)$(MANDIR)/man1/xombrero.1

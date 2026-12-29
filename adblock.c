@@ -385,6 +385,8 @@ ab_fetch_end(const char *why)
 	g_free(f->more);
 	g_free(f->list);
 	g_free(f);
+	if (plugin && plugin->filter)
+		plugin->filter(0);
 
 	/* the settings can be different now */
 	if (off && user && enable_adblock)
@@ -687,6 +689,10 @@ ab_fetch(int user)
 	g_clear_object(&proxy);
 	f->cancel = g_cancellable_new();
 	f->timer = g_timeout_add_seconds(XT_AB_TIME, ab_time_cb, NULL);
+	/* a server that did not answer today can take long again */
+	if (plugin && plugin->filter && ab_serial == 0 &&
+	    !ab_fresh(XT_AB_TRIED, 24 * 60 * 60))
+		plugin->filter(1);
 	ab_send();
 }
 

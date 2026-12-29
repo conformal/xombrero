@@ -28,6 +28,9 @@
 .Op Fl f Ar file
 .Op Fl s Ar session_name
 .Op Ar url ...
+.Nm xombrero
+.Fl -plugin Ar name
+.Op Ar argument ...
 .Ek
 .Sh DESCRIPTION
 .Nm
@@ -1529,6 +1532,49 @@ shows a message.
 WebKit counts a click as the reason for about one second.
 It does not tell which frame of a page makes the request.
 Thus a page and its frames can use your click to start a program.
+.Sh PLUGINS
+A plugin is a program part that
+.Nm
+loads when it starts.
+It can run the browser in a different mode.
+It can also decide about addresses, windows, downloads and messages.
+Without the option
+.Fl -plugin ,
+.Nm
+loads no plugin.
+.Bl -tag -width Ds
+.It Fl -plugin Ar name
+Load the file
+.Pa name.so
+from the directory
+.Pa plugins ,
+which is beside the web extension
+.Pa xombrero-ext.so .
+The build sets this directory; the default is
+.Pa /usr/local/lib/xombrero/plugins .
+This must be the first option.
+The plugin gets all arguments after
+.Ar name .
+.El
+.Pp
+The name cannot contain a slash or a dot.
+No setting and no environment variable can change the directory.
+The file and the directory must belong to root or to the user who runs
+.Nm .
+Only the owner can have the permission to write to them.
+.Pp
+A plugin has all the rights of the browser.
+Use only a plugin that you trust.
+.Pp
+The file
+.Pa xombrero-plugin.h
+in the source code describes the interface.
+This interface is not stable: each release can change it.
+.Nm
+refuses a plugin that was made for a different version of the interface.
+This is no protection: the plugin can run code before
+.Nm
+reads its version.
 .Sh CONFIGURATION
 .Nm
 reads the settings of the user from

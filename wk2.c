@@ -16,9 +16,6 @@
 
 #include <xombrero.h>
 
-#ifndef XT_EXT_DIR
-#define XT_EXT_DIR		"/usr/local/lib/xombrero"
-#endif
 
 #define XT_EXT_FILE		"xombrero-ext.so"
 
@@ -890,7 +887,8 @@ wk2_init(void)
 
 	wdm = webkit_website_data_manager_new("base-data-directory", data,
 	    "base-cache-directory", cache, NULL);
-	wctx = webkit_web_context_new_with_website_data_manager(wdm);
+	wctx = plugin && plugin->context ? plugin->context(wdm) :
+	    webkit_web_context_new_with_website_data_manager(wdm);
 	webkit_web_context_set_favicon_database_directory(wctx, icons_dir);
 
 	/* only Linux has this; it must be on before the first page process */

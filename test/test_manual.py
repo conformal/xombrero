@@ -95,7 +95,7 @@ def test_manual_settings(t):
                              read("xombrero.h"), re.M))
     values = dict(re.findall(r"^\w+\s+\*?(\w+)(?:\[\w+\])?(?: = (.+?))?;",
                              read("settings.c"), re.M))
-    values.update(re.findall(r"^\t(\w+) = g_strdup\((.+)\);",
+    values.update(re.findall(r"^\t+(\w+) = g_strdup\((.+)\);",
                              read("xombrero.c"), re.M))
     texts = {name: text for name, text, _ in entries}
     for name, row in rows:
