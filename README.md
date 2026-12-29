@@ -33,6 +33,10 @@ their places in the page. It gets the lists from `easylist.to` and
 `ublockorigin.github.io` at the first start and then each week. The setting
 `enable_adblock = 0` switches this off, and then no such request goes out.
 
+When a page asks about cookies in the window of a common provider, xombrero
+presses the button that rejects them. `reject_cookie_banners = 0` switches this
+off.
+
 ## Build
 
 The build needs a C compiler, `make`, `pkg-config`, Perl, `nroff` or `mandoc`,
