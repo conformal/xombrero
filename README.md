@@ -26,6 +26,13 @@ whitelists. Then short keyboard commands permit a site.
 Copy `xombrero.conf` to `~/.xombrero.conf` to change the settings. The manual
 describes each setting.
 
+xombrero blocks ads and trackers with the lists of the
+[EasyList](https://easylist.to) and
+[uBlock Origin](https://github.com/uBlockOrigin/uAssets) projects, and hides
+their places in the page. It gets the lists from `easylist.to` and
+`ublockorigin.github.io` at the first start and then each week. The setting
+`enable_adblock = 0` switches this off, and then no such request goes out.
+
 ## Build
 
 The build needs a C compiler, `make`, `pkg-config`, Perl, `nroff` or `mandoc`,
